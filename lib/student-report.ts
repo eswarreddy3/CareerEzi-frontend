@@ -22,7 +22,7 @@ export interface CodingData {
 
 export interface AssignmentData {
   total: number; avg_percentage: number
-  list: { module_id: string; score: number; correct_count: number; total_questions: number; percentage: number; completed_at: string }[]
+  list: { level_id: number; title?: string; score: number; correct_count: number; total_questions: number; percentage: number; completed_at: string }[]
 }
 
 export interface LessonData {
@@ -83,7 +83,7 @@ export function generateStudentPDF(perf: StudentPerformance) {
 
   const assignmentRows = assignments.list.map(a => `
     <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">${a.module_id}</td>
+      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">${a.title ?? `Level ${a.level_id}`}</td>
       <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center">${a.correct_count}/${a.total_questions}</td>
       <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">
         ${bar(a.percentage, a.percentage >= 80 ? "#10B981" : a.percentage >= 50 ? "#F59E0B" : "#EF4444")}

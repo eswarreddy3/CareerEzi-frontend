@@ -116,7 +116,7 @@ function ActivityCard({ event }: { event: ActivityEvent }) {
         )}
         {event.type === "assignment" && (
           <>
-            <p className="text-sm font-medium text-foreground">{String(d.module_id)}</p>
+            <p className="text-sm font-medium text-foreground">{String(d.title ?? `Level ${d.level_id}`)}</p>
             <p className="text-xs text-muted-foreground">
               Score {String(d.correct_count)}/{String(d.total_questions)} ({String(d.percentage)}%)
             </p>
@@ -430,7 +430,7 @@ export default function StudentPerformancePage() {
                   {assignments.list.map((a, i) => (
                     <div key={i}>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm text-foreground truncate max-w-[65%]">{a.module_id}</span>
+                        <span className="text-sm text-foreground truncate max-w-[65%]">{a.title ?? `Level ${a.level_id}`}</span>
                         <span className={cn("text-xs font-semibold",
                           a.percentage >= 80 ? "text-success" : a.percentage >= 50 ? "text-warning" : "text-danger"
                         )}>
