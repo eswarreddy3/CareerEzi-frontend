@@ -429,7 +429,7 @@ export function AIShowcase() {
         <FadeIn delay={0.15}>
           <p className="mt-8 text-center text-xs text-muted-foreground/70 flex items-center justify-center gap-1.5 flex-wrap">
             <TrendingUp className="w-3.5 h-3.5" />
-            AI Coach and Mock Interview ship as add-on packs — colleges switch them on per batch, with daily usage limits built in.
+            AI Coach, Mock Interview and AI Job Assist (resume match, cover letters, referral messages) ship as add-on packs — colleges switch them on per batch, with daily usage limits built in.
           </p>
         </FadeIn>
       </div>

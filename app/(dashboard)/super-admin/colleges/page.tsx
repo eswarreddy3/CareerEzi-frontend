@@ -107,9 +107,9 @@ function hasDomainControl(planType: string | null) {
   return planType === "base" || planType === "pro" || planType === "enterprise"
 }
 
-// The two licensable AI packs. Deferred features (job matching, tutor, coding
-// hints) join `ai_coach` rather than getting their own key, so a college
-// already holding it picks them up with no re-licensing.
+// The licensable AI packs. Small add-ons (tutor, coding hints, resume ATS) join
+// `ai_coach` so a college already holding it picks them up with no re-licensing;
+// `job_assist` is sold on its own (backend app/models/ai.py).
 const AI_PACKS: { key: string; label: string; hint: string }[] = [
   {
     key: "ai_coach",
@@ -120,6 +120,11 @@ const AI_PACKS: { key: string; label: string; hint: string }[] = [
     key: "mock_interview",
     label: "Mock Interview",
     hint: "Voice interviews by company, domain or skill — with a scored report",
+  },
+  {
+    key: "job_assist",
+    label: "AI Job Assist",
+    hint: "Resume match + eligibility on every job, cover letters and referral messages",
   },
 ]
 
@@ -659,7 +664,7 @@ export default function CollegesPage() {
                           {college.allowed_ai_feature_keys?.length ? (
                             <span className="inline-flex w-fit items-center gap-1 text-xs text-coding">
                               <Sparkles className="h-3 w-3" />
-                              AI {college.allowed_ai_feature_keys.length}/2
+                              AI {college.allowed_ai_feature_keys.length}/{AI_PACKS.length}
                             </span>
                           ) : (
                             <span className="text-xs text-muted-foreground">No AI</span>

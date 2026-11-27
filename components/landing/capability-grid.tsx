@@ -15,7 +15,7 @@ import {
   FileText, Terminal, Briefcase, Trophy, Award, UserSquare2,
   ClipboardCheck, CalendarCheck, BarChart3, Users, Bell, MessageSquare,
   Layers, Upload, Code2, Globe2, FileSpreadsheet, KeyRound,
-  BookOpen, Brain, ScrollText, Building, LineChart, QrCode, IdCard,
+  BookOpen, Brain, ScrollText, Building, LineChart, QrCode, IdCard, ListChecks,
 } from "lucide-react"
 import { FadeIn } from "./primitives"
 
@@ -63,9 +63,10 @@ const groups: {
     items: [
       { icon: Building,      label: "Company prep guides",  desc: "Round-by-round breakdowns for the companies that visit." },
       { icon: IdCard,        label: "Career profile",       desc: "Education, projects and skills entered once — feeds the resume and public portfolio." },
-      { icon: ScrollText,    label: "Resume builder",       desc: "Guided sections with one-click PDF export." },
+      { icon: ScrollText,    label: "Resume builder",       desc: "Guided sections with one-click PDF export. Finalize one version for your portfolio and job applications." },
       { icon: FileText,      label: "Performance report",   desc: "Personal stats — lessons, accuracy, problems solved — as PDF." },
-      { icon: Briefcase,     label: "Jobs board",           desc: "Live openings posted platform-wide, open to every college." },
+      { icon: Briefcase,     label: "Jobs board",           desc: "Live openings from your college and job boards, each showing whether you're eligible." },
+      { icon: ListChecks,    label: "Application tracker",  desc: "Every job you apply to, tracked from applied to offer — with next-step dates and notes." },
       { icon: CalendarCheck, label: "Drive registration",   desc: "See eligibility for a campus drive and register in one tap." },
       { icon: MessageSquare, label: "College feed",         desc: "Campus-scoped posts, blogs, and placement announcements." },
     ],
@@ -86,6 +87,7 @@ const groups: {
       { icon: Trophy,        label: "College leaderboard",      desc: "Rank students by practice, ATS score, profile strength or streak — by branch and batch." },
       { icon: KeyRound,      label: "Branch admin roles",       desc: "Delegate a branch or department without handing over the college." },
       { icon: CalendarCheck, label: "Placement drive console",  desc: "Announce drives, set eligibility rules, and collect registrations." },
+      { icon: Briefcase,     label: "Job postings & applicants", desc: "Post jobs with eligibility rules and see which students applied, and where they stand." },
       { icon: Bell,          label: "1-click reminders",        desc: "Nudge inactive students by email, and resend login details to anyone who never signed in." },
       { icon: LineChart,     label: "Batch progress tracking",  desc: "Compare cohorts and spot the students falling behind early." },
       { icon: MessageSquare, label: "Moderated college feed",   desc: "Admins post to the same campus feed students already read." },

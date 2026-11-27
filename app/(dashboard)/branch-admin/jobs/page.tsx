@@ -16,8 +16,14 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Briefcase, Building2, Calendar, ExternalLink, Loader2,
-  Pencil, Plus, Trash2, Clock, Bell,
+  Pencil, Plus, Trash2, Clock, Bell, Users, ShieldCheck, MapPin,
 } from "lucide-react"
+import {
+  JobEligibilityFields, EMPTY_CRITERIA, criteriaFrom, criteriaSummary,
+} from "@/components/admin/job-eligibility-fields"
+import { JobApplicantsDialog } from "@/components/admin/job-applicants-dialog"
+import { StudentApplications } from "@/components/admin/student-applications"
+import type { JobCriteria } from "@/lib/jobs"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
@@ -35,8 +41,11 @@ interface Job {
   apply_link: string
   deadline: string | null
   description: string | null
+  location: string | null
   is_active: boolean
   created_at: string
+  criteria?: JobCriteria
+  applicant_count?: number
 }
 
 const typeConfig: Record<string, { label: string; color: string }> = {
@@ -53,6 +62,7 @@ const schema = z.object({
   experience:  z.string().optional(),
   apply_link:  z.string().url("Enter a valid URL"),
   deadline:    z.string().optional(),
+  location:    z.string().optional(),
   description: z.string().optional(),
 })
 type FormData = z.infer<typeof schema>
@@ -66,6 +76,7 @@ function JobFormDialog({
   editing: Job | null
 }) {
   const [saving,         setSaving]         = useState(false)
+  const [criteria,       setCriteria]       = useState<JobCriteria>(EMPTY_CRITERIA)
   const [notifyStudents, setNotifyStudents] = useState(false)
   const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -75,6 +86,7 @@ function JobFormDialog({
   useEffect(() => {
     if (open) {
       setNotifyStudents(false)
+      setCriteria(criteriaFrom(editing?.criteria))
       if (editing) {
         reset({
           title: editing.title,
@@ -83,10 +95,11 @@ function JobFormDialog({
           experience: editing.experience ?? "",
           apply_link: editing.apply_link,
           deadline: editing.deadline ?? "",
+          location: editing.location ?? "",
           description: editing.description ?? "",
         })
       } else {
-        reset({ type: "full-time", title: "", company: "", experience: "", apply_link: "", deadline: "", description: "" })
+        reset({ type: "full-time", title: "", company: "", experience: "", apply_link: "", deadline: "", location: "", description: "" })
       }
     }
   }, [open, editing, reset])
@@ -98,7 +111,9 @@ function JobFormDialog({
         ...data,
         deadline: data.deadline || null,
         experience: data.experience || null,
+        location: data.location || null,
         description: data.description || null,
+        ...criteria,
         notify_students: !editing && notifyStudents,
       }
       const res = editing
@@ -168,9 +183,16 @@ function JobFormDialog({
           </div>
 
           <div className="space-y-1.5">
+            <Label>Location <span className="text-muted-foreground text-xs">(optional)</span></Label>
+            <Input placeholder="Bengaluru / Remote" className="bg-secondary/50" {...register("location")} />
+          </div>
+
+          <JobEligibilityFields value={criteria} onChange={setCriteria} />
+
+          <div className="space-y-1.5">
             <Label>Description <span className="text-muted-foreground text-xs">(optional)</span></Label>
             <Textarea
-              placeholder="Role overview, skills required, perks..."
+              placeholder="Role overview, skills required, eligibility, perks… (AI reads this to match students' resumes)"
               className="bg-secondary/50 resize-none"
               rows={3}
               {...register("description")}
@@ -227,6 +249,8 @@ export default function BranchAdminJobsPage() {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Job | null>(null)
   const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [applicantsFor, setApplicantsFor] = useState<number | null>(null)
+  const [view, setView] = useState<"postings" | "applications">("postings")
 
   useEffect(() => {
     api.get("/jobs/branch-admin")
@@ -285,6 +309,20 @@ export default function BranchAdminJobsPage() {
         </Button>
       </div>
 
+      <div className="flex gap-2">
+        {([["postings", "Job postings", Briefcase], ["applications", "Student applications", Users]] as const).map(([key, label, Icon]) => (
+          <button key={key} onClick={() => setView(key)}
+            className={cn(
+              "px-4 py-2 rounded-xl text-sm font-medium border transition-all flex items-center gap-2",
+              view === key ? "bg-primary/15 border-primary/40 text-primary"
+                           : "bg-secondary/30 border-border text-muted-foreground hover:text-foreground",
+            )}>
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "applications" ? <StudentApplications showBranchFilter={false} /> : (<>
       {!loading && (
         <div className="flex gap-4 text-sm text-muted-foreground">
           <span>{jobs.filter((j) => j.is_active).length} active</span>
@@ -355,6 +393,11 @@ export default function BranchAdminJobsPage() {
                             <Briefcase className="h-3 w-3" /> {job.experience}
                           </span>
                         )}
+                        {job.location && (
+                          <span className="flex items-center gap-1">
+                            <MapPin className="h-3 w-3" /> {job.location}
+                          </span>
+                        )}
                         {job.deadline && (
                           <span className="flex items-center gap-1">
                             <Calendar className="h-3 w-3" />
@@ -370,12 +413,27 @@ export default function BranchAdminJobsPage() {
                           <ExternalLink className="h-3 w-3" /> Apply Link
                         </a>
                       </div>
+                      {criteriaSummary(job.criteria) && (
+                        <p className="text-xs text-success mt-1.5 flex items-center gap-1">
+                          <ShieldCheck className="h-3 w-3 flex-shrink-0" /> {criteriaSummary(job.criteria)}
+                        </p>
+                      )}
                       {job.description && (
                         <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2">{job.description}</p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-white/10 hover:border-primary/40 hover:text-primary text-xs"
+                        onClick={() => setApplicantsFor(job.id)}
+                        title="Students who applied"
+                      >
+                        <Users className="h-3.5 w-3.5 mr-1" />
+                        {job.applicant_count ?? 0} applied
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -411,6 +469,9 @@ export default function BranchAdminJobsPage() {
               )
             })}
       </div>
+      </>)}
+
+      <JobApplicantsDialog jobId={applicantsFor} onClose={() => setApplicantsFor(null)} />
 
       <JobFormDialog
         open={dialogOpen}

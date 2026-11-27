@@ -16,7 +16,10 @@ export interface KeywordHit { keyword: string; found: boolean }
 export interface AtsMatch { role: string; seniority: string; must_have: KeywordHit[]; nice_to_have: KeywordHit[]; percent: number }
 export interface AiQuota { used: number; limit: number; remaining: number; resets_at: string }
 export interface AtsReport {
+  /** general = resume quality only; job = 35% quality + 65% match against the job description */
   score: number
+  score_kind?: "general" | "job"
+  quality_score?: number
   categories: { id: string; label: string; earned: number; max: number }[]
   checks: AtsCheck[]
   match: AtsMatch | null

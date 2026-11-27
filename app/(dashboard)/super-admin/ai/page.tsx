@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
-  Activity, AlertTriangle, BadgeIndianRupee, Ban, Bot, CheckCircle2, Coins,
+  Activity, AlertTriangle, BadgeIndianRupee, Ban, Bot, BriefcaseBusiness, CheckCircle2, Coins,
   Database, Gauge, KeyRound, Loader2, MessageSquareText, Power, RefreshCw,
   Save, ShieldAlert, Sparkles, TrendingUp, Users, Zap,
 } from "lucide-react"
@@ -37,6 +37,7 @@ interface PackConfig {
   report_model?: string
   daily_refresh_quota?: number
   daily_session_quota?: number
+  daily_quota?: number
   turns?: number
   max_output_tokens?: number
 }
@@ -78,6 +79,14 @@ interface Usage {
 const PACK_ICON: Record<string, typeof Bot> = {
   ai_coach: Sparkles,
   mock_interview: MessageSquareText,
+  job_assist: BriefcaseBusiness,
+}
+
+// Each pack's per-student daily limit lives in a differently named field.
+const QUOTA_FIELD: Record<string, { field: keyof PackConfig; label: string }> = {
+  ai_coach: { field: "daily_refresh_quota", label: "Refreshes / student / day" },
+  mock_interview: { field: "daily_session_quota", label: "Sessions / student / day" },
+  job_assist: { field: "daily_quota", label: "AI requests / student / day" },
 }
 
 const USD_TO_INR = 88 // display only — billing is in USD
@@ -397,11 +406,10 @@ export default function SaarthiControlPage() {
       )}
 
       {/* ── Packs ─────────────────────────────────────────────────────────── */}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {packs.map((p) => {
           const Icon = PACK_ICON[p.key] ?? Bot
-          const quotaField = p.key === "mock_interview" ? "daily_session_quota" : "daily_refresh_quota"
-          const quotaLabel = p.key === "mock_interview" ? "Sessions / student / day" : "Refreshes / student / day"
+          const { field: quotaField, label: quotaLabel } = QUOTA_FIELD[p.key] ?? QUOTA_FIELD.ai_coach
           return (
             <GlassCard key={p.key} className="p-5">
               <div className="flex items-start justify-between gap-3">
@@ -447,9 +455,11 @@ export default function SaarthiControlPage() {
                     onChange={(e) => patchPack(p.key, { model: e.target.value })}
                   />
                 </div>
-                {p.key === "mock_interview" && (
+                {(p.key === "mock_interview" || p.key === "job_assist") && (
                   <div>
-                    <Label className="text-xs text-muted-foreground">Report model (end-of-session only)</Label>
+                    <Label className="text-xs text-muted-foreground">
+                      {p.key === "job_assist" ? "Writing model (cover letters, referral messages)" : "Report model (end-of-session only)"}
+                    </Label>
                     <Input
                       value={p.config.report_model ?? ""} className="mt-1 font-mono text-sm"
                       onChange={(e) => patchPack(p.key, { report_model: e.target.value })}

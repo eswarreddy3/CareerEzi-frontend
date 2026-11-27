@@ -64,6 +64,8 @@ export interface PublicProfile {
   external_certifications?: Pub<Certification>[]
   /** Sections switched off (the owner's preview still includes their data). */
   hidden_sections?: string[]
+  /** Finalized resume the student shares (/u/<username>/resume); null/absent = not shared. */
+  resume?: { finalized_at: string; template: string } | null
   /** Page design; absent on older API → defaults. */
   design?: import("@/lib/portfolio-design").Design
 }
@@ -77,4 +79,15 @@ export function media(url: string | null | undefined): string | undefined {
   if (!url) return undefined
   if (/^https?:\/\//.test(url)) return url
   return `${ORIGIN}${url.startsWith("/") ? "" : "/"}${url}`
+}
+
+/** The finalized resume as GET /public/profile/<username>/resume returns it. */
+export interface PublicResume {
+  data: import("@/lib/resume").ResumeData
+  template: import("@/lib/resume").TemplateId
+  /** Uploaded photo path when the student chose to print it (relative — use media()). */
+  avatar: string | null
+  finalized_at: string
+  name: string
+  username: string
 }

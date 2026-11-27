@@ -50,9 +50,9 @@ export default function PrivacyPolicyPage() {
           public portfolio, and education scores have their own show/hide setting.
         </li>
         <li>Public portfolio design choices (layout, colour, font, section order and visibility) and, if you upload one, a cover banner image (cropped and stored at 1600&times;400 pixels; replaced or deleted when you change it).</li>
-        <li>Resume Builder settings: the template, your career objective, which Career Profile items to include and in what order, any wording you change for a resume only, and items you add to a resume only. Your existing resume content is copied into your Career Profile the first time you open it, hidden from your public portfolio until you choose to show it.</li>
+        <li>Resume Builder settings: the template, your career objective, which Career Profile items to include and in what order, any wording you change for a resume only, and items you add to a resume only. When you finalize a resume we keep a frozen copy of it (its content, design and ATS score) for job applications and, if you choose, your public portfolio; on the public copy your email and phone are hidden unless you turn them on. Your existing resume content is copied into your Career Profile the first time you open it, hidden from your public portfolio until you choose to show it.</li>
         <li>Usernames for coding platforms you choose to connect (GitHub, LeetCode, HackerRank).</li>
-        <li>Posts, comments and likes on your college feed; feedback you send us; off-campus offers and profile-correction requests you submit to your Institution; placement-drive registrations.</li>
+        <li>Posts, comments and likes on your college feed; feedback you send us; off-campus offers and profile-correction requests you submit to your Institution; placement-drive registrations; jobs you apply to through CareerEzi or add to your application tracker, with the status, dates and notes you record (your Institution's placement staff can see the applications and statuses, not your notes).</li>
         <li>Messages sent through the contact form on our website (name, email, phone, message), including from people who do not have an account.</li>
       </ul>
       <h3>2.3 Created as you use the platform</h3>
@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
         <li>Lesson progress, quiz (MCQ), assignment and aptitude attempts and scores, coding submissions and results, certificates earned.</li>
         <li>Points, streaks, level, leaderboard rank and active-time statistics.</li>
         <li>
-          AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, mock-interview transcripts, interview reports and scores, and
+          AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts, interview reports and scores, and
           personalised study plans, together with usage records (feature used, time, token count).
         </li>
         <li>Technical data: IP address, browser and device type, log-in times and security logs.</li>
@@ -113,7 +113,7 @@ export default function PrivacyPolicyPage() {
           <thead><tr><th>Provider</th><th>Purpose</th><th>Data</th><th>Location</th></tr></thead>
           <tbody>
             <tr><td>Cloud hosting (Amazon Web Services; Vercel)</td><td>Running our servers, database and website</td><td>All platform data</td><td>India and/or outside India, depending on the hosting region</td></tr>
-            <tr><td>OpenAI</td><td>AI interviews, study plans and the resume ATS check (job match and &ldquo;Improve with AI&rdquo;)</td><td>Interview answers, your first name and learning progress; for the resume tools, the job description you paste and your resume content (education, skills, projects, experience). Your name, email, phone and links are not sent with resume content</td><td>USA</td></tr>
+            <tr><td>OpenAI</td><td>AI interviews, study plans, the resume ATS check (job match and &ldquo;Improve with AI&rdquo;) and AI Job Assist (reading job postings, drafting cover letters and referral messages)</td><td>Interview answers, your first name and learning progress; for the resume and job tools, job descriptions and your resume content (education, skills, projects, experience). Your name, email, phone and links are not sent with resume content</td><td>USA</td></tr>
             <tr><td>Brevo</td><td>Sending emails</td><td>Name and email address</td><td>EU</td></tr>
             <tr><td>Google Analytics; Vercel Analytics</td><td>Website usage statistics</td><td>Pages viewed, device and approximate location (see the <Link href="/cookies">Cookie Policy</Link>)</td><td>USA</td></tr>
             <tr><td>GitHub, LeetCode, HackerRank</td><td>Fetching your public coding statistics</td><td>Only the username you connect</td><td>USA / various</td></tr>

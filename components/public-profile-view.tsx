@@ -6,7 +6,7 @@ import {
   Github, Linkedin, Code2, Terminal, ExternalLink, Star, Users, FolderGit2,
   Trophy, Target, Award, Flame, GraduationCap, BadgeCheck, MapPin, ShieldCheck,
   Share2, Check, Briefcase, User, Globe, Languages, Sparkles,
-  Medal, Megaphone, BookOpen, CalendarDays, School,
+  Medal, Megaphone, BookOpen, CalendarDays, School, FileText,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { getLevel } from "@/lib/levels"
@@ -355,6 +355,13 @@ export function PublicProfileView({ p }: { p: PublicProfile }) {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-streak/10 border border-streak/20 text-sm font-medium text-streak">
                   <Flame className="h-3.5 w-3.5 flame-pulse" /> {p.streak}d
                 </motion.span>
+              )}
+              {p.resume && (
+                <motion.a href={`/u/${p.username}/resume`}
+                  whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.96 }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-primary-foreground text-sm font-medium hover:brightness-110 transition focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2">
+                  <FileText className="h-3.5 w-3.5" /> Resume
+                </motion.a>
               )}
               <ShareButton />
             </motion.div>

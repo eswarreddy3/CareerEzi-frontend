@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { GlassCard } from "@/components/glass-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -10,7 +11,14 @@ import { motion } from "framer-motion"
 import {
   Briefcase, Building2, Clock, ExternalLink, Calendar,
   Search, Filter, Flame, MapPin, Wifi, ChevronLeft, ChevronRight, ArrowDownUp,
+  FileCheck2, Gauge, Download, Stamp, CheckCircle2, ListChecks, SlidersHorizontal,
 } from "lucide-react"
+import {
+  Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
+} from "@/components/ui/sheet"
+import {
+  CATEGORIES, EMPTY_FILTERS, JobFilterPanel, activeFilterCount, passes, type JobFilterState,
+} from "@/components/jobs/job-filters"
 import { Input } from "@/components/ui/input"
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -19,6 +27,15 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { AdminHero } from "@/components/admin-stat-card"
+import { useAuthStore } from "@/store/authStore"
+import { fetchFinal, jobMatches, downloadFinalPdf, type FinalResume, type MatchBrief } from "@/lib/final-resume"
+import { ResumeMatchDialog, scoreTone, type MatchJob } from "@/components/resume-match-dialog"
+import { EligibilityBadge } from "@/components/jobs/eligibility"
+import { ApplicationTracker } from "@/components/jobs/application-tracker"
+import {
+  deleteApplication, fetchMyApplications, recordApply, statusMeta,
+  type ApplicationBrief, type Eligibility, type MyApplications,
+} from "@/lib/jobs"
 
 interface Job {
   id: number | string
@@ -27,6 +44,8 @@ interface Job {
   company: string
   type: "internship" | "full-time" | "part-time" | "contract"
   experience: string | null
+  /** posted = the job's own field; ai / text / title = read from the description or title */
+  experience_source?: "posted" | "ai" | "text" | "title" | null
   apply_link: string
   deadline: string | null
   description: string | null
@@ -36,6 +55,15 @@ interface Job {
   source?: string          // "admin" | "adzuna" | "jsearch" | ...
   source_label?: string    // "CareerEzi" | "LinkedIn" | "Adzuna" | ...
   created_at: string
+  eligibility?: Eligibility            // students only — backend rules
+  ai_read?: boolean                    // AI Job Assist has read this job (match % is free)
+  application?: ApplicationBrief | null
+  // Facets for the filters (students; backend job_fit)
+  category?: string | null
+  exp_min?: number | null
+  exp_max?: number | null
+  cities?: string[]
+  skills?: string[]
 }
 
 const typeConfig: Record<string, { label: string; color: string }> = {
@@ -94,16 +122,21 @@ function getPageWindow(current: number, total: number): (number | "…")[] {
   return out
 }
 
+/** The id the resume-match API uses: "12" for CareerEzi jobs, "ext-34" for aggregated ones. */
+const matchId = (j: Job) => String(j.id)
+
 export default function JobsPage() {
+  const { user } = useAuthStore()
+  const [final, setFinal] = useState<FinalResume | null | undefined>(undefined)
+  const [matches, setMatches] = useState<Record<string, MatchBrief>>({})
+  const [matchJob, setMatchJob] = useState<MatchJob | null>(null)
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
-  const [search, setSearch] = useState("")
-  const [filter, setFilter] = useState<Filter>("all")
-  const [sourceFilter, setSourceFilter] = useState<string>("all")
-  const [locationFilter, setLocationFilter] = useState<string>("all")
-  const [remoteOnly, setRemoteOnly] = useState(false)
-  const [sort, setSort] = useState<"newest" | "deadline">("newest")
+  const [f, setF] = useState<JobFilterState>(EMPTY_FILTERS)
+  const [sort, setSort] = useState<"newest" | "deadline" | "match">("newest")
   const [page, setPage] = useState(1)
+  const [tab, setTab] = useState<"browse" | "applications">("browse")
+  const [myApps, setMyApps] = useState<MyApplications | null>(null)
 
   useEffect(() => {
     api.get("/jobs/")
@@ -112,29 +145,66 @@ export default function JobsPage() {
       .finally(() => setLoading(false))
   }, [])
 
-  // Reset to first page whenever any filter/sort changes.
-  useEffect(() => { setPage(1) }, [search, filter, sourceFilter, locationFilter, remoteOnly, sort])
+  useEffect(() => { fetchFinal().then(setFinal).catch(() => setFinal(null)) }, [])
 
-  // Distinct sources + locations present in the feed, for the filter controls.
-  const sources = Array.from(new Set(jobs.map((j) => j.source || "admin")))
+  const loadApps = useCallback(() => {
+    fetchMyApplications().then(setMyApps).catch(() => setMyApps({ applications: [], counts: {} as MyApplications["counts"], active: 0 }))
+  }, [])
+  useEffect(() => { loadApps() }, [loadApps])
+
+  const setJobApplication = useCallback((ref: string, a: ApplicationBrief | null) => {
+    setJobs((prev) => prev.map((j) => (matchId(j) === ref ? { ...j, application: a } : j)))
+  }, [])
+
+  // Apply = open the employer's page (synchronously, so popup blockers allow it)
+  // + record it in the tracker. Undo removes the tracker row for an accidental click.
+  const apply = useCallback((job: Job) => {
+    if (job.eligibility?.blocking) {
+      toast.error("You don't meet this job's eligibility rules")
+      return
+    }
+    window.open(job.apply_link, "_blank", "noopener,noreferrer")
+    const ref = matchId(job)
+    if (job.application) return
+    recordApply(ref, matches[ref]?.percent ?? null)
+      .then(({ created, application }) => {
+        if (!application) return
+        setJobApplication(ref, { id: application.id, status: application.status, applied_at: application.applied_at })
+        loadApps()
+        if (created) {
+          toast.success(`Added "${job.title}" to My applications`, {
+            description: "Update its status when you hear back.",
+            action: {
+              label: "Undo",
+              onClick: () => deleteApplication(application.id)
+                .then(() => { setJobApplication(ref, null); loadApps() })
+                .catch(() => toast.error("Couldn't undo")),
+            },
+          })
+        }
+      })
+      .catch((err) => {
+        const msg = err?.response?.data?.error
+        if (msg) toast.error(msg)
+      })
+  }, [matches, loadApps, setJobApplication])
+
+  // Reset to first page whenever any filter/sort changes.
+  useEffect(() => { setPage(1) }, [f, sort])
+
   const sourceLabelOf = (s: string) =>
-    s === "admin" ? "CareerEzi" : (jobs.find((j) => (j.source || "admin") === s)?.source_label || s)
-  const locations = Array.from(new Set(jobs.map((j) => j.location).filter(Boolean) as string[])).sort()
+    s === "admin" ? "CareerEzi / College" : s === "company" ? "Company careers"
+      : (jobs.find((j) => (j.source || "admin") === s)?.source_label || s)
 
   const filtered = jobs
-    .filter((j) => {
-      const matchType = filter === "all" || j.type === filter
-      const matchSource = sourceFilter === "all" || (j.source || "admin") === sourceFilter
-      const matchLocation = locationFilter === "all" || j.location === locationFilter
-      const matchRemote = !remoteOnly || j.is_remote
-      const q = search.toLowerCase()
-      const matchSearch = !q
-        || j.title.toLowerCase().includes(q)
-        || j.company.toLowerCase().includes(q)
-        || (j.location || "").toLowerCase().includes(q)
-      return matchType && matchSource && matchLocation && matchRemote && matchSearch
-    })
+    .filter((j) => passes(j, f))
     .sort((a, b) => {
+      if (sort === "match") {
+        // known matches first (highest), unknown ones after, by recency
+        const am = matches[matchId(a)]?.percent ?? -1
+        const bm = matches[matchId(b)]?.percent ?? -1
+        if (am !== bm) return bm - am
+      }
       if (sort === "deadline") {
         // jobs with a real deadline first (soonest), then the rest by recency
         const ad = a.deadline ? new Date(a.deadline).getTime() : Infinity
@@ -148,8 +218,41 @@ export default function JobsPage() {
   const currentPage = Math.min(page, totalPages)
   const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
-  const hasActiveFilters = search !== "" || filter !== "all" || sourceFilter !== "all"
-    || locationFilter !== "all" || remoteOnly
+  // Match badges for the jobs on screen — free: only jobs whose description has
+  // already been read are scored; the rest show a "Resume match" button.
+  const visibleKey = visible.map(matchId).join(",")
+  useEffect(() => {
+    if (!final || !visibleKey) return
+    const ids = visibleKey.split(",").filter((id) => !(id in matches))
+    if (!ids.length) return
+    jobMatches(ids).then((m) => setMatches((prev) => ({ ...prev, ...Object.fromEntries(ids.map((id) => [id, m[id] ?? null])) })))
+      .catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [final?.finalized_at, visibleKey])
+
+  // "Best match" needs a score for every job the AI has read, not just this page.
+  // Still free: job-matches only uses stored reads. Batches of 60 (backend cap).
+  useEffect(() => {
+    if (sort !== "match" || !final) return
+    const ids = jobs.filter((j) => j.ai_read).map(matchId).filter((id) => !(id in matches))
+    if (!ids.length) return
+    let live = true
+    ;(async () => {
+      for (let i = 0; i < ids.length && live; i += 60) {
+        const chunk = ids.slice(i, i + 60)
+        try {
+          const m = await jobMatches(chunk)
+          if (live) setMatches((prev) => ({ ...prev, ...Object.fromEntries(chunk.map((id) => [id, m[id] ?? null])) }))
+        } catch { break }
+      }
+    })()
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sort, final?.finalized_at, jobs.length])
+
+  const nActive = activeFilterCount(f)
+  const hasActiveFilters = nActive > 0
+  const hasEligibility = jobs.some((j) => j.eligibility?.status)
 
   return (
     <div className="space-y-8">
@@ -157,94 +260,119 @@ export default function JobsPage() {
       <AdminHero icon={Briefcase} title="Job Postings" subtitle="Opportunities shared by your college — apply before the deadline"
         right={<FeedbackModal compact triggerClassName="text-white/80 hover:text-white flex-shrink-0" />} />
 
-      {/* Filters */}
-      <GlassCard className="space-y-3">
-        <div className="flex flex-col lg:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              placeholder="Search title, company or location…"
-              className="pl-9 bg-secondary/50"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+      {/* Tabs */}
+      <div className="flex gap-2">
+        {([
+          ["browse", "Browse jobs", Briefcase, null],
+          ["applications", "My applications", ListChecks, myApps ? myApps.applications.length : null],
+        ] as const).map(([key, label, Icon, n]) => (
+          <button key={key} onClick={() => setTab(key)}
+            className={cn(
+              "px-4 py-2 rounded-xl text-sm font-medium border transition-all flex items-center gap-2",
+              tab === key ? "bg-primary/15 border-primary/40 text-primary"
+                          : "bg-secondary/30 border-border text-muted-foreground hover:text-foreground",
+            )}>
+            <Icon className="h-4 w-4" /> {label}
+            {n !== null && n > 0 && <span className="text-xs tabular-nums opacity-80">{n}</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === "applications" ? (
+        <ApplicationTracker data={myApps} setData={(d) => {
+          setMyApps(d)
+          // keep the job cards' "Applied" chips in sync with tracker edits/removals
+          const byRef = new Map(d.applications.filter((a) => a.job_id).map((a) => [a.job_id!, a]))
+          setJobs((prev) => prev.map((j) => {
+            const a = byRef.get(matchId(j))
+            return { ...j, application: a ? { id: a.id, status: a.status, applied_at: a.applied_at } : null }
+          }))
+        }} />
+      ) : (<>
+
+      {/* Final resume — what gets sent and scored */}
+      {final !== undefined && (
+        <GlassCard className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className={cn("p-2.5 rounded-xl flex-shrink-0 self-start sm:self-center", final ? "bg-success/10" : "bg-warning/10")}>
+            {final ? <FileCheck2 className="h-5 w-5 text-success" /> : <Stamp className="h-5 w-5 text-warning" />}
           </div>
-          <div className="flex gap-2 flex-wrap">
-            {locations.length > 0 && (
-              <Select value={locationFilter} onValueChange={setLocationFilter}>
-                <SelectTrigger className="w-[170px] bg-secondary/50">
-                  <MapPin className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-                  <SelectValue placeholder="Location" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All locations</SelectItem>
-                  {locations.map((l) => <SelectItem key={l} value={l}>{l}</SelectItem>)}
-                </SelectContent>
-              </Select>
+          <div className="flex-1 min-w-0">
+            {final ? (
+              <>
+                <p className="text-sm font-medium text-foreground">
+                  Your final resume · ATS <span className={scoreTone(final.ats.ats_template)}>{final.ats.ats_template}</span>/100
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Finalized {new Date(final.finalized_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.
+                  Use <span className="text-foreground">Resume match</span> on any job to see how well it fits.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium text-foreground">Finalize your resume to apply with confidence</p>
+                <p className="text-xs text-muted-foreground">Once finalized, every job here shows how well your resume matches it, and what to fix.</p>
+              </>
             )}
-            <Select value={sort} onValueChange={(v) => setSort(v as "newest" | "deadline")}>
-              <SelectTrigger className="w-[160px] bg-secondary/50">
-                <ArrowDownUp className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="newest">Newest first</SelectItem>
-                <SelectItem value="deadline">Deadline soon</SelectItem>
-              </SelectContent>
-            </Select>
-            <button
-              onClick={() => setRemoteOnly((v) => !v)}
-              className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all flex items-center gap-1.5",
-                remoteOnly
-                  ? "bg-success/15 border-success/40 text-success"
-                  : "bg-secondary/30 border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
-              )}
-            >
-              <Wifi className="h-3.5 w-3.5" /> Remote
-            </button>
           </div>
-        </div>
-
-        {/* Type chips */}
-        <div className="flex gap-2 flex-wrap">
-          {ALL_TYPES.map((t) => (
-            <button
-              key={t}
-              onClick={() => setFilter(t)}
-              className={cn(
-                "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all capitalize",
-                filter === t
-                  ? "bg-primary/20 border-primary/40 text-primary"
-                  : "bg-secondary/30 border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
-              )}
-            >
-              {t === "all" ? "All Types" : typeConfig[t].label}
-            </button>
-          ))}
-        </div>
-
-        {/* Source chips — only when aggregated sources are present */}
-        {sources.length > 1 && (
-          <div className="flex gap-2 flex-wrap">
-            {["all", ...sources].map((s) => (
-              <button
-                key={s}
-                onClick={() => setSourceFilter(s)}
-                className={cn(
-                  "px-3 py-1.5 rounded-lg text-xs font-medium border transition-all",
-                  sourceFilter === s
-                    ? "bg-coding/15 border-coding/40 text-coding"
-                    : "bg-secondary/30 border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
-                )}
-              >
-                {s === "all" ? "All Sources" : sourceLabelOf(s)}
-              </button>
-            ))}
+          <div className="flex gap-2 flex-shrink-0">
+            {final && (
+              <Button variant="outline" size="sm" onClick={() => downloadFinalPdf(user?.name ?? "").catch(() => toast.error("Couldn't download your resume"))}>
+                <Download className="h-4 w-4 mr-1.5" /> PDF
+              </Button>
+            )}
+            <Button size="sm" variant={final ? "ghost" : "default"} asChild>
+              <Link href="/resume">{final ? "Edit" : "Open Resume Builder"}</Link>
+            </Button>
           </div>
-        )}
+        </GlassCard>
+      )}
+
+      {/* Search + sort (filters live in the sidebar / mobile sheet) */}
+      <GlassCard className="flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search role, company, skill or location…"
+            className="pl-9 bg-secondary/50"
+            value={f.q}
+            onChange={(e) => setF((p) => ({ ...p, q: e.target.value }))}
+          />
+        </div>
+        <div className="flex gap-2">
+          <Sheet>
+            <SheetTrigger asChild>
+              <Button variant="outline" className="lg:hidden gap-1.5">
+                <SlidersHorizontal className="h-4 w-4" /> Filters{nActive > 0 && ` (${nActive})`}
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[300px] overflow-y-auto">
+              <SheetHeader><SheetTitle>Filter jobs</SheetTitle></SheetHeader>
+              <div className="px-4 pb-6">
+                <JobFilterPanel jobs={jobs} value={f} onChange={setF} sourceLabel={sourceLabelOf} showEligibility={hasEligibility} />
+              </div>
+            </SheetContent>
+          </Sheet>
+          <Select value={sort} onValueChange={(v) => setSort(v as "newest" | "deadline" | "match")}>
+            <SelectTrigger className="w-[180px] bg-secondary/50">
+              <ArrowDownUp className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="newest">Newest first</SelectItem>
+              <SelectItem value="deadline">Deadline soon</SelectItem>
+              {final && <SelectItem value="match">Best resume match</SelectItem>}
+            </SelectContent>
+          </Select>
+        </div>
       </GlassCard>
 
+      <div className="grid grid-cols-1 lg:grid-cols-[250px_minmax(0,1fr)] gap-6 lg:items-start">
+      <aside className="hidden lg:block lg:sticky lg:top-4">
+        <GlassCard className="max-h-[calc(100vh-2rem)] overflow-y-auto">
+          <JobFilterPanel jobs={jobs} value={f} onChange={setF} sourceLabel={sourceLabelOf} showEligibility={hasEligibility} />
+        </GlassCard>
+      </aside>
+      <div className="space-y-5 min-w-0">
       {/* Results summary */}
       {!loading && (
         <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
@@ -253,7 +381,7 @@ export default function JobsPage() {
             {filtered.length} {filtered.length === 1 ? "job" : "jobs"} found
             {hasActiveFilters && (
               <button
-                onClick={() => { setSearch(""); setFilter("all"); setSourceFilter("all"); setLocationFilter("all"); setRemoteOnly(false) }}
+                onClick={() => setF(EMPTY_FILTERS)}
                 className="text-primary hover:underline text-xs"
               >
                 Clear filters
@@ -266,7 +394,7 @@ export default function JobsPage() {
 
       {/* Job cards */}
       <motion.div
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"
+        className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5"
         initial="hidden"
         animate="show"
         variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07 } } }}
@@ -282,6 +410,7 @@ export default function JobsPage() {
             ))
           : visible.map((job) => {
               const tc = typeConfig[job.type] ?? typeConfig["full-time"]
+              const brief = matches[matchId(job)]
               return (
                 <motion.div
                   key={job.id}
@@ -307,6 +436,20 @@ export default function JobsPage() {
                         <Badge variant="outline" className={cn("text-xs border", tc.color)}>
                           {tc.label}
                         </Badge>
+                        <EligibilityBadge eligibility={job.eligibility} className="text-xs" />
+                        {job.application && (
+                          <span className={cn(statusMeta(job.application.status).chip, "inline-flex items-center gap-1 text-xs")}
+                            title={`In My applications since ${new Date(job.application.applied_at).toLocaleDateString("en-IN")}`}>
+                            <CheckCircle2 className="h-3 w-3" />
+                            {job.application.status === "applied" ? "Applied" : statusMeta(job.application.status).label}
+                          </span>
+                        )}
+                        {brief && brief.percent !== null && (
+                          <Badge variant="outline" className={cn("text-xs border border-border bg-secondary/50", scoreTone(brief.percent))}
+                            title={`Your final resume matches ${brief.percent}% of this job's requirements (ATS score ${brief.score})`}>
+                            {brief.percent}% match
+                          </Badge>
+                        )}
                       </div>
                     </div>
 
@@ -333,7 +476,9 @@ export default function JobsPage() {
                         </span>
                       )}
                       {job.experience && (
-                        <span className="flex items-center gap-1 text-muted-foreground">
+                        <span className="flex items-center gap-1 text-muted-foreground"
+                          title={job.experience_source && job.experience_source !== "posted"
+                            ? "Experience read from the job description — check the full posting" : "Experience required"}>
                           <Briefcase className="h-3.5 w-3.5" />
                           {job.experience}
                         </span>
@@ -356,6 +501,20 @@ export default function JobsPage() {
                       )}
                     </div>
 
+                    {/* Domain + key skills (from the AI read) */}
+                    {(job.category || (job.skills?.length ?? 0) > 0) && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {job.category && (
+                          <span className="chip chip-coding text-[11px]">
+                            {CATEGORIES.find((c) => c.value === job.category)?.label ?? job.category}
+                          </span>
+                        )}
+                        {(job.skills ?? []).slice(0, 4).map((sk) => (
+                          <span key={sk} className="chip text-[11px]">{sk}</span>
+                        ))}
+                      </div>
+                    )}
+
                     {/* Description */}
                     {job.description && (
                       <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
@@ -364,21 +523,32 @@ export default function JobsPage() {
                     )}
 
                     {/* Apply button */}
-                    <div className="mt-auto pt-2">
-                      <Button
-                        className="w-full bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
-                        onClick={() => {
-                          if (job.source && job.source !== "admin") {
-                            api.post(`/jobs/external/${job.external_db_id}/apply`).catch(() => {})
-                          } else {
-                            api.post(`/jobs/${job.id}/apply`).catch(() => {})
-                          }
-                          window.open(job.apply_link, "_blank", "noopener,noreferrer")
-                        }}
-                      >
-                        Apply Now
-                        <ExternalLink className="h-4 w-4" />
-                      </Button>
+                    <div className="mt-auto pt-2 flex gap-2">
+                      {final && (
+                        <Button variant="outline" className="flex-1 gap-1.5"
+                          onClick={() => setMatchJob({ id: matchId(job), title: job.title, company: job.company, description: job.description })}>
+                          <Gauge className="h-4 w-4" /> Resume match
+                        </Button>
+                      )}
+                      {job.eligibility?.blocking ? (
+                        <Button className="flex-1 gap-2" variant="outline" disabled
+                          title={job.eligibility.reasons.find((r) => r.hard && r.kind !== "pass")?.message}>
+                          Not eligible
+                        </Button>
+                      ) : job.application ? (
+                        <Button variant="outline" className="flex-1 gap-2" onClick={() => apply(job)}
+                          title="Already in My applications — open the job page again">
+                          <CheckCircle2 className="h-4 w-4 text-success" /> Applied
+                        </Button>
+                      ) : (
+                        <Button
+                          className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground gap-2"
+                          onClick={() => apply(job)}
+                        >
+                          Apply Now
+                          <ExternalLink className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </GlassCard>
                 </motion.div>
@@ -426,6 +596,18 @@ export default function JobsPage() {
         </div>
       )}
 
+      <ResumeMatchDialog
+        job={matchJob}
+        studentName={user?.name ?? ""}
+        onClose={() => setMatchJob(null)}
+        onApply={() => {
+          const j = jobs.find((x) => matchId(x) === matchJob?.id)
+          if (j) apply(j)
+        }}
+        onScored={(id, b) => setMatches((prev) => ({ ...prev, [id]: b }))}
+        applied={!!jobs.find((x) => matchId(x) === matchJob?.id)?.application}
+      />
+
       {!loading && filtered.length === 0 && (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <Briefcase className="h-12 w-12 text-muted-foreground/30 mb-4" />
@@ -435,6 +617,9 @@ export default function JobsPage() {
           </p>
         </div>
       )}
+      </div>
+      </div>
+      </>)}
     </div>
   )
 }

@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { JobSourceCompanies } from "@/components/job-source-companies"
 
 interface FetchConfig {
   enabled: boolean
@@ -21,21 +22,30 @@ interface FetchConfig {
   providers: Record<string, boolean>
   queries: string[]
   locations: string[]
+  fresher_only: boolean
+  it_only: boolean
+  max_age_days: number
   last_run_at: string | null
   last_run_status: string | null
   last_run_stats: {
-    fetched?: number; new?: number; updated?: number; expired?: number
+    fetched?: number; new?: number; updated?: number; expired?: number; closed?: number
+    filtered?: Record<string, number>; kept_per_source?: Record<string, number>
     per_source?: Record<string, number>; errors?: Record<string, string>
   } | null
 }
 
+// Arbeitnow, Remotive and RemoteOK were removed (EU / global-remote, mostly
+// experienced roles) — the feed is for Indian freshers and interns.
 const PROVIDER_META: Record<string, { label: string; hint: string }> = {
-  adzuna:    { label: "Adzuna",            hint: "India job boards · free" },
-  jsearch:   { label: "JSearch (Google)", hint: "LinkedIn, Indeed, Naukri · RapidAPI" },
-  jooble:    { label: "Jooble",           hint: "India aggregator · free" },
-  remotive:  { label: "Remotive",         hint: "Remote tech · free" },
-  arbeitnow: { label: "Arbeitnow",        hint: "Remote · free" },
-  remoteok:  { label: "RemoteOK",         hint: "Remote tech · free" },
+  company: { label: "Company careers pages", hint: "Startups & tech companies, direct · no key" },
+  adzuna:  { label: "Adzuna",                hint: "Indian job boards · free key" },
+  jooble:  { label: "Jooble",                hint: "Indian job aggregator · free key" },
+  jsearch: { label: "JSearch (Google Jobs)", hint: "LinkedIn, Indeed, Glassdoor · paid beyond 200/mo" },
+}
+
+const FILTER_LABEL: Record<string, string> = {
+  not_india_or_remote: "not India/remote", senior_title: "senior title",
+  needs_experience: "needs 2+ yrs", too_old: "too old", not_it: "not an IT role",
 }
 
 export function JobAggregatorPanel() {
@@ -83,6 +93,9 @@ export function JobAggregatorPanel() {
         providers: config.providers,
         queries: queriesText.split(",").map((s) => s.trim()).filter(Boolean),
         locations: locationsText.split(",").map((s) => s.trim()).filter(Boolean),
+        fresher_only: config.fresher_only,
+        it_only: config.it_only,
+        max_age_days: config.max_age_days,
       }
       const res = await api.put("/super-admin/jobs/config", body)
       hydrate(res.data.config)
@@ -138,7 +151,7 @@ export function JobAggregatorPanel() {
             </span>
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Daily multi-source fetch (Adzuna, LinkedIn/Indeed via Google, Jooble, remote feeds)
+            Fresher &amp; intern jobs in India or remote — company careers pages, Adzuna, Jooble, Google Jobs
           </p>
         </div>
         <Button
@@ -168,7 +181,12 @@ export function JobAggregatorPanel() {
           </span>
           {stats && (
             <span>
-              +{stats.new ?? 0} new · {stats.updated ?? 0} updated · {stats.expired ?? 0} expired · {stats.fetched ?? 0} fetched
+              +{stats.new ?? 0} new · {stats.updated ?? 0} updated · {(stats.expired ?? 0) + (stats.closed ?? 0)} closed · {stats.fetched ?? 0} fetched
+            </span>
+          )}
+          {stats?.filtered && Object.keys(stats.filtered).length > 0 && (
+            <span title="Dropped by the fresher filter">
+              filtered out: {Object.entries(stats.filtered).map(([k, n]) => `${n} ${FILTER_LABEL[k] ?? k}`).join(", ")}
             </span>
           )}
         </div>
@@ -204,6 +222,63 @@ export function JobAggregatorPanel() {
               <Label className="text-xs">Job lifetime (days)</Label>
               <Input type="number" min={1} max={60} value={config.ttl_days}
                 onChange={(e) => patch({ ttl_days: Number(e.target.value) })}
+                className="bg-secondary/50" />
+            </div>
+          </div>
+
+          {/* Fresher filter */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <button
+              type="button"
+              onClick={() => patch({ fresher_only: !config.fresher_only })}
+              className={cn(
+                "sm:col-span-2 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left text-sm transition-all",
+                config.fresher_only ? "bg-success/15 border-success/40" : "border-border hover:bg-secondary/60",
+              )}
+            >
+              <span>
+                <span className={cn("font-medium", config.fresher_only ? "text-success" : "text-foreground")}>
+                  Fresher filter {config.fresher_only ? "on" : "off"}
+                </span>
+                <span className="block text-[11px] text-muted-foreground">
+                  Keep only intern / fresher / entry-level jobs in India or remote. Senior titles, &ldquo;3+ years&rdquo;
+                  and other countries are dropped; AI Job Assist hides what the rules miss.
+                </span>
+              </span>
+              <span className={cn("w-9 h-5 rounded-full border-2 flex items-center px-0.5 transition-colors flex-shrink-0",
+                config.fresher_only ? "bg-success border-success" : "border-border")}>
+                <span className={cn("w-3.5 h-3.5 rounded-full bg-white transition-transform",
+                  config.fresher_only ? "translate-x-4" : "translate-x-0")} />
+              </span>
+            </button>
+            <button
+              type="button"
+              disabled={!config.fresher_only}
+              onClick={() => patch({ it_only: !config.it_only })}
+              className={cn(
+                "sm:col-span-2 flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left text-sm transition-all disabled:opacity-50",
+                config.it_only && config.fresher_only ? "bg-success/15 border-success/40" : "border-border hover:bg-secondary/60",
+              )}
+            >
+              <span>
+                <span className={cn("font-medium", config.it_only ? "text-success" : "text-foreground")}>
+                  IT jobs only {config.it_only ? "on" : "off"}
+                </span>
+                <span className="block text-[11px] text-muted-foreground">
+                  Software, data &amp; AI, cloud/DevOps, QA, security, IT support, UI/UX, embedded. Sales, customer support,
+                  HR, operations and non-IT engineering are dropped.
+                </span>
+              </span>
+              <span className={cn("w-9 h-5 rounded-full border-2 flex items-center px-0.5 transition-colors flex-shrink-0",
+                config.it_only ? "bg-success border-success" : "border-border")}>
+                <span className={cn("w-3.5 h-3.5 rounded-full bg-white transition-transform",
+                  config.it_only ? "translate-x-4" : "translate-x-0")} />
+              </span>
+            </button>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Hide jobs posted more than (days) ago</Label>
+              <Input type="number" min={1} max={90} value={config.max_age_days}
+                onChange={(e) => patch({ max_age_days: Number(e.target.value) })}
                 className="bg-secondary/50" />
             </div>
           </div>
@@ -246,16 +321,20 @@ export function JobAggregatorPanel() {
               })}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1.5">
-              A source runs only when it&apos;s checked here <em>and</em> its API key is set in the server <code>.env</code>.
+              A source runs only when it&apos;s checked here <em>and</em> its API key is set in the server <code>.env</code>
+              (<code>ADZUNA_APP_ID</code>/<code>ADZUNA_APP_KEY</code>, <code>JOOBLE_API_KEY</code>, <code>RAPIDAPI_KEY</code>).
+              Search queries and locations apply to Adzuna, Jooble and JSearch; careers pages are read whole.
             </p>
           </div>
+
+          <JobSourceCompanies />
 
           {/* Queries + locations */}
           <div className="grid grid-cols-1 gap-4">
             <div className="space-y-1.5">
               <Label className="text-xs">Search queries (comma-separated)</Label>
               <Input value={queriesText} onChange={(e) => setQueriesText(e.target.value)}
-                placeholder="software engineer, data analyst, intern…" className="bg-secondary/50" />
+                placeholder="software engineer intern, data analyst fresher, graduate trainee…" className="bg-secondary/50" />
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Locations (comma-separated)</Label>
@@ -269,7 +348,7 @@ export function JobAggregatorPanel() {
             <div className="flex flex-wrap gap-2">
               {Object.entries(stats.per_source).map(([src, n]) => (
                 <span key={src} className="text-[11px] px-2 py-0.5 rounded-full bg-secondary/60 text-muted-foreground">
-                  {src}: {n}
+                  {PROVIDER_META[src]?.label ?? src}: {stats.kept_per_source?.[src] ?? n} kept of {n}
                 </span>
               ))}
             </div>

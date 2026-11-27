@@ -31,6 +31,8 @@ interface Props {
   doc: ResumeDoc
   updateDoc: (fn: (d: ResumeDoc) => ResumeDoc) => void
   onFix: (target: FixTarget) => void
+  /** Job description to start with (from "Improve for this job" on /jobs). */
+  initialJd?: string
 }
 
 type SuggestState = { loading?: boolean; result?: Suggestion; error?: string }
@@ -42,10 +44,11 @@ function band(score: number) {
   return { label: "Weak", tone: "text-danger" }
 }
 
-export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, onFix }: Props) {
+export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, onFix, initialJd }: Props) {
   const [report, setReport] = useState<AtsReport | null>(null)
   const [checking, setChecking] = useState(false)
-  const [jd, setJd] = useState("")
+  const [jd, setJd] = useState(initialJd ?? "")
+  useEffect(() => { if (initialJd) setJd(initialJd) }, [initialJd])
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null)
   const [matching, setMatching] = useState(false)
   const [suggest, setSuggest] = useState<Record<string, SuggestState>>({})
@@ -137,8 +140,11 @@ export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, 
           <div className="flex-1 min-w-0">
             <p className={cn("text-lg font-bold font-serif", b.tone)}>{b.label}</p>
             <p className="text-xs text-muted-foreground">
-              ATS score {checking && <Loader2 className="inline h-3 w-3 animate-spin ml-1" />}
-              · {report.stats.words} words
+              {report.score_kind === "job"
+                ? <>Score for this job · resume quality {report.quality_score}/100</>
+                : <>General resume score — paste a job description to score it for a job</>}
+              {checking && <Loader2 className="inline h-3 w-3 animate-spin ml-1" />}
+              {" "}· {report.stats.words} words
             </p>
           </div>
         </div>
