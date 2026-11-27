@@ -160,7 +160,7 @@ export async function fetchTopicGuide(topic: string, kind = "aptitude"): Promise
 
 
 // ─── Mock interview ──────────────────────────────────────────────────────────
-export type InterviewTrack = "company" | "domain" | "skill"
+export type InterviewTrack = "company" | "domain" | "skill" | "job"
 export type InterviewLevel = "internship" | "fresher" | "1-2" | "2-5"
 export type InterviewRound = "hr" | "technical" | "mixed"
 

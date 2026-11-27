@@ -30,7 +30,9 @@ import {
 import { detectSpeechSupport } from "@/lib/speech"
 import { cn } from "@/lib/utils"
 
-const TRACK_META: { key: InterviewTrack; label: string; hint: string; icon: typeof Building2 }[] = [
+// The setup picker offers these three; "job" interviews start from a job's page.
+type PickerTrack = Exclude<InterviewTrack, "job">
+const TRACK_META: { key: PickerTrack; label: string; hint: string; icon: typeof Building2 }[] = [
   { key: "company", label: "Company", hint: "Grounded in their real hiring rounds", icon: Building2 },
   { key: "domain",  label: "Domain",  hint: "Data Science, Web Dev, and more",      icon: Layers },
   { key: "skill",   label: "Skill",   hint: "Python, SQL, Full-stack, DSA",         icon: Wrench },
@@ -43,7 +45,7 @@ export default function MockInterviewPage() {
   const [denied, setDenied] = useState(false)
   const [starting, setStarting] = useState(false)
 
-  const [track, setTrack] = useState<InterviewTrack>("skill")
+  const [track, setTrack] = useState<PickerTrack>("skill")
   const [trackRef, setTrackRef] = useState<string>("python")
   const [level, setLevel] = useState<InterviewLevel>("fresher")
   const [round, setRound] = useState<InterviewRound>("mixed")

@@ -32,6 +32,7 @@ import { fetchFinal, jobMatches, downloadFinalPdf, type FinalResume, type MatchB
 import { ResumeMatchDialog, scoreTone, type MatchJob } from "@/components/resume-match-dialog"
 import { EligibilityBadge } from "@/components/jobs/eligibility"
 import { ApplicationTracker } from "@/components/jobs/application-tracker"
+import { JobAlertsPanel } from "@/components/jobs/job-alerts"
 import {
   deleteApplication, fetchMyApplications, recordApply, statusMeta,
   type ApplicationBrief, type Eligibility, type MyApplications,
@@ -136,6 +137,10 @@ export default function JobsPage() {
   const [sort, setSort] = useState<"newest" | "deadline" | "match">("newest")
   const [page, setPage] = useState(1)
   const [tab, setTab] = useState<"browse" | "applications">("browse")
+  // /jobs?tab=applications (from the job page's "Update application status")
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "applications") setTab("applications")
+  }, [])
   const [myApps, setMyApps] = useState<MyApplications | null>(null)
 
   useEffect(() => {
@@ -349,6 +354,7 @@ export default function JobsPage() {
               <SheetHeader><SheetTitle>Filter jobs</SheetTitle></SheetHeader>
               <div className="px-4 pb-6">
                 <JobFilterPanel jobs={jobs} value={f} onChange={setF} sourceLabel={sourceLabelOf} showEligibility={hasEligibility} />
+                <JobAlertsPanel filters={f} onApply={(af) => setF({ ...EMPTY_FILTERS, ...af } as JobFilterState)} />
               </div>
             </SheetContent>
           </Sheet>
@@ -370,6 +376,7 @@ export default function JobsPage() {
       <aside className="hidden lg:block lg:sticky lg:top-4">
         <GlassCard className="max-h-[calc(100vh-2rem)] overflow-y-auto">
           <JobFilterPanel jobs={jobs} value={f} onChange={setF} sourceLabel={sourceLabelOf} showEligibility={hasEligibility} />
+          <JobAlertsPanel filters={f} onApply={(af) => setF({ ...EMPTY_FILTERS, ...af } as JobFilterState)} />
         </GlassCard>
       </aside>
       <div className="space-y-5 min-w-0">
@@ -455,7 +462,9 @@ export default function JobsPage() {
 
                     {/* Title & company */}
                     <div>
-                      <h3 className="font-semibold text-foreground text-base leading-snug">{job.title}</h3>
+                      <Link href={`/jobs/${encodeURIComponent(String(job.id))}`} className="hover:text-primary hover:underline">
+                        <h3 className="font-semibold text-foreground text-base leading-snug">{job.title}</h3>
+                      </Link>
                       <p className="text-sm text-soft-foreground mt-0.5 flex items-center gap-1.5">
                         <Building2 className="h-3.5 w-3.5 flex-shrink-0" />
                         {job.company}

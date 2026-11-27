@@ -5,10 +5,11 @@
 // job_eligibility): a student who fails one sees "Not eligible" and cannot apply.
 // Leave a field empty for "no rule".
 
-import { ShieldCheck } from "lucide-react"
+import { useEffect, useState } from "react"
+import { ShieldCheck, Users } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { BRANCHES, type JobCriteria } from "@/lib/jobs"
+import { BRANCHES, fetchEligibleCount, type JobCriteria } from "@/lib/jobs"
 import { cn } from "@/lib/utils"
 
 export const EMPTY_CRITERIA: JobCriteria = {
@@ -48,12 +49,32 @@ export function JobEligibilityFields({ value, onChange }: { value: JobCriteria; 
 
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item])
 
+  // Live "who does this reach" preview — new-job emails and pushes go only to eligible students.
+  const [reach, setReach] = useState<{ total: number; eligible: number; missing_data: number } | null>(null)
+  const key = JSON.stringify(value)
+  useEffect(() => {
+    const id = setTimeout(() => {
+      fetchEligibleCount(JSON.parse(key)).then(setReach).catch(() => setReach(null))
+    }, 400)
+    return () => clearTimeout(id)
+  }, [key])
+
   return (
     <div className="space-y-3 rounded-xl border border-border p-3">
       <div>
         <div className="text-sm font-medium flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-success" /> Eligibility</div>
         <p className="text-xs text-muted-foreground">Optional. Students who don&apos;t meet these see &ldquo;Not eligible&rdquo; and can&apos;t apply.</p>
       </div>
+      {reach && (
+        <div className="flex items-start gap-2 rounded-lg bg-secondary/50 px-3 py-2 text-xs text-soft-foreground">
+          <Users className="h-3.5 w-3.5 mt-0.5 flex-shrink-0 text-primary" />
+          <span>
+            <span className="font-semibold text-foreground">{reach.eligible}</span> of {reach.total} students meet these rules
+            {reach.missing_data > 0 && <> · {reach.missing_data} have no marks/batch on record</>}.
+            {" "}Notifications go only to eligible students.
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="space-y-1">

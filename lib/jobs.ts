@@ -150,3 +150,74 @@ export async function writeMessage(jobId: string, kind: MessageKind):
   Promise<{ kind: MessageKind; text: string; note: string; quota: AssistQuota }> {
   return (await api.post("/jobs/assist/message", { job_id: jobId, kind })).data
 }
+
+// ─── Single job (job page, deep links) ───────────────────────────────────────
+export interface JobView {
+  id: number | string
+  external_db_id?: number
+  title: string
+  company: string
+  type: "internship" | "full-time" | "part-time" | "contract"
+  experience: string | null
+  experience_source?: "posted" | "ai" | "text" | "title" | null
+  apply_link: string
+  deadline: string | null
+  description: string | null
+  location?: string | null
+  is_remote?: boolean
+  salary?: string | null
+  scope: "global" | "college"
+  source?: string
+  source_label?: string
+  created_at: string
+  posted_at?: string | null
+  eligibility?: Eligibility
+  ai_read?: boolean
+  application?: ApplicationBrief | null
+  category?: string | null
+  exp_min?: number | null
+  exp_max?: number | null
+  cities?: string[]
+  skills?: string[]
+  nice_to_have?: string[]
+  role?: string | null
+  seniority?: string | null
+}
+
+export async function fetchJob(ref: string): Promise<JobView> {
+  return (await api.get(`/jobs/view/${encodeURIComponent(ref)}`)).data
+}
+
+// ─── Job alerts (pushed to the student's phone) ──────────────────────────────
+export interface AlertFilters {
+  q: string; categories: string[]; exp: string; types: string[]; mode: string; cities: string[]
+}
+export interface JobAlert {
+  id: number; name: string; filters: AlertFilters; is_active: boolean
+  created_at: string; last_notified_at: string | null; last_match_count: number; total_matches: number
+}
+
+export async function fetchAlerts(): Promise<{ alerts: JobAlert[]; max: number }> {
+  return (await api.get("/jobs/alerts")).data
+}
+export async function createAlert(filters: AlertFilters, name?: string): Promise<JobAlert> {
+  return (await api.post("/jobs/alerts", { filters, name })).data.alert
+}
+export async function updateAlert(id: number, patch: { is_active?: boolean; name?: string }): Promise<JobAlert> {
+  return (await api.patch(`/jobs/alerts/${id}`, patch)).data.alert
+}
+export async function deleteAlert(id: number): Promise<void> {
+  await api.delete(`/jobs/alerts/${id}`)
+}
+
+// ─── Admin: who a job would reach ────────────────────────────────────────────
+export async function fetchEligibleCount(criteria: Partial<JobCriteria>):
+  Promise<{ total: number; eligible: number; missing_data: number; not_eligible: number }> {
+  return (await api.post("/jobs/eligible-count", criteria)).data
+}
+
+/** Interview level that fits a job's experience range. */
+export function interviewLevelFor(job: { type?: string | null; exp_min?: number | null }): "internship" | "fresher" | "1-2" {
+  if (job.type === "internship") return "internship"
+  return (job.exp_min ?? 0) >= 1 ? "1-2" : "fresher"
+}
