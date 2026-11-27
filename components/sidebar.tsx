@@ -233,6 +233,12 @@ export function Sidebar() {
   const { user, clearAuth } = useAuthStore()
   const { sidebarCollapsed: isCollapsed, setSidebarCollapsed } = useUIStore()
   const setIsCollapsed = setSidebarCollapsed
+  // The login and sidebar state come from localStorage, which the server can't
+  // read — render a neutral shell until mounted so the server HTML and the first
+  // browser render match (otherwise React reports a hydration mismatch, e.g. on
+  // the Radix ids of the Feedback dialog).
+  const [mounted, setMounted] = useState(false)
+  React.useEffect(() => { setMounted(true) }, [])
 
   const role = user?.role ?? "student"
   const navItems =
@@ -295,6 +301,12 @@ export function Sidebar() {
           {!isCollapsed && <span className="text-sm font-medium">{item.label}</span>}
         </Link>
       </li>
+    )
+  }
+
+  if (!mounted) {
+    return (
+      <aside aria-hidden className="app-sidebar fixed left-0 top-0 z-40 h-screen w-64 bg-sidebar border-r border-sidebar-border -translate-x-full lg:translate-x-0" />
     )
   }
 

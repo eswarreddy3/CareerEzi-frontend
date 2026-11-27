@@ -129,7 +129,7 @@ function count(jobs: FilterableJob[], f: JobFilterState, skip: keyof JobFilterSt
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-soft-foreground">{title}</div>
       {children}
     </div>
   )

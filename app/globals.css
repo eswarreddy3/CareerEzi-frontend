@@ -24,6 +24,7 @@
   --secondary-foreground:    #71717A;
   --muted:                   #F4F4F5;
   --muted-foreground:        #71717A;
+  --soft-foreground:         #52525B;   /* secondary text that must stay readable on white (job cards, meta lines) */
   --accent:                  #F4F4F5;
   --accent-foreground:       #18181B;
   --destructive:             #EF4444;
@@ -78,6 +79,7 @@
   --secondary-foreground:    #A1A1AA;
   --muted:                   #1A1A1A;
   --muted-foreground:        #888888;
+  --soft-foreground:         #A3A3A3;
   --accent:                  #1C1C1C;
   --accent-foreground:       #EDEDED;
   --destructive:             #EF4444;
@@ -134,6 +136,7 @@
   --color-secondary-foreground:   var(--secondary-foreground);
   --color-muted:                  var(--muted);
   --color-muted-foreground:       var(--muted-foreground);
+  --color-soft-foreground:        var(--soft-foreground);
   --color-accent:                 var(--accent);
   --color-accent-foreground:      var(--accent-foreground);
   --color-destructive:            var(--destructive);
@@ -414,6 +417,7 @@
   font-size: 0.75rem; line-height: 1.5; font-weight: 500;
   border: 1px solid;
 }
+.chip-neutral { background: var(--secondary); color: var(--soft-foreground); border-color: var(--border); }
 .chip-success { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); border-color: color-mix(in srgb, var(--success) 28%, transparent); }
 .chip-warning { background: color-mix(in srgb, var(--warning) 14%, transparent); color: var(--warning); border-color: color-mix(in srgb, var(--warning) 28%, transparent); }
 .chip-danger  { background: color-mix(in srgb, var(--danger)  14%, transparent); color: var(--danger);  border-color: color-mix(in srgb, var(--danger)  28%, transparent); }

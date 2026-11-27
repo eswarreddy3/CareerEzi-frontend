@@ -42,7 +42,7 @@ export const APPLICATION_STATUSES: { value: ApplicationStatus; label: string; ch
   { value: "interview",  label: "Interviewing", chip: "chip chip-warning" },
   { value: "offer",      label: "Offer",        chip: "chip chip-success" },
   { value: "rejected",   label: "Rejected",     chip: "chip chip-danger" },
-  { value: "withdrawn",  label: "Withdrawn",    chip: "chip" },
+  { value: "withdrawn",  label: "Withdrawn",    chip: "chip chip-neutral" },
 ]
 export const statusMeta = (s: string) =>
   APPLICATION_STATUSES.find((x) => x.value === s) ?? APPLICATION_STATUSES[0]

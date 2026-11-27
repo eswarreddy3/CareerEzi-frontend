@@ -84,7 +84,7 @@ function DeadlineBadge({ deadline }: { deadline: string | null }) {
   if (days === 0) return <span className="text-xs font-semibold text-danger animate-pulse">Closes today!</span>
   if (days <= 3) return <span className="text-xs font-medium text-warning flex items-center gap-1"><Flame className="h-3 w-3" />{days}d left</span>
   return (
-    <span className="text-xs text-muted-foreground flex items-center gap-1">
+    <span className="text-xs text-soft-foreground flex items-center gap-1">
       <Calendar className="h-3 w-3" />
       {new Date(deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
     </span>
@@ -270,7 +270,7 @@ export default function JobsPage() {
             className={cn(
               "px-4 py-2 rounded-xl text-sm font-medium border transition-all flex items-center gap-2",
               tab === key ? "bg-primary/15 border-primary/40 text-primary"
-                          : "bg-secondary/30 border-border text-muted-foreground hover:text-foreground",
+                          : "bg-secondary/40 border-border text-soft-foreground hover:text-foreground",
             )}>
             <Icon className="h-4 w-4" /> {label}
             {n !== null && n > 0 && <span className="text-xs tabular-nums opacity-80">{n}</span>}
@@ -302,7 +302,7 @@ export default function JobsPage() {
                 <p className="text-sm font-medium text-foreground">
                   Your final resume · ATS <span className={scoreTone(final.ats.ats_template)}>{final.ats.ats_template}</span>/100
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-soft-foreground">
                   Finalized {new Date(final.finalized_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.
                   Use <span className="text-foreground">Resume match</span> on any job to see how well it fits.
                 </p>
@@ -310,7 +310,7 @@ export default function JobsPage() {
             ) : (
               <>
                 <p className="text-sm font-medium text-foreground">Finalize your resume to apply with confidence</p>
-                <p className="text-xs text-muted-foreground">Once finalized, every job here shows how well your resume matches it, and what to fix.</p>
+                <p className="text-xs text-soft-foreground">Once finalized, every job here shows how well your resume matches it, and what to fix.</p>
               </>
             )}
           </div>
@@ -375,7 +375,7 @@ export default function JobsPage() {
       <div className="space-y-5 min-w-0">
       {/* Results summary */}
       {!loading && (
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 text-sm text-soft-foreground">
           <span className="flex items-center gap-2">
             <Filter className="h-4 w-4" />
             {filtered.length} {filtered.length === 1 ? "job" : "jobs"} found
@@ -456,7 +456,7 @@ export default function JobsPage() {
                     {/* Title & company */}
                     <div>
                       <h3 className="font-semibold text-foreground text-base leading-snug">{job.title}</h3>
-                      <p className="text-sm text-muted-foreground mt-0.5 flex items-center gap-1.5">
+                      <p className="text-sm text-soft-foreground mt-0.5 flex items-center gap-1.5">
                         <Building2 className="h-3.5 w-3.5 flex-shrink-0" />
                         {job.company}
                       </p>
@@ -465,7 +465,7 @@ export default function JobsPage() {
                     {/* Meta row */}
                     <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-xs">
                       {job.location && (
-                        <span className="flex items-center gap-1 text-muted-foreground">
+                        <span className="flex items-center gap-1 text-soft-foreground">
                           <MapPin className="h-3.5 w-3.5" />
                           {job.location}
                         </span>
@@ -476,7 +476,7 @@ export default function JobsPage() {
                         </span>
                       )}
                       {job.experience && (
-                        <span className="flex items-center gap-1 text-muted-foreground"
+                        <span className="flex items-center gap-1 text-soft-foreground"
                           title={job.experience_source && job.experience_source !== "posted"
                             ? "Experience read from the job description — check the full posting" : "Experience required"}>
                           <Briefcase className="h-3.5 w-3.5" />
@@ -490,11 +490,11 @@ export default function JobsPage() {
                       {job.deadline ? (
                         <>
                           <Clock className="h-3.5 w-3.5 text-muted-foreground" />
-                          <span className="text-muted-foreground">Apply by:</span>
+                          <span className="text-soft-foreground">Apply by:</span>
                           <DeadlineBadge deadline={job.deadline} />
                         </>
                       ) : (
-                        <span className="text-muted-foreground flex items-center gap-1">
+                        <span className="text-soft-foreground flex items-center gap-1">
                           <Calendar className="h-3.5 w-3.5" />
                           Posted {postedAgo(job.created_at)}
                         </span>
@@ -509,15 +509,21 @@ export default function JobsPage() {
                             {CATEGORIES.find((c) => c.value === job.category)?.label ?? job.category}
                           </span>
                         )}
-                        {(job.skills ?? []).slice(0, 4).map((sk) => (
-                          <span key={sk} className="chip text-[11px]">{sk}</span>
+                        {(job.skills?.length ?? 0) > 0 && (
+                          <span className="text-[11px] text-soft-foreground self-center">Skills:</span>
+                        )}
+                        {(job.skills ?? []).slice(0, 5).map((sk) => (
+                          <span key={sk} className="chip chip-neutral text-[11px]">{sk}</span>
                         ))}
+                        {(job.skills?.length ?? 0) > 5 && (
+                          <span className="text-[11px] text-soft-foreground self-center">+{job.skills!.length - 5} more</span>
+                        )}
                       </div>
                     )}
 
                     {/* Description */}
                     {job.description && (
-                      <p className="text-xs text-muted-foreground leading-relaxed line-clamp-3">
+                      <p className="text-xs text-soft-foreground leading-relaxed line-clamp-3">
                         {job.description}
                       </p>
                     )}
@@ -562,7 +568,7 @@ export default function JobsPage() {
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={currentPage === 1}
-            className="h-9 w-9 flex items-center justify-center rounded-lg border border-white/10 bg-secondary/30 text-muted-foreground hover:text-foreground hover:border-white/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-secondary/40 text-soft-foreground hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             aria-label="Previous page"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -578,7 +584,7 @@ export default function JobsPage() {
                   "h-9 min-w-9 px-3 flex items-center justify-center rounded-lg border text-sm font-medium transition-all",
                   currentPage === p
                     ? "bg-primary/20 border-primary/40 text-primary"
-                    : "bg-secondary/30 border-white/10 text-muted-foreground hover:text-foreground hover:border-white/20"
+                    : "bg-secondary/40 border-border text-soft-foreground hover:text-foreground hover:border-primary/40"
                 )}
               >
                 {p}
@@ -588,7 +594,7 @@ export default function JobsPage() {
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage === totalPages}
-            className="h-9 w-9 flex items-center justify-center rounded-lg border border-white/10 bg-secondary/30 text-muted-foreground hover:text-foreground hover:border-white/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-secondary/40 text-soft-foreground hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             aria-label="Next page"
           >
             <ChevronRight className="h-4 w-4" />

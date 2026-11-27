@@ -163,6 +163,7 @@ frontend/
 | `--secondary` | `#F4F4F5` | `#1C1C1C` |
 | `--border` | `#E4E4E7` | `#2A2A2A` |
 | `--muted-foreground` | `#71717A` | `#888888` |
+| `--soft-foreground` | `#52525B` | `#A3A3A3` |
 
 ### Semantic Color Tokens — "change only globals.css" pattern
 
@@ -180,6 +181,8 @@ All UI state colors are defined as semantic tokens in `globals.css` under `@them
 **Badge/chip shorthand utility classes** (defined in `globals.css`):
 - `.chip` — base pill (border, rounded-full, px/py, text-xs, font-medium)
 - `.chip-primary`, `.chip-success`, `.chip-warning`, `.chip-danger`, `.chip-coding`, `.chip-streak` — color variants
+- `.chip-neutral` — grey pill (secondary bg, soft text, border token). **Never use a bare `.chip`**: its border has no colour, so it draws a hard text-coloured outline in light mode.
+- `text-soft-foreground` — secondary text that must stay readable on white (job cards, meta lines, reasons). `text-muted-foreground` is for tertiary text only (counts, hints, icons) — it reads washed-out on the light theme.
 
 Usage: `<Badge className="chip chip-success">Active</Badge>`
 

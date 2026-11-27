@@ -143,7 +143,7 @@ export function ResumeMatchDialog({ job, studentName, onClose, onApply, onScored
                 <div className="text-xs font-medium text-foreground mb-1.5">Quick wins</div>
                 <ul className="space-y-1">
                   {fixes.map((c) => (
-                    <li key={c.id} className="text-xs text-muted-foreground flex gap-1.5">
+                    <li key={c.id} className="text-xs text-soft-foreground flex gap-1.5">
                       <AlertTriangle className="h-3.5 w-3.5 text-warning flex-shrink-0 mt-0.5" />
                       <span><span className="text-foreground">{c.label}:</span> {c.fix ?? c.message}</span>
                     </li>

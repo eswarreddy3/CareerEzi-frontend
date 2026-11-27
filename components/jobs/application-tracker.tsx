@@ -150,7 +150,7 @@ function AddApplicationDialog({ open, onClose, onAdded }: {
 export function StatusTimeline({ history, className }: { history?: JobApplication["history"]; className?: string }) {
   if (!history || history.length < 2) return null
   return (
-    <ol className={cn("mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-muted-foreground", className)}>
+    <ol className={cn("mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-soft-foreground", className)}>
       {history.map((h, i) => (
         <li key={i} className="flex items-center gap-1.5">
           {i > 0 && <span aria-hidden className="text-muted-foreground/50">→</span>}
@@ -207,10 +207,10 @@ function ApplicationRow({ app, onSaved, onDeleted }: {
             <h3 className="font-semibold text-foreground leading-snug">{app.title}</h3>
             <Badge variant="outline" className={cn("text-xs border", meta.chip)}>{meta.label}</Badge>
             {app.job_open === false && (
-              <Badge variant="outline" className="text-xs border border-border text-muted-foreground">Listing closed</Badge>
+              <Badge variant="outline" className="chip chip-neutral text-xs">Listing closed</Badge>
             )}
           </div>
-          <div className="flex items-center gap-x-3 gap-y-1 mt-1 flex-wrap text-xs text-muted-foreground">
+          <div className="flex items-center gap-x-3 gap-y-1 mt-1 flex-wrap text-xs text-soft-foreground">
             <span className="flex items-center gap-1"><Building2 className="h-3 w-3" />{app.company}</span>
             {app.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{app.location}</span>}
             <span>{app.source === "manual" ? "Added by you" : `via ${app.source_label ?? "CareerEzi"}`}</span>
@@ -219,7 +219,7 @@ function ApplicationRow({ app, onSaved, onDeleted }: {
           </div>
           {app.next_step_at && (
             <div className={cn("mt-1.5 text-xs flex items-center gap-1",
-              nextDays !== null && nextDays >= 0 && nextDays <= 2 ? "text-warning font-medium" : "text-muted-foreground")}>
+              nextDays !== null && nextDays >= 0 && nextDays <= 2 ? "text-warning font-medium" : "text-soft-foreground")}>
               <CalendarClock className="h-3.5 w-3.5" />
               Next step {fmtDate(app.next_step_at)}
               {nextDays !== null && nextDays >= 0 && (nextDays === 0 ? " · today" : ` · in ${nextDays}d`)}
@@ -227,7 +227,7 @@ function ApplicationRow({ app, onSaved, onDeleted }: {
           )}
           <StatusTimeline history={app.history} />
           {app.notes && !notesOpen && (
-            <p className="mt-1.5 text-xs text-muted-foreground whitespace-pre-line line-clamp-3">{app.notes}</p>
+            <p className="mt-1.5 text-xs text-soft-foreground whitespace-pre-line line-clamp-3">{app.notes}</p>
           )}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0 flex-wrap">
@@ -323,7 +323,7 @@ export function ApplicationTracker({ data, setData }: {
             <p className="text-sm font-medium text-foreground">
               {apps.length} application{apps.length === 1 ? "" : "s"} · {data.active} in progress · {data.counts.offer ?? 0} offer{data.counts.offer === 1 ? "" : "s"}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-soft-foreground">
               {upcoming
                 ? <>Next up: <span className="text-foreground">{upcoming.company}</span> — {statusMeta(upcoming.status).label.toLowerCase()} on {fmtDate(upcoming.next_step_at)}</>
                 : "Applying on CareerEzi adds jobs here automatically. Update the status as you hear back."}

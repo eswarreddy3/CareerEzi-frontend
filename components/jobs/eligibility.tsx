@@ -16,7 +16,7 @@ const META: Record<Exclude<EligibilityStatus, null>, { label: string; chip: stri
                          title: "You don't meet this job's eligibility rules" },
   likely_not_eligible: { label: "Likely ineligible", chip: "chip chip-warning", icon: AlertTriangle,
                          title: "The job description asks for something you may not have — check before applying" },
-  check:               { label: "Check eligibility", chip: "chip",              icon: HelpCircle,
+  check:               { label: "Check eligibility", chip: "chip chip-neutral", icon: HelpCircle,
                          title: "Some requirements couldn't be checked against your record" },
 }
 
@@ -38,7 +38,7 @@ const REASON_ICON = {
   pass: { icon: CheckCircle2, tone: "text-success" },
   fail: { icon: XCircle, tone: "text-danger" },
   unknown: { icon: HelpCircle, tone: "text-warning" },
-  info: { icon: Info, tone: "text-muted-foreground" },
+  info: { icon: Info, tone: "text-soft-foreground" },
 } as const
 
 export function EligibilityPanel({ eligibility }: { eligibility?: Eligibility | null }) {
@@ -56,7 +56,7 @@ export function EligibilityPanel({ eligibility }: { eligibility?: Eligibility | 
             const ic = REASON_ICON[r.kind]
             const Icon = ic.icon
             return (
-              <li key={i} className="text-xs text-muted-foreground flex gap-1.5">
+              <li key={i} className="text-xs text-soft-foreground flex gap-1.5">
                 <Icon className={cn("h-3.5 w-3.5 flex-shrink-0 mt-0.5", ic.tone)} />
                 <span>
                   {r.message}
