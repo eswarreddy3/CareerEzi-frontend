@@ -24,6 +24,7 @@ interface Preview { ats: string; slug: string; name: string; total: number; kept
 
 const ATS_LABEL: Record<string, string> = {
   greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters",
+  workday: "Workday", amazon: "amazon.jobs",
 }
 
 export function JobSourceCompanies() {
@@ -84,13 +85,13 @@ export function JobSourceCompanies() {
         </div>
         <p className="text-[11px] text-muted-foreground mt-0.5">
           Read straight from each company&apos;s hiring system — newest postings, real apply links, no API key.
-          Paste the link of a company&apos;s job list (Greenhouse, Lever, Ashby, Workable or SmartRecruiters).
+          Paste the link of a company&apos;s job list (Greenhouse, Lever, Ashby, Workable, SmartRecruiters or Workday — e.g. company.wd3.myworkdayjobs.com/Careers).
         </p>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2">
         <Input value={url} onChange={(e) => { setUrl(e.target.value); setPreview(null) }}
-          placeholder="https://jobs.lever.co/company" className="bg-secondary/50 flex-1" />
+          placeholder="https://jobs.lever.co/company or https://company.wd3.myworkdayjobs.com/Careers" className="bg-secondary/50 flex-1" />
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name (optional)"
           className="bg-secondary/50 sm:w-48" />
         <Button variant="outline" size="sm" className="h-9" disabled={!url.trim() || !!busy} onClick={() => submit(true)}>

@@ -24,6 +24,7 @@ interface FetchConfig {
   locations: string[]
   fresher_only: boolean
   it_only: boolean
+  max_experience_years: number
   max_age_days: number
   last_run_at: string | null
   last_run_status: string | null
@@ -45,7 +46,7 @@ const PROVIDER_META: Record<string, { label: string; hint: string }> = {
 
 const FILTER_LABEL: Record<string, string> = {
   not_india_or_remote: "not India/remote", senior_title: "senior title",
-  needs_experience: "needs 2+ yrs", too_old: "too old", not_it: "not an IT role",
+  needs_experience: "too much experience", too_old: "too old", not_it: "not an IT role",
 }
 
 export function JobAggregatorPanel() {
@@ -95,6 +96,7 @@ export function JobAggregatorPanel() {
         locations: locationsText.split(",").map((s) => s.trim()).filter(Boolean),
         fresher_only: config.fresher_only,
         it_only: config.it_only,
+        max_experience_years: config.max_experience_years,
         max_age_days: config.max_age_days,
       }
       const res = await api.put("/super-admin/jobs/config", body)
@@ -238,11 +240,11 @@ export function JobAggregatorPanel() {
             >
               <span>
                 <span className={cn("font-medium", config.fresher_only ? "text-success" : "text-foreground")}>
-                  Fresher filter {config.fresher_only ? "on" : "off"}
+                  Early-career filter {config.fresher_only ? "on" : "off"}
                 </span>
                 <span className="block text-[11px] text-muted-foreground">
-                  Keep only intern / fresher / entry-level jobs in India or remote. Senior titles, &ldquo;3+ years&rdquo;
-                  and other countries are dropped; AI Job Assist hides what the rules miss.
+                  Keep interns, freshers and jobs needing up to {config.max_experience_years} years&apos; experience, in India
+                  or remote. Senior/lead titles, longer experience and other countries are dropped; AI Job Assist hides what the rules miss.
                 </span>
               </span>
               <span className={cn("w-9 h-5 rounded-full border-2 flex items-center px-0.5 transition-colors flex-shrink-0",
@@ -275,6 +277,13 @@ export function JobAggregatorPanel() {
                   config.it_only ? "translate-x-4" : "translate-x-0")} />
               </span>
             </button>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Max experience asked (years)</Label>
+              <Input type="number" min={0} max={10} value={config.max_experience_years}
+                disabled={!config.fresher_only}
+                onChange={(e) => patch({ max_experience_years: Number(e.target.value) })}
+                className="bg-secondary/50" />
+            </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Hide jobs posted more than (days) ago</Label>
               <Input type="number" min={1} max={90} value={config.max_age_days}
