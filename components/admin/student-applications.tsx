@@ -84,7 +84,7 @@ export function StudentApplications({ showBranchFilter = false }: { showBranchFi
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <p className="text-sm font-medium text-foreground flex items-center gap-1.5">
-              <Users className="h-4 w-4" /> {data ? `${data.students} student${data.students === 1 ? "" : "s"} · ${total} application${total === 1 ? "" : "s"}` : "Student applications"}
+              <Users className="h-4 w-4" /> {data ? `${data.students} student${data.students === 1 ? "" : "s"} · ${total} application${total === 1 ? "" : "s"}${data.confirmed != null ? ` · ${data.confirmed} confirmed` : ""}` : "Student applications"}
             </p>
             <p className="text-xs text-muted-foreground">
               Every job your students applied to — on CareerEzi or added by them. Statuses are self-reported.
@@ -170,6 +170,12 @@ export function StudentApplications({ showBranchFilter = false }: { showBranchFi
                     </td>
                     <td className="px-4 py-2.5">
                       <Badge variant="outline" className={cn("text-xs border", statusMeta(a.status).chip)}>{a.status_label}</Badge>
+                        {!a.confirmed && a.status === "applied" && (
+                          <Badge variant="outline" className="chip chip-neutral text-xs ml-1" title="The student opened the employer's page but hasn't confirmed applying">Not confirmed</Badge>
+                        )}
+                        {a.confirmed_by === "email" && (
+                          <Badge variant="outline" className="chip chip-success text-xs ml-1" title="Confirmed by an employer email">Verified</Badge>
+                        )}
                       <StatusTimeline history={a.history} className="mt-1" />
                     </td>
                     <td className="px-4 py-2.5 text-xs text-muted-foreground whitespace-nowrap">{fmt(a.applied_at)}</td>

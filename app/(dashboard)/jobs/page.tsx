@@ -11,7 +11,7 @@ import { motion } from "framer-motion"
 import {
   Briefcase, Building2, Clock, ExternalLink, Calendar,
   Search, Filter, Flame, MapPin, Wifi, ChevronLeft, ChevronRight, ArrowDownUp,
-  FileCheck2, Gauge, Download, Stamp, CheckCircle2, ListChecks, SlidersHorizontal,
+  FileCheck2, Gauge, Download, Stamp, CheckCircle2, ListChecks, SlidersHorizontal, Inbox,
 } from "lucide-react"
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
@@ -32,6 +32,9 @@ import { fetchFinal, jobMatches, downloadFinalPdf, type FinalResume, type MatchB
 import { ResumeMatchDialog, scoreTone, type MatchJob } from "@/components/resume-match-dialog"
 import { EligibilityBadge } from "@/components/jobs/eligibility"
 import { ApplicationTracker } from "@/components/jobs/application-tracker"
+import { ApplyCheckDialog, markApplyOpened } from "@/components/jobs/apply-check"
+import { useJobEmail } from "@/components/jobs/job-email"
+import { JobInbox } from "@/components/jobs/job-inbox"
 import { JobAlertsPanel } from "@/components/jobs/job-alerts"
 import {
   deleteApplication, fetchMyApplications, recordApply, statusMeta,
@@ -136,11 +139,13 @@ export default function JobsPage() {
   const [f, setF] = useState<JobFilterState>(EMPTY_FILTERS)
   const [sort, setSort] = useState<"newest" | "deadline" | "match">("newest")
   const [page, setPage] = useState(1)
-  const [tab, setTab] = useState<"browse" | "applications">("browse")
-  // /jobs?tab=applications (from the job page's "Update application status")
+  const [tab, setTab] = useState<"browse" | "applications" | "inbox">("browse")
+  // /jobs?tab=applications (from the job page's "Update application status") · ?tab=inbox
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") === "applications") setTab("applications")
+    const t = new URLSearchParams(window.location.search).get("tab")
+    if (t === "applications" || t === "inbox") setTab(t)
   }, [])
+  const jobEmail = useJobEmail()
   const [myApps, setMyApps] = useState<MyApplications | null>(null)
 
   useEffect(() => {
@@ -170,15 +175,23 @@ export default function JobsPage() {
     }
     window.open(job.apply_link, "_blank", "noopener,noreferrer")
     const ref = matchId(job)
-    if (job.application) return
+    if (job.application) {
+      if (!job.application.confirmed) markApplyOpened({ id: job.application.id, title: job.title, company: job.company, confirmed: false })
+      return
+    }
     recordApply(ref, matches[ref]?.percent ?? null)
       .then(({ created, application }) => {
         if (!application) return
-        setJobApplication(ref, { id: application.id, status: application.status, applied_at: application.applied_at })
+        setJobApplication(ref, { id: application.id, status: application.status, applied_at: application.applied_at,
+                                 confirmed: application.confirmed })
+        markApplyOpened(application)
         loadApps()
         if (created) {
-          toast.success(`Added "${job.title}" to My applications`, {
-            description: "Update its status when you hear back.",
+          toast.success(`Opened ${job.company}'s application`, {
+            description: jobEmail?.enabled && jobEmail.gmail.status !== "connected"
+              ? "We'll ask if you applied when you come back. Connect Gmail in My applications to track it automatically."
+              : "We'll ask if you applied when you come back.",
+            duration: 8000,
             action: {
               label: "Undo",
               onClick: () => deleteApplication(application.id)
@@ -192,7 +205,7 @@ export default function JobsPage() {
         const msg = err?.response?.data?.error
         if (msg) toast.error(msg)
       })
-  }, [matches, loadApps, setJobApplication])
+  }, [matches, loadApps, setJobApplication, jobEmail])
 
   // Reset to first page whenever any filter/sort changes.
   useEffect(() => { setPage(1) }, [f, sort])
@@ -270,6 +283,7 @@ export default function JobsPage() {
         {([
           ["browse", "Browse jobs", Briefcase, null],
           ["applications", "My applications", ListChecks, myApps ? myApps.applications.length : null],
+          ...(jobEmail?.enabled ? [["inbox", "Job inbox", Inbox, jobEmail.unread || null] as const] : []),
         ] as const).map(([key, label, Icon, n]) => (
           <button key={key} onClick={() => setTab(key)}
             className={cn(
@@ -283,7 +297,17 @@ export default function JobsPage() {
         ))}
       </div>
 
-      {tab === "applications" ? (
+      <ApplyCheckDialog onAnswered={(id, removed, application) => {
+        const card = jobs.find((j) => j.application?.id === id)
+        const ref = card ? matchId(card) : myApps?.applications.find((a) => a.id === id)?.job_id
+        if (ref) setJobApplication(ref, removed || !application ? null
+          : { id: application.id, status: application.status, applied_at: application.applied_at, confirmed: application.confirmed })
+        loadApps()
+      }} />
+
+      {tab === "inbox" ? (
+        <JobInbox apps={myApps?.applications ?? []} onChanged={loadApps} />
+      ) : tab === "applications" ? (
         <ApplicationTracker data={myApps} setData={(d) => {
           setMyApps(d)
           // keep the job cards' "Applied" chips in sync with tracker edits/removals
@@ -552,8 +576,12 @@ export default function JobsPage() {
                         </Button>
                       ) : job.application ? (
                         <Button variant="outline" className="flex-1 gap-2" onClick={() => apply(job)}
-                          title="Already in My applications — open the job page again">
-                          <CheckCircle2 className="h-4 w-4 text-success" /> Applied
+                          title={job.application.confirmed === false
+                            ? "You opened this application — open it again to finish applying"
+                            : "Already in My applications — open the job page again"}>
+                          {job.application.confirmed === false
+                            ? <><ExternalLink className="h-4 w-4" /> Opened</>
+                            : <><CheckCircle2 className="h-4 w-4 text-success" /> Applied</>}
                         </Button>
                       ) : (
                         <Button

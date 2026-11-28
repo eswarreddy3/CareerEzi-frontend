@@ -67,6 +67,13 @@ export interface JobApplication {
   history: { status: ApplicationStatus; label: string; from_status: ApplicationStatus | null; at: string }[]
   /** Tracked applications can only be removed right after applying (Undo); hand-added ones any time. */
   can_delete: boolean
+  /** Apply only opens the employer page — this says whether they really applied. */
+  confirmed: boolean
+  confirmed_by: "student" | "email" | null
+  confirmed_at: string | null
+  /** Ask "Did you apply?" about it now (unconfirmed click from the last 14 days, not snoozed). */
+  needs_confirmation: boolean
+  last_email_at: string | null
   job_open?: boolean | null
   student?: {
     id: number; name: string; email: string; branch: string | null
@@ -74,12 +81,14 @@ export interface JobApplication {
   }
 }
 
-export interface ApplicationBrief { id: number; status: ApplicationStatus; applied_at: string }
+export interface ApplicationBrief { id: number; status: ApplicationStatus; applied_at: string; confirmed?: boolean }
 
 export interface MyApplications {
   applications: JobApplication[]
   counts: Record<ApplicationStatus, number>
   active: number
+  unconfirmed?: number
+  to_confirm?: number
 }
 
 export async function fetchMyApplications(): Promise<MyApplications> {
@@ -109,11 +118,122 @@ export async function deleteApplication(id: number): Promise<void> {
   await api.delete(`/jobs/applications/${id}`)
 }
 
+// ─── "Did you apply?" ────────────────────────────────────────────────────────
+export type ConfirmAnswer = "yes" | "not_yet" | "no"
+
+export async function fetchToConfirm(): Promise<JobApplication[]> {
+  return (await api.get("/jobs/applications/to-confirm")).data.applications
+}
+
+/** yes = applied · not_yet = ask again tomorrow · no = not interested (removed from the tracker). */
+export async function confirmApplication(id: number, answer: ConfirmAnswer):
+  Promise<{ removed: boolean; application: JobApplication | null }> {
+  return (await api.post(`/jobs/applications/${id}/confirm`, { answer })).data
+}
+
+// ─── CareerEzi job email + inbox ─────────────────────────────────────────────
+export interface JobEmail {
+  address: string
+  forwards_to: string
+  /** false until the inbound webhook is configured on the server */
+  enabled: boolean
+  created_at: string
+  received_count: number
+  last_received_at: string | null
+  unread: number
+  /** what the student pastes into Gmail's filter "Has the words" field */
+  filter_query: string
+  gmail: GmailForwarding
+}
+
+/** none → code (Gmail sent a code we couldn't auto-confirm) → verified (Gmail may forward) → connected (emails arriving) */
+export type GmailStatus = "none" | "code" | "verified" | "connected"
+export interface GmailForwarding {
+  status: GmailStatus
+  /** the Gmail that set up forwarding */
+  address: string | null
+  /** shown only while status is "code" */
+  code: string | null
+  requested_at: string | null
+  confirmed_at: string | null
+  last_forward_at: string | null
+}
+
+export async function fetchJobEmail(): Promise<JobEmail> {
+  return (await api.get("/jobs/email")).data
+}
+
+export async function regenerateJobEmail(): Promise<JobEmail> {
+  return (await api.post("/jobs/email/regenerate")).data
+}
+
+export type InboxKind = "confirmation" | "assessment" | "interview" | "offer" | "rejection" | "other"
+
+export const INBOX_KIND_CHIP: Record<InboxKind, string> = {
+  confirmation: "chip chip-primary",
+  assessment: "chip chip-coding",
+  interview: "chip chip-warning",
+  offer: "chip chip-success",
+  rejection: "chip chip-danger",
+  other: "chip chip-neutral",
+}
+
+export interface InboxMessage {
+  id: number
+  from_email: string
+  from_name: string | null
+  subject: string | null
+  snippet: string | null
+  kind: InboxKind
+  kind_label: string
+  company_guess: string | null
+  application: { id: number; title: string; company: string; status: ApplicationStatus } | null
+  /** status this email moved the application to, if any */
+  status_applied: ApplicationStatus | null
+  is_spam: boolean
+  is_read: boolean
+  /** came through the student's Gmail filter (already in their Gmail, so not forwarded back) */
+  via_gmail: boolean
+  received_at: string
+  forwarded: boolean
+  forward_error: string | null
+  body_text?: string | null
+  /** The employer's raw HTML — render ONLY in a sandboxed iframe. */
+  body_html?: string | null
+}
+
+export interface InboxPage {
+  messages: InboxMessage[]
+  total: number
+  page: number
+  pages: number
+  unread: number
+}
+
+export async function fetchInbox(params: { page?: number; application_id?: number; unlinked?: boolean; spam?: boolean } = {}):
+  Promise<InboxPage> {
+  const p: Record<string, string | number> = { page: params.page ?? 1, per_page: 20 }
+  if (params.application_id) p.application_id = params.application_id
+  if (params.unlinked) p.unlinked = 1
+  if (params.spam) p.spam = 1
+  return (await api.get("/jobs/inbox", { params: p })).data
+}
+
+export async function fetchInboxMessage(id: number): Promise<InboxMessage> {
+  return (await api.get(`/jobs/inbox/${id}`)).data.message
+}
+
+export async function updateInboxMessage(id: number,
+  patch: { application_id?: number | null; is_spam?: boolean; is_read?: boolean }): Promise<InboxMessage> {
+  return (await api.patch(`/jobs/inbox/${id}`, patch)).data.message
+}
+
 // ─── Admin views ─────────────────────────────────────────────────────────────
 export interface JobApplicants {
   job: { id: number; title: string; company: string }
   applications: JobApplication[]
   counts: Record<ApplicationStatus, number>
+  confirmed?: number
 }
 
 export async function fetchJobApplicants(jobId: number): Promise<JobApplicants> {
@@ -125,6 +245,8 @@ export interface CollegeApplications {
   total: number; page: number; per_page: number; pages: number
   counts: Record<ApplicationStatus, number>
   students: number
+  /** applications the student confirmed or an employer email verified */
+  confirmed?: number
 }
 
 export async function fetchCollegeApplications(params: {

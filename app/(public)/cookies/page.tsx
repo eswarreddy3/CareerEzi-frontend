@@ -31,6 +31,7 @@ export default function CookiePolicyPage() {
           <tbody>
             <tr><td><code>careerezi_token</code></td><td>Cookie</td><td>Keeps you signed in and protects private pages</td><td>7 days</td></tr>
             <tr><td><code>careerezi-auth</code>, <code>careerezi_access_token</code></td><td>Local storage</td><td>Your sign-in session and basic profile, so pages load without signing in again</td><td>Until you log out</td></tr>
+            <tr><td><code>careerezi-apply-check</code></td><td>Session storage</td><td>Remembers the job you just opened from Apply, so we can ask whether you applied when you come back to the tab</td><td>Removed once you are asked, or when the tab closes</td></tr>
             <tr><td><code>careerezi-ats-job</code></td><td>Session storage</td><td>Carries a job&apos;s description from the Jobs page to the resume ATS check when you click &ldquo;Improve for this job&rdquo;</td><td>Removed once the ATS check opens, or when the tab closes</td></tr>
             <tr><td><code>careerezi-cookie-consent</code></td><td>Local storage</td><td>Remembers your cookie choice</td><td>12 months</td></tr>
           </tbody>

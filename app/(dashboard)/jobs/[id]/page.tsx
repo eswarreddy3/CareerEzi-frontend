@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EligibilityBadge, EligibilityPanel } from "@/components/jobs/eligibility"
 import { ApplicationWriter } from "@/components/jobs/application-writer"
+import { ApplyCheckDialog, markApplyOpened } from "@/components/jobs/apply-check"
+import { useJobEmail } from "@/components/jobs/job-email"
 import { CATEGORIES } from "@/components/jobs/job-filters"
 import { scoreTone } from "@/components/resume-match-dialog"
 import { fetchCapabilities, startInterview, type Capabilities } from "@/lib/ai"
@@ -163,17 +165,27 @@ function ApplyCard({ job, onChange }: { job: JobView; onChange: () => void }) {
   const blocked = !!job.eligibility?.blocking
   const closed = !!job.deadline && new Date(job.deadline).getTime() < Date.now() - 86400000
 
+  const jobEmail = useJobEmail()
+  const unconfirmed = !!job.application && job.application.confirmed === false
+
   const apply = () => {
     if (blocked) return
     window.open(job.apply_link, "_blank", "noopener,noreferrer")
-    if (job.application) return
+    if (job.application) {
+      if (unconfirmed) markApplyOpened({ id: job.application.id, title: job.title, company: job.company, confirmed: false })
+      return
+    }
     setBusy(true)
     recordApply(String(job.id))
       .then(({ created, application }) => {
         onChange()
+        if (application) markApplyOpened(application)
         if (created && application) {
-          toast.success(`Added "${job.title}" to My applications`, {
-            description: "Update its status when you hear back.",
+          toast.success(`Opened ${job.company}'s application`, {
+            description: jobEmail?.enabled && jobEmail.gmail.status !== "connected"
+              ? "We'll ask if you applied when you come back. Connect Gmail in My applications to track it automatically."
+              : "We'll ask if you applied when you come back.",
+            duration: 8000,
             action: { label: "Undo", onClick: () => deleteApplication(application.id).then(onChange).catch(() => toast.error("Couldn't undo")) },
           })
         }
@@ -184,11 +196,15 @@ function ApplyCard({ job, onChange }: { job: JobView; onChange: () => void }) {
 
   return (
     <GlassCard className="space-y-3">
+      <ApplyCheckDialog onAnswered={() => onChange()} />
       <Button className="w-full gap-2" size="lg" onClick={apply} disabled={blocked || closed || busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
         {blocked ? "Not eligible" : closed ? "Applications closed" : job.application ? "Open job page" : "Apply now"}
         {!blocked && !closed && <ExternalLink className="h-4 w-4" />}
       </Button>
+      {unconfirmed && (
+        <p className="text-xs text-soft-foreground">You opened this application. We&apos;ll mark it applied once you confirm it, or when the employer&apos;s email reaches us through your Gmail filter.</p>
+      )}
       {blocked && (
         <p className="text-xs text-danger">{job.eligibility?.reasons.find((r) => r.hard && r.kind !== "pass")?.message}</p>
       )}

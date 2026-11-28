@@ -99,6 +99,12 @@ export function JobApplicantsDialog({ jobId, onClose }: { jobId: number | null; 
                       </td>
                       <td className="px-3 py-2">
                         <Badge variant="outline" className={cn("text-xs border", statusMeta(a.status).chip)}>{a.status_label}</Badge>
+                        {!a.confirmed && a.status === "applied" && (
+                          <Badge variant="outline" className="chip chip-neutral text-xs ml-1" title="The student opened the employer's page but hasn't confirmed applying">Not confirmed</Badge>
+                        )}
+                        {a.confirmed_by === "email" && (
+                          <Badge variant="outline" className="chip chip-success text-xs ml-1" title="Confirmed by an employer email">Verified</Badge>
+                        )}
                         <StatusTimeline history={a.history} className="mt-1" />
                       </td>
                       <td className="px-3 py-2 text-xs text-muted-foreground whitespace-nowrap">{fmt(a.applied_at)}</td>

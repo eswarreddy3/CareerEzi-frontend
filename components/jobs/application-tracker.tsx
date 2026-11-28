@@ -5,13 +5,16 @@
 // to elsewhere. The student owns the status; admins only read it. Every status
 // change is kept as history (the timeline under each row); applications made on
 // CareerEzi can't be deleted after the undo window — they get "Withdrawn".
+// An Apply click only means the employer page was opened: unconfirmed rows ask
+// "Did you apply?" inline, and an employer email (via the student's Gmail filter)
+// confirms them automatically ("Verified by email").
 
 import { useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import {
-  Briefcase, Building2, CalendarClock, ExternalLink, Loader2, MapPin, NotebookPen, Plus, Trash2,
+  Briefcase, Building2, CalendarClock, ExternalLink, HelpCircle, Loader2, MailCheck, MapPin, NotebookPen, Plus, Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
@@ -23,6 +26,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ConfirmButtons, answerToast } from "@/components/jobs/apply-check"
+import { GmailForwardingCard } from "@/components/jobs/job-email"
 import { apiError } from "@/lib/career-profile"
 import {
   APPLICATION_STATUSES, addApplication, deleteApplication, statusMeta, updateApplication,
@@ -33,10 +38,14 @@ import { cn } from "@/lib/utils"
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""
 
-function recount(apps: JobApplication[]): Pick<MyApplications, "counts" | "active"> {
+function recount(apps: JobApplication[]): Pick<MyApplications, "counts" | "active" | "unconfirmed" | "to_confirm"> {
   const counts = Object.fromEntries(APPLICATION_STATUSES.map((s) => [s.value, 0])) as MyApplications["counts"]
   apps.forEach((a) => { counts[a.status] += 1 })
-  return { counts, active: counts.applied + counts.assessment + counts.interview }
+  return {
+    counts, active: counts.applied + counts.assessment + counts.interview,
+    unconfirmed: apps.filter((a) => !a.confirmed && a.status === "applied").length,
+    to_confirm: apps.filter((a) => a.needs_confirmation).length,
+  }
 }
 
 // ─── Manual add ──────────────────────────────────────────────────────────────
@@ -166,6 +175,7 @@ export function StatusTimeline({ history, className }: { history?: JobApplicatio
 function ApplicationRow({ app, onSaved, onDeleted }: {
   app: JobApplication; onSaved: (a: JobApplication) => void; onDeleted: (id: number) => void
 }) {
+  const [asking, setAsking] = useState(app.needs_confirmation)
   const [notesOpen, setNotesOpen] = useState(false)
   const [notes, setNotes] = useState(app.notes ?? "")
   const [busy, setBusy] = useState(false)
@@ -209,12 +219,22 @@ function ApplicationRow({ app, onSaved, onDeleted }: {
             {app.job_open === false && (
               <Badge variant="outline" className="chip chip-neutral text-xs">Listing closed</Badge>
             )}
+            {app.confirmed_by === "email" && (
+              <Badge variant="outline" className="chip chip-success text-xs gap-1" title="The employer's email confirmed this application">
+                <MailCheck className="h-3 w-3" /> Verified by email
+              </Badge>
+            )}
+            {!app.confirmed && app.status === "applied" && (
+              <Badge variant="outline" className="chip chip-neutral text-xs gap-1" title="You opened the application page — did you submit it?">
+                <HelpCircle className="h-3 w-3" /> Not confirmed
+              </Badge>
+            )}
           </div>
           <div className="flex items-center gap-x-3 gap-y-1 mt-1 flex-wrap text-xs text-soft-foreground">
             <span className="flex items-center gap-1"><Building2 className="h-3 w-3" />{app.company}</span>
             {app.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{app.location}</span>}
             <span>{app.source === "manual" ? "Added by you" : `via ${app.source_label ?? "CareerEzi"}`}</span>
-            <span>Applied {fmtDate(app.applied_at)}</span>
+            <span>{app.confirmed ? "Applied" : "Opened"} {fmtDate(app.applied_at)}</span>
             {app.match_percent != null && <span>{app.match_percent}% resume match</span>}
           </div>
           {app.next_step_at && (
@@ -258,6 +278,17 @@ function ApplicationRow({ app, onSaved, onDeleted }: {
           )}
         </div>
       </div>
+      {asking && (
+        <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 flex flex-col lg:flex-row lg:items-center gap-3">
+          <p className="text-sm text-foreground flex-1">Did you submit your application to {app.company}?</p>
+          <ConfirmButtons appId={app.id} size="sm" compact onDone={(a, r) => {
+            answerToast(a, app.company)
+            setAsking(false)
+            if (r.removed) onDeleted(app.id)
+            else if (r.application) onSaved(r.application)
+          }} />
+        </div>
+      )}
       {notesOpen && (
         <div className="space-y-2">
           <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} className="resize-none text-sm"
@@ -317,6 +348,7 @@ export function ApplicationTracker({ data, setData }: {
 
   return (
     <div className="space-y-5">
+      <GmailForwardingCard compact />
       <GlassCard className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -328,6 +360,11 @@ export function ApplicationTracker({ data, setData }: {
                 ? <>Next up: <span className="text-foreground">{upcoming.company}</span> — {statusMeta(upcoming.status).label.toLowerCase()} on {fmtDate(upcoming.next_step_at)}</>
                 : "Applying on CareerEzi adds jobs here automatically. Update the status as you hear back."}
             </p>
+            {(data.to_confirm ?? 0) > 0 && (
+              <p className="text-xs text-primary mt-1">
+                {data.to_confirm} job{data.to_confirm === 1 ? "" : "s"} you opened {data.to_confirm === 1 ? "needs" : "need"} an answer: did you apply?
+              </p>
+            )}
           </div>
           <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="gap-1.5 flex-shrink-0">
             <Plus className="h-4 w-4" /> Add one applied elsewhere

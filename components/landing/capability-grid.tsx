@@ -66,7 +66,7 @@ const groups: {
       { icon: ScrollText,    label: "Resume builder",       desc: "Guided sections with one-click PDF export. Finalize one version for your portfolio and job applications." },
       { icon: FileText,      label: "Performance report",   desc: "Personal stats — lessons, accuracy, problems solved — as PDF." },
       { icon: Briefcase,     label: "Jobs board",           desc: "Live openings from your college and job boards, each showing whether you're eligible." },
-      { icon: ListChecks,    label: "Application tracker",  desc: "Every job you apply to, tracked from applied to offer — with next-step dates and notes." },
+      { icon: ListChecks,    label: "Application tracker",  desc: "Every job you apply to, tracked from applied to offer — with next-step dates and notes. Connect Gmail once and employer emails update it for you." },
       { icon: CalendarCheck, label: "Drive registration",   desc: "See eligibility for a campus drive and register in one tap." },
       { icon: MessageSquare, label: "College feed",         desc: "Campus-scoped posts, blogs, and placement announcements." },
     ],
