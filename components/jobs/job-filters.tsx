@@ -47,6 +47,7 @@ export const EXPERIENCE = [
   { value: "1", label: "Up to 1 year" },
   { value: "2", label: "Up to 2 years" },
   { value: "3", label: "Up to 3 years" },
+  { value: "3plus", label: "3+ years (experienced)" },
 ] as const
 
 export const POSTED = [
@@ -102,6 +103,7 @@ export function passes(j: FilterableJob, f: JobFilterState, skip?: keyof JobFilt
     else if (j.exp_min == null) return false
     else if (f.exp === "fresher" && j.exp_min > 0) return false
     else if (["1", "2", "3"].includes(f.exp) && j.exp_min > Number(f.exp)) return false
+    else if (f.exp === "3plus" && j.exp_min < 3) return false
   }
   if (skip !== "types" && f.types.length && !f.types.includes(j.type)) return false
   if (skip !== "mode" && f.mode !== "any") {
