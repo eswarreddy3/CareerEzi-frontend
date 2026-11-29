@@ -3,6 +3,9 @@
 // "Finalize" in the resume builder's top bar. Freezes the resume on screen as
 // the student's final resume (backend app/services/final_resume.py): the copy
 // shown on their public portfolio and scored against every job on /jobs.
+// There is ONE final resume. When the builder has several (e.g. a copy tailored
+// to a job), "changed since finalized" only compares the resume it came from;
+// any other resume offers "Make this final", which says what it replaces.
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
@@ -26,7 +29,15 @@ import { cn } from "@/lib/utils"
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
 
-export function FinalizeControl({ data, doc }: { data: ResumeData; doc: ResumeDoc }) {
+export function FinalizeControl({ data, doc, nameOf, onFinal, openRequest }: {
+  data: ResumeData; doc: ResumeDoc
+  /** current name of a builder resume (the final keeps the name it had when finalized) */
+  nameOf?: (id: string) => string | undefined
+  /** tells the builder which resume is final (for the switcher's badge) */
+  onFinal?: (resumeId: string | null) => void
+  /** bump to open the dialog from elsewhere (e.g. "Update final" on a toast) */
+  openRequest?: number
+}) {
   const { user } = useAuthStore()
   const [final, setFinal] = useState<FinalResume | null | undefined>(undefined)
   const [open, setOpen] = useState(false)
@@ -37,14 +48,21 @@ export function FinalizeControl({ data, doc }: { data: ResumeData; doc: ResumeDo
   useEffect(() => {
     fetchFinal().then(setFinal).catch(() => setFinal(null))
   }, [])
+  useEffect(() => { if (final !== undefined) onFinal?.(final?.resume_id ?? null) }, [final, onFinal])
 
-  const changed = !!final && final.content_key !== contentKey(data, doc.template)
+  /** The final came from another resume than the one open. */
+  const other = !!final && final.resume_id !== doc.id
+  const finalName = final ? (nameOf?.(final.resume_id) ?? final.resume_name) : ""
+  const changed = !!final && !other && final.content_key !== contentKey(data, doc.template)
+  /** Highlight the button: this resume IS the final one but has unsaved-to-final edits, or nothing is final yet. */
+  const nudge = final === null || changed
 
   const openDialog = () => {
     setIsPublic(final?.public ?? true)
     setShowContact(final?.show_contact ?? false)
     setOpen(true)
   }
+  useEffect(() => { if (openRequest) openDialog() }, [openRequest])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
     setBusy(true)
@@ -55,7 +73,7 @@ export function FinalizeControl({ data, doc }: { data: ResumeData; doc: ResumeDo
       })
       setFinal(f)
       setOpen(false)
-      toast.success(final ? "Final resume updated" : "Resume finalized — it's ready for job applications")
+      toast.success(other ? `“${doc.name}” is now your final resume` : final ? "Final resume updated" : "Resume finalized — it's ready for job applications")
     } catch (err) {
       toast.error(apiError(err, "Couldn't finalize your resume"))
     } finally { setBusy(false) }
@@ -82,30 +100,50 @@ export function FinalizeControl({ data, doc }: { data: ResumeData; doc: ResumeDo
   return (
     <>
       <div className="flex flex-col items-end gap-0.5 flex-shrink-0">
-        <Button size="sm" variant={final && !changed ? "outline" : "default"}
-          className={cn(final && !changed && "border-success/40 text-success hover:text-success")}
+        <span className="relative inline-flex">
+        <Button size="sm" variant={other || (final && !changed) ? "outline" : "default"}
+          className={cn(final && !other && !changed && "border-success/40 text-success hover:text-success",
+            nudge && "ring-2 ring-warning/70 ring-offset-2 ring-offset-background shadow-lg shadow-warning/20")}
+          title={changed ? "Your final resume (portfolio + job scores) doesn't have these changes yet — update it"
+            : final === null ? "Finalize to use this resume on your portfolio and for job matching" : undefined}
           onClick={openDialog}>
-          {final && !changed ? <BadgeCheck className="h-4 w-4 mr-1.5" />
+          {other ? <Stamp className="h-4 w-4 mr-1.5" />
+            : final && !changed ? <BadgeCheck className="h-4 w-4 mr-1.5" />
             : final ? <RefreshCw className="h-4 w-4 mr-1.5" /> : <Stamp className="h-4 w-4 mr-1.5" />}
-          {final && !changed ? "Finalized" : final ? "Update final" : "Finalize"}
+          {other ? "Make this final" : final && !changed ? "Finalized" : final ? "Update final" : "Finalize"}
         </Button>
-        <span className={cn("text-[10px]", final && changed ? "text-warning" : "text-muted-foreground")}>
-          {!final ? "Use for portfolio + jobs" : changed ? "Changed since finalized" : `ATS ${final.ats.ats_template} · ${fmtDate(final.finalized_at)}`}
+        {nudge && (
+          <span className="pointer-events-none absolute -top-1 -right-1 flex h-3 w-3" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-warning opacity-75" />
+            <span className="relative inline-flex h-3 w-3 rounded-full bg-warning" />
+          </span>
+        )}
+        </span>
+        <span className={cn("text-[10px] max-w-[180px] truncate", final && changed ? "text-warning" : "text-muted-foreground")}
+          title={other ? `Your final resume is “${finalName}”` : undefined}>
+          {!final ? "Use for portfolio + jobs" : other ? `Final: ${finalName}` : changed ? "Changed since finalized" : `ATS ${final.ats.ats_template} · ${fmtDate(final.finalized_at)}`}
         </span>
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{final ? "Your final resume" : "Finalize this resume"}</DialogTitle>
+            <DialogTitle>{other ? `Make “${doc.name}” your final resume?` : final ? "Your final resume" : "Finalize this resume"}</DialogTitle>
             <DialogDescription>
               Freezes the resume on screen ({templateLabel(doc.template)} design). Later edits to your Career Profile
               won't change it until you update it again.
             </DialogDescription>
           </DialogHeader>
 
+          {other && (
+            <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-foreground">
+              Your final resume is now <b>{finalName}</b> (finalized {fmtDate(final!.finalized_at)}). Making <b>{doc.name}</b> final
+              replaces it on your portfolio and in job match scores. Both stay in your resume builder.
+            </p>
+          )}
           {final && (
             <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm space-y-1">
+              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Final resume</span><span className="truncate">{finalName}</span></div>
               <div className="flex justify-between gap-2"><span className="text-muted-foreground">Finalized</span><span>{fmtDate(final.finalized_at)}</span></div>
               <div className="flex justify-between gap-2"><span className="text-muted-foreground">Design</span><span>{templateLabel(final.template)}</span></div>
               <div className="flex justify-between gap-2"><span className="text-muted-foreground">ATS score (job applications)</span><span className="font-semibold">{final.ats.ats_template}/100</span></div>
@@ -146,9 +184,9 @@ export function FinalizeControl({ data, doc }: { data: ResumeData; doc: ResumeDo
                 </Button>
               )}
             </div>
-            <Button onClick={submit} disabled={busy || (!!final && !changed)}>
+            <Button onClick={submit} disabled={busy || (!!final && !other && !changed)}>
               {busy && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
-              {final ? "Update final resume" : "Finalize resume"}
+              {other ? "Make this my final resume" : final ? "Update final resume" : "Finalize resume"}
             </Button>
           </DialogFooter>
         </DialogContent>

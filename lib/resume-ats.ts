@@ -12,6 +12,8 @@ export interface AtsCheck {
   earned: number; max: number; message: string; fix?: string; target?: FixTarget
 }
 export interface JobAnalysis { role: string; seniority: string; must_have: string[]; nice_to_have: string[] }
+/** A job from the jobs page: "12" / "ext-34". */
+export interface JobMeta { id: string; title: string; company: string }
 export interface KeywordHit { keyword: string; found: boolean }
 export interface AtsMatch { role: string; seniority: string; must_have: KeywordHit[]; nice_to_have: KeywordHit[]; percent: number }
 export interface AiQuota { used: number; limit: number; remaining: number; resets_at: string }
@@ -24,20 +26,54 @@ export interface AtsReport {
   checks: AtsCheck[]
   match: AtsMatch | null
   job?: JobAnalysis
+  /** set when the job came from the jobs page (job_id) */
+  job_meta?: JobMeta
   match_error?: { code: string; message: string }
   stats: { words: number; bullets: number }
   ai: { available: boolean; reason?: string; quota: AiQuota }
 }
 
 export async function runAtsCheck(data: ResumeData, template: TemplateId,
-  opts: { jobDescription?: string; jobAnalysis?: JobAnalysis | null } = {}): Promise<AtsReport> {
+  opts: { jobDescription?: string; jobAnalysis?: JobAnalysis | null; jobId?: string } = {}): Promise<AtsReport> {
   const body: Record<string, unknown> = { data, template }
   if (opts.jobAnalysis) body.job_analysis = opts.jobAnalysis
+  else if (opts.jobId) body.job_id = opts.jobId               // the job's stored AI read — free
   else if (opts.jobDescription) body.job_description = opts.jobDescription
   return (await api.post("/student/resume/ats-check", body)).data
 }
 
-export interface Suggestion { suggestions: string[]; note: string; quota: AiQuota }
+/** bullets: `suggestions` = concise version, `alternative` = detailed version (may be empty). */
+export interface Suggestion { suggestions: string[]; alternative?: string[]; note: string; quota: AiQuota }
+
+// ─── Tailor the whole resume (one AI request) ───────────────────────────────
+
+export interface TailorEntry {
+  section: "projects" | "experience"; id: string; title: string
+  before: string; concise: string[]; detailed: string[]; keywords_used: string[]
+}
+export interface TailorPlan {
+  summary: { before: string; after: string } | null
+  entries: TailorEntry[]
+  /** the student's own skills, most relevant first */
+  skills_first: string[]
+  order: { projects: string[]; experience: string[] }
+  less_relevant: { section: "projects" | "experience"; id: string }[]
+  /** job keywords not on the resume — only added if the student says they have them */
+  missing_skills: { keyword: string; must: boolean }[]
+  note: string
+  quota: AiQuota
+  job: JobAnalysis | null
+  job_meta: JobMeta | null
+  match_error?: { code: string; message: string }
+}
+
+export async function tailorResume(data: ResumeData,
+  opts: { jobAnalysis?: JobAnalysis | null; jobMeta?: JobMeta | null; jobId?: string } = {}): Promise<TailorPlan> {
+  const body: Record<string, unknown> = { data }
+  if (opts.jobAnalysis) { body.job_analysis = opts.jobAnalysis; body.job_meta = opts.jobMeta ?? undefined }
+  else if (opts.jobId) body.job_id = opts.jobId
+  return (await api.post("/student/resume/ats-tailor", body)).data
+}
 
 export async function suggestRewrite(data: ResumeData, kind: "bullets" | "summary",
   opts: { section?: string; itemId?: string; jobAnalysis?: JobAnalysis | null } = {}): Promise<Suggestion> {

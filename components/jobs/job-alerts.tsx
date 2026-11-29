@@ -67,10 +67,10 @@ export function JobAlertsPanel({ filters, onApply }: {
         <span className="text-sm font-semibold text-foreground flex items-center gap-1.5"><BellRing className="h-4 w-4 text-warning" /> Job alerts</span>
         {alerts && <span className="text-[11px] text-muted-foreground tabular-nums">{alerts.length}/{max}</span>}
       </div>
-      <Button size="sm" variant="outline" className="w-full gap-1.5" disabled={!canSave || busy} onClick={save}
+      <Button size="sm" variant="outline" className="w-full h-auto min-h-8 py-1.5 gap-1.5 whitespace-normal text-center leading-snug" disabled={!canSave || busy} onClick={save}
         title={hasCriteria(current) ? undefined : "Pick a domain, experience, city or search first"}>
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellPlus className="h-4 w-4" />}
-        Alert me about new jobs like these
+        {busy ? <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin" /> : <BellPlus className="h-4 w-4 flex-shrink-0" />}
+        Save filters as alert
       </Button>
       <p className="text-[11px] text-soft-foreground">
         {hasCriteria(current) ? "Saves your current filters. New matches are pushed to the CareerEzi app on your phone."

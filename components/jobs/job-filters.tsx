@@ -64,6 +64,20 @@ const TYPES = [
   { value: "contract", label: "Contract" },
 ]
 
+/** Eligibility buckets (backend job_eligibility statuses; null = not checked yet). */
+export const ELIGIBILITY = [
+  { value: "eligible", label: "Eligible" },
+  { value: "check", label: "Check eligibility" },
+  { value: "likely_not_eligible", label: "Likely ineligible" },
+  { value: "not_eligible", label: "Not eligible" },
+  { value: "unknown", label: "Not checked yet" },
+] as const
+const eligKey = (j: FilterableJob) => j.eligibility?.status ?? "unknown"
+
+/** Sort rank for "Eligible first": eligible → check → not checked → likely ineligible → not eligible. */
+export const ELIGIBILITY_RANK: Record<string, number> = { eligible: 0, check: 1, unknown: 2, likely_not_eligible: 3, not_eligible: 4 }
+export const eligibilityRank = (j: FilterableJob) => ELIGIBILITY_RANK[eligKey(j)] ?? 2
+
 export interface JobFilterState {
   q: string
   categories: string[]
@@ -73,19 +87,20 @@ export interface JobFilterState {
   posted: (typeof POSTED)[number]["value"]
   cities: string[]
   sources: string[]
-  eligibleOnly: boolean
+  /** eligibility statuses to show (empty = all) */
+  eligibility: string[]
   applied: "any" | "not_applied" | "applied"
 }
 
 export const EMPTY_FILTERS: JobFilterState = {
   q: "", categories: [], exp: "any", types: [], mode: "any", posted: "any",
-  cities: [], sources: [], eligibleOnly: false, applied: "any",
+  cities: [], sources: [], eligibility: [], applied: "any",
 }
 
 export function activeFilterCount(f: JobFilterState): number {
   return (f.q ? 1 : 0) + f.categories.length + (f.exp !== "any" ? 1 : 0) + f.types.length
     + (f.mode !== "any" ? 1 : 0) + (f.posted !== "any" ? 1 : 0) + f.cities.length + f.sources.length
-    + (f.eligibleOnly ? 1 : 0) + (f.applied !== "any" ? 1 : 0)
+    + f.eligibility.length + (f.applied !== "any" ? 1 : 0)
 }
 
 const src = (j: FilterableJob) => j.source || "admin"
@@ -115,8 +130,7 @@ export function passes(j: FilterableJob, f: JobFilterState, skip?: keyof JobFilt
   }
   if (skip !== "cities" && f.cities.length && !(j.cities ?? []).some((c) => f.cities.includes(c))) return false
   if (skip !== "sources" && f.sources.length && !f.sources.includes(src(j))) return false
-  if (skip !== "eligibleOnly" && f.eligibleOnly
-      && ["not_eligible", "likely_not_eligible"].includes(j.eligibility?.status ?? "")) return false
+  if (skip !== "eligibility" && f.eligibility.length && !f.eligibility.includes(eligKey(j))) return false
   if (skip !== "applied" && f.applied !== "any" && (f.applied === "applied") !== !!j.application) return false
   return true
 }
@@ -170,7 +184,7 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
   showEligibility: boolean
 }) {
   const set = <K extends keyof JobFilterState>(k: K, v: JobFilterState[K]) => onChange({ ...f, [k]: v })
-  const toggle = (k: "categories" | "types" | "cities" | "sources", v: string) =>
+  const toggle = (k: "categories" | "types" | "cities" | "sources" | "eligibility", v: string) =>
     set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v])
 
   // Cities: the ones present in the feed, most jobs first.
@@ -198,6 +212,17 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
             <Option key={c.value} label={c.label} checked={f.categories.includes(c.value)} onClick={() => toggle("categories", c.value)}
               n={count(jobs, f, "categories", (j) => j.category === c.value)} />
           ))}
+        </Section>
+      )}
+
+      {showEligibility && (
+        <Section title="Eligibility">
+          {ELIGIBILITY.map((e) => {
+            const n = count(jobs, f, "eligibility", (j) => eligKey(j) === e.value)
+            return (n > 0 || f.eligibility.includes(e.value)) && (
+              <Option key={e.value} label={e.label} checked={f.eligibility.includes(e.value)} onClick={() => toggle("eligibility", e.value)} n={n} />
+            )
+          })}
         </Section>
       )}
 
@@ -243,10 +268,6 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
           <Option key={v} radio label={label} checked={f.applied === v} onClick={() => set("applied", v)}
             n={count(jobs, f, "applied", (j) => passes(j, { ...EMPTY_FILTERS, applied: v }))} />
         ))}
-        {showEligibility && (
-          <Option label="Only jobs I'm eligible for" checked={f.eligibleOnly} onClick={() => set("eligibleOnly", !f.eligibleOnly)}
-            n={count(jobs, f, "eligibleOnly", (j) => passes(j, { ...EMPTY_FILTERS, eligibleOnly: true }))} />
-        )}
       </Section>
 
       {sources.length > 1 && (

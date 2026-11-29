@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 import {
-  ChevronUp, ChevronDown, Pencil, Plus, RotateCcw, Trash2, BadgeCheck, AlertTriangle, IdCard, ExternalLink,
+  ChevronUp, ChevronDown, Pencil, Plus, RotateCcw, Trash2, BadgeCheck, AlertTriangle, IdCard, ExternalLink, X,
 } from "lucide-react"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
@@ -221,6 +221,22 @@ export function ResumeEditor({ profile, setProfile, doc, updateDoc, account, ope
               </button>
             ))}
           </div>
+          {!!doc.extra_skills?.length && (
+            <div className="mt-3">
+              <p className="text-[11px] text-muted-foreground mb-1.5">On this resume only:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {doc.extra_skills.map((x) => (
+                  <span key={x} className="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs text-foreground">
+                    {x}
+                    <button type="button" aria-label={`Remove ${x}`} className="text-muted-foreground hover:text-foreground"
+                      onClick={() => updateDoc((d) => ({ ...d, extra_skills: (d.extra_skills ?? []).filter((y) => y !== x) }))}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
           <button type="button" onClick={() => setManageSkills((v) => !v)} className="text-xs text-primary hover:underline mt-3">
             {manageSkills ? "Done" : "Add or remove skills in your profile"}
           </button>

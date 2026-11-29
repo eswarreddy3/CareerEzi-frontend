@@ -17,7 +17,7 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
 } from "@/components/ui/sheet"
 import {
-  CATEGORIES, EMPTY_FILTERS, JobFilterPanel, activeFilterCount, passes, type JobFilterState,
+  CATEGORIES, EMPTY_FILTERS, JobFilterPanel, activeFilterCount, passes, eligibilityRank, type JobFilterState,
 } from "@/components/jobs/job-filters"
 import { Input } from "@/components/ui/input"
 import {
@@ -137,7 +137,7 @@ export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
   const [f, setF] = useState<JobFilterState>(EMPTY_FILTERS)
-  const [sort, setSort] = useState<"newest" | "deadline" | "match">("newest")
+  const [sort, setSort] = useState<"newest" | "deadline" | "match" | "eligible">("newest")
   const [page, setPage] = useState(1)
   const [tab, setTab] = useState<"browse" | "applications" | "inbox">("browse")
   // /jobs?tab=applications (from the job page's "Update application status") · ?tab=inbox
@@ -222,6 +222,11 @@ export default function JobsPage() {
         const am = matches[matchId(a)]?.percent ?? -1
         const bm = matches[matchId(b)]?.percent ?? -1
         if (am !== bm) return bm - am
+      }
+      if (sort === "eligible") {
+        // eligible → check → not checked → likely ineligible → not eligible, then by recency
+        const d = eligibilityRank(a) - eligibilityRank(b)
+        if (d) return d
       }
       if (sort === "deadline") {
         // jobs with a real deadline first (soonest), then the rest by recency
@@ -382,7 +387,7 @@ export default function JobsPage() {
               </div>
             </SheetContent>
           </Sheet>
-          <Select value={sort} onValueChange={(v) => setSort(v as "newest" | "deadline" | "match")}>
+          <Select value={sort} onValueChange={(v) => setSort(v as "newest" | "deadline" | "match" | "eligible")}>
             <SelectTrigger className="w-[180px] bg-secondary/50">
               <ArrowDownUp className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
               <SelectValue />
@@ -390,6 +395,7 @@ export default function JobsPage() {
             <SelectContent>
               <SelectItem value="newest">Newest first</SelectItem>
               <SelectItem value="deadline">Deadline soon</SelectItem>
+              {hasEligibility && <SelectItem value="eligible">Eligible first</SelectItem>}
               {final && <SelectItem value="match">Best resume match</SelectItem>}
             </SelectContent>
           </Select>

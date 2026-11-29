@@ -85,5 +85,5 @@ export function contentKey(data: ResumeData, template: string): string {
   return `${str.length.toString(36)}-${(h >>> 0).toString(36)}`
 }
 
-/** Job description handed from the jobs page to the builder's ATS tab. */
+/** Job handed from the jobs page to the builder's ATS tab: JSON {job_id, text}. */
 export const JOB_HANDOFF_KEY = "careerezi-ats-job"

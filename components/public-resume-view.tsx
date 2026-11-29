@@ -11,6 +11,7 @@ import { API, media, type PublicResume } from "@/lib/public-profile"
 import type { ResumeData } from "@/lib/resume"
 import { RENDERERS } from "@/components/resume/templates"
 import { AtsTemplate } from "@/components/resume/ats-template"
+import { PagedResume, PRINT_AREA_STYLE } from "@/components/resume/paged"
 
 const PAGE_W = 794
 
@@ -44,7 +45,7 @@ export function PublicResumeView({ r }: { r: PublicResume }) {
   return (
     <>
       {mounted && createPortal(
-        <div id="resume-print-area" style={{ display: "none" }}><Template data={data} /></div>,
+        <div id="resume-print-area" aria-hidden style={PRINT_AREA_STYLE}><PagedResume><Template data={data} /></PagedResume></div>,
         document.body,
       )}
       <main className="min-h-screen bg-secondary/40">
@@ -70,7 +71,7 @@ export function PublicResumeView({ r }: { r: PublicResume }) {
           <div ref={frame} className="w-full">
             <div className="mx-auto shadow-xl rounded-sm overflow-hidden bg-white" style={{ width: PAGE_W * scale }}>
               <div style={{ width: PAGE_W, zoom: scale }}>
-                <Template data={data} />
+                <PagedResume showBreaks gapColor="#e4e4e7"><Template data={data} /></PagedResume>
               </div>
             </div>
           </div>

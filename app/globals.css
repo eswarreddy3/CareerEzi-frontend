@@ -616,16 +616,24 @@
      writes REAL TEXT here ("Save as PDF"), which ATS software can read. */
   body > *:not(#resume-print-area) { display: none !important; }
   html, body { background: white !important; height: auto !important; overflow: visible !important; }
+  /* On screen it sits off-canvas (PRINT_AREA_STYLE) so <PagedResume> can measure it. */
   #resume-print-area {
     display: block !important;
+    position: static !important;
+    left: auto !important;
+    visibility: visible !important;
     width: 794px !important;
     margin: 0 !important;
     padding: 0 !important;
     background: white !important;
   }
-  /* Templates are 1123px tall; A4 is 1122.5px at 96dpi, so the extra half pixel
-     spilled onto a blank second page. Content that is genuinely longer still flows on. */
-  #resume-print-area > * { min-height: 1122px !important; }
+  /* Page breaks are laid out by <PagedResume> (components/resume/paged.tsx): blocks
+     are already moved off the A4 edges and the sheet is a whole number of pages
+     (N × 1122.5px − 0.5px), so @page needs no margin of its own. */
+  /* A margin that spans a page break is dropped when printing, so each block
+     <PagedResume> moved to a new page starts one explicitly, 40px down
+     (= PAGE_MARGIN_TOP) — the same place the preview shows it. */
+  #resume-print-area [data-page-start] { break-before: page !important; margin-top: 40px !important; }
   /* Initials placeholder (no photo uploaded): keep the circle, keep the letters out of the text layer. */
   #resume-print-area .resume-initials { color: transparent !important; visibility: hidden; }
 

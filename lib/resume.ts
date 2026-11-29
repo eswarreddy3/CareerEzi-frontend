@@ -91,12 +91,23 @@ export interface ResumeDoc {
   extras: { [S in ListSection]?: ExtraItem<S>[] }
   text: Partial<Record<TextField, string>>
   personal: Partial<PersonalInfo>
+  /** Skills on this resume only (e.g. confirmed during "Tailor for this job"), printed after the profile's. */
+  extra_skills?: string[]
 }
 
 export interface ResumeStore { version: 2; active_id: string; resumes: ResumeDoc[] }
 
 export function newResume(id = "main", name = "My resume"): ResumeDoc {
-  return { id, name, template: "ats", objective: "", show_photo: true, excluded: {}, order: {}, overrides: {}, extras: {}, text: {}, personal: {} }
+  return { id, name, template: "ats", objective: "", show_photo: true, excluded: {}, order: {}, overrides: {}, extras: {}, text: {}, personal: {}, extra_skills: [] }
+}
+
+/** Backend MAX_RESUMES (app/services/resume.py). */
+export const MAX_RESUMES = 5
+
+/** A copy of a resume (all of its choices) under a new id and name. */
+export function copyResume(doc: ResumeDoc, name: string): ResumeDoc {
+  const copy = JSON.parse(JSON.stringify(doc)) as ResumeDoc
+  return { ...copy, id: `r_${Math.random().toString(36).slice(2, 10)}`, name: name.slice(0, 60) }
 }
 
 /** Anything that isn't a v2 store (old one-blob resumes, empty) starts fresh —
@@ -286,7 +297,9 @@ export function buildResumeData(profile: CareerProfile, account: AccountInfo, do
     strengths: text("strengths"),
     languages: text("languages"),
     hobbies: text("hobbies"),
-    skills: inc(skillRows(profile, doc)).map((r) => r.item.name).join(", "),
+    skills: [...inc(skillRows(profile, doc)).map((r) => r.item.name),
+             ...(doc.extra_skills ?? []).filter((x) => !profile.skills.some((s) => s.name.toLowerCase() === x.toLowerCase()))]
+      .join(", "),
     experience: inc(listRows("experience", profile, doc)).map(({ key, item: x }) => ({
       id: key, company: x.company, role: x.role, start: formatYM(x.start_date), end: formatYM(x.end_date),
       current: x.is_current, description: x.description ?? "",

@@ -2,19 +2,23 @@
 
 // ATS check tab of the resume builder. Re-runs the (free, rules-based) check as
 // the resume changes; a pasted job description is read by the AI once, and its
-// extracted requirements are reused for every later re-score. AI rewrites are
-// applied as "Only this resume" overrides, never to the Career Profile.
+// extracted requirements are reused for every later re-score. A job opened from
+// the jobs page ("Improve for this job") uses that job's stored read — free.
+// "Tailor my resume" is ONE AI request for the whole resume, reviewed before →
+// after in components/resume/tailor-review.tsx and applied as one undoable step.
+// AI rewrites are "Only this resume" changes, never the Career Profile.
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
   AlertTriangle, CheckCircle2, ChevronRight, FileCheck2, Loader2, Plus, Sparkles, Wand2, X, XCircle,
 } from "lucide-react"
+import { TailorReview, type ApplyTarget } from "@/components/resume/tailor-review"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  runAtsCheck, suggestRewrite,
-  type AtsReport, type AtsCheck, type FixTarget, type JobAnalysis, type Suggestion,
+  runAtsCheck, suggestRewrite, tailorResume,
+  type AtsReport, type AtsCheck, type FixTarget, type JobAnalysis, type JobMeta, type Suggestion, type TailorPlan,
 } from "@/lib/resume-ats"
 import { createItem, apiError, type CareerProfile } from "@/lib/career-profile"
 import {
@@ -31,11 +35,19 @@ interface Props {
   doc: ResumeDoc
   updateDoc: (fn: (d: ResumeDoc) => ResumeDoc) => void
   onFix: (target: FixTarget) => void
-  /** Job description to start with (from "Improve for this job" on /jobs). */
-  initialJd?: string
+  /** From "Improve for this job" on /jobs: the job's id (stored AI read) and its text as a fallback. */
+  initialJob?: { jobId?: string; text?: string }
+  /** ResumeData for any version of this resume (the tailor review scores the "after"). */
+  buildData: (doc: ResumeDoc) => ResumeData
+  /** Apply a tailor as one undoable step — to this resume or to a new copy. */
+  onApplyTailor: (next: (doc: ResumeDoc) => ResumeDoc, target: ApplyTarget, copyName: string, changes: number) => void
+  canCopy: boolean
 }
 
-type SuggestState = { loading?: boolean; result?: Suggestion; error?: string }
+type SuggestState = { loading?: boolean; result?: Suggestion; error?: string; alt?: boolean }
+
+/** Checks the AI can fix by rewriting (the rest need facts only the student has). */
+const AI_FIXABLE = new Set(["summary", "action_verbs", "numbers", "bullet_length", "verb_variety", "cliches", "pronouns", "skills_evidence"])
 
 function band(score: number) {
   if (score >= 85) return { label: "Excellent", tone: "text-success" }
@@ -44,12 +56,36 @@ function band(score: number) {
   return { label: "Weak", tone: "text-danger" }
 }
 
-export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, onFix, initialJd }: Props) {
+export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, onFix, initialJob, buildData, onApplyTailor, canCopy }: Props) {
   const [report, setReport] = useState<AtsReport | null>(null)
   const [checking, setChecking] = useState(false)
-  const [jd, setJd] = useState(initialJd ?? "")
-  useEffect(() => { if (initialJd) setJd(initialJd) }, [initialJd])
+  const [jd, setJd] = useState(initialJob?.text ?? "")
   const [analysis, setAnalysis] = useState<JobAnalysis | null>(null)
+  const [jobMeta, setJobMeta] = useState<JobMeta | null>(null)
+  const [plan, setPlan] = useState<TailorPlan | null>(null)
+  const [tailoring, setTailoring] = useState(false)
+  const [loadingJob, setLoadingJob] = useState(false)
+
+  // A job from the jobs page: use its stored AI read (free). If it can't be read,
+  // its text stays in the box for a normal "Check match".
+  useEffect(() => {
+    if (!initialJob) return
+    if (initialJob.text) setJd(initialJob.text)
+    if (!initialJob.jobId) return
+    let live = true
+    setLoadingJob(true)
+    runAtsCheck(data, template, { jobId: initialJob.jobId })
+      .then((r) => {
+        if (!live) return
+        if (r.job) { setAnalysis(r.job); setJobMeta(r.job_meta ?? null) }
+        else if (r.match_error) toast.error(r.match_error.message)
+        setReport(r)
+      })
+      .catch(() => {})
+      .finally(() => live && setLoadingJob(false))
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialJob])
   const [matching, setMatching] = useState(false)
   const [suggest, setSuggest] = useState<Record<string, SuggestState>>({})
   const seq = useRef(0)
@@ -89,6 +125,18 @@ export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, 
       setProfile((p) => ({ ...p, skills: [...p.skills, s] }))
       toast.success(`${name} added to your skills`)
     } catch (err) { toast.error(apiError(err, "Couldn't add the skill")) }
+  }
+
+  /** One AI request for the whole resume → before/after review. */
+  const tailor = async () => {
+    setTailoring(true)
+    try {
+      const p = await tailorResume(data, { jobAnalysis: analysis, jobMeta })
+      setPlan(p)
+      setReport((r) => (r ? { ...r, ai: { ...r.ai, quota: p.quota } } : r))
+    } catch (err) {
+      toast.error(apiError(err, "Couldn't tailor your resume"))
+    } finally { setTailoring(false) }
   }
 
   const ask = async (key: string, kind: "bullets" | "summary", section?: ListSection, itemId?: string) => {
@@ -176,10 +224,13 @@ export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, 
         <Card title="Match a job" icon={<Sparkles className="h-4 w-4 text-primary" />}>
           {analysis ? (
             <div className="flex items-start justify-between gap-2 text-xs">
-              <p className="text-muted-foreground">Matching against <span className="text-foreground font-medium">{analysis.role || "this job"}</span>. Edits re-score automatically.</p>
-              <button type="button" onClick={() => { setAnalysis(null); setJd("") }} aria-label="Clear job"
+              <p className="text-muted-foreground">Matching against <span className="text-foreground font-medium">
+                {jobMeta ? `${jobMeta.title} at ${jobMeta.company}` : analysis.role || "this job"}</span>. Edits re-score automatically.</p>
+              <button type="button" onClick={() => { setAnalysis(null); setJobMeta(null); setJd("") }} aria-label="Clear job"
                 className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
             </div>
+          ) : loadingJob ? (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading the job…</p>
           ) : (
             <>
               <Textarea value={jd} onChange={(e) => setJd(e.target.value)} rows={4} maxLength={8000}
@@ -205,40 +256,77 @@ export function AtsPanel({ data, template, profile, setProfile, doc, updateDoc, 
               )}
             </div>
           )}
+          {analysis && (
+            <TailorButton onClick={tailor} busy={tailoring} disabled={ai.quota.remaining <= 0}
+              label="Tailor my resume for this job"
+              hint="Summary, bullets, skill order and missing skills in one go. Uses 1 AI request; you review every change." />
+          )}
         </Card>
       )}
 
       {/* Checks */}
       <Card title="What to fix">
         <ul className="divide-y divide-border/60 -my-1">
-          {report.checks.filter((c) => c.category !== "match").map((c) => <CheckRow key={c.id} c={c} onFix={onFix} />)}
+          {report.checks.filter((c) => c.category !== "match").map((c) => (
+            <CheckRow key={c.id} c={c} onFix={onFix}
+              onAi={ai.available && c.status !== "pass" && AI_FIXABLE.has(c.id) && ai.quota.remaining > 0 && !tailoring ? tailor : undefined} />
+          ))}
         </ul>
       </Card>
 
       {/* AI rewrites */}
       {ai.available && (
         <Card title="Improve with AI" icon={<Wand2 className="h-4 w-4 text-primary" />}>
+          {!analysis && (
+            <div className="mb-3">
+              <TailorButton onClick={tailor} busy={tailoring} disabled={ai.quota.remaining <= 0}
+                label="Improve my whole resume"
+                hint="Summary and bullets for your main projects in one go. Uses 1 AI request; you review every change." />
+            </div>
+          )}
           <p className="text-[11px] text-muted-foreground mb-2">
-            Suggestions never invent facts — fill in any [placeholders] with real numbers. Applying changes this resume only.
+            Or improve one part at a time. Suggestions never invent facts — fill in any [placeholders] with real numbers. Applying changes this resume only.
           </p>
           <SuggestRow label="Professional summary" state={suggest.summary} disabled={ai.quota.remaining <= 0}
             onAsk={() => ask("summary", "summary")} onApply={(t) => apply("summary", "summary", t)}
-            onDismiss={() => setSuggest((s) => { const n = { ...s }; delete n.summary; return n })} />
+            onDismiss={() => setSuggest((s) => { const n = { ...s }; delete n.summary; return n })}
+            onToggleAlt={() => {}} />
           {entries.map((e) => {
             const key = `${e.section}:${e.id}`
             return (
               <SuggestRow key={key} label={e.title} state={suggest[key]} disabled={ai.quota.remaining <= 0} bullets
                 onAsk={() => ask(key, "bullets", e.section, e.id)} onApply={(t) => apply(key, "bullets", t, e.section, e.id)}
-                onDismiss={() => setSuggest((s) => { const n = { ...s }; delete n[key]; return n })} />
+                onDismiss={() => setSuggest((s) => { const n = { ...s }; delete n[key]; return n })}
+                onToggleAlt={() => setSuggest((s) => ({ ...s, [key]: { ...s[key], alt: !s[key]?.alt } }))} />
             )
           })}
         </Card>
       )}
+
+      <TailorReview plan={plan} doc={doc} profile={profile} template={template} before={report}
+        buildData={buildData} canCopy={canCopy} onClose={() => setPlan(null)}
+        onApply={(next, target, name, changes) => { onApplyTailor(next, target, name, changes); setPlan(null) }} />
     </div>
   )
 }
 
-// ─── Pieces ─────────────────────────────────────────────────────────────────
+// ─── Pieces
+
+function TailorButton({ onClick, busy, disabled, label, hint }: {
+  onClick: () => void; busy: boolean; disabled: boolean; label: string; hint: string
+}) {
+  return (
+    <div className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3">
+      <Button size="sm" onClick={onClick} disabled={busy || disabled} className="w-full bg-primary text-primary-foreground hover:brightness-110">
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Sparkles className="h-3.5 w-3.5 mr-1.5" />}
+        {busy ? "Tailoring your resume…" : label}
+      </Button>
+      <p className="text-[11px] text-muted-foreground mt-1.5">{disabled && !busy ? "No AI requests left today." : hint}</p>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────
 
 function Card({ title, icon, children }: { title?: string; icon?: ReactNode; children: ReactNode }) {
   return (
@@ -263,7 +351,7 @@ function ScoreRing({ score }: { score: number }) {
   )
 }
 
-function CheckRow({ c, onFix }: { c: AtsCheck; onFix: (t: FixTarget) => void }) {
+function CheckRow({ c, onFix, onAi }: { c: AtsCheck; onFix: (t: FixTarget) => void; onAi?: () => void }) {
   const Icon = c.status === "pass" ? CheckCircle2 : c.status === "warn" ? AlertTriangle : XCircle
   const tone = c.status === "pass" ? "text-success" : c.status === "warn" ? "text-warning" : "text-danger"
   return (
@@ -276,11 +364,18 @@ function CheckRow({ c, onFix }: { c: AtsCheck; onFix: (t: FixTarget) => void }) 
         </div>
         <p className="text-[11px] text-muted-foreground">{c.message}</p>
         {c.fix && <p className="text-[11px] text-foreground/80 mt-0.5">{c.fix}</p>}
-        {c.target && (
-          <button type="button" onClick={() => onFix(c.target!)} className="text-[11px] text-primary hover:underline mt-0.5 inline-flex items-center">
-            {c.target.action === "template" ? "Switch template" : "Fix this"} <ChevronRight className="h-3 w-3" />
-          </button>
-        )}
+        <div className="flex flex-wrap gap-x-3">
+          {c.target && (
+            <button type="button" onClick={() => onFix(c.target!)} className="text-[11px] text-primary hover:underline mt-0.5 inline-flex items-center">
+              {c.target.action === "template" ? "Switch template" : "Fix this"} <ChevronRight className="h-3 w-3" />
+            </button>
+          )}
+          {onAi && (
+            <button type="button" onClick={onAi} className="text-[11px] text-primary hover:underline mt-0.5 inline-flex items-center gap-1">
+              <Wand2 className="h-3 w-3" /> Fix with AI
+            </button>
+          )}
+        </div>
       </div>
     </li>
   )
@@ -307,12 +402,14 @@ function KeywordGroup({ title, hits, onAdd }: { title: string; hits: { keyword: 
   )
 }
 
-function SuggestRow({ label, state, disabled, bullets, onAsk, onApply, onDismiss }: {
+function SuggestRow({ label, state, disabled, bullets, onAsk, onApply, onDismiss, onToggleAlt }: {
   label: string; state?: SuggestState; disabled: boolean; bullets?: boolean
-  onAsk: () => void; onApply: (text: string) => void; onDismiss: () => void
+  onAsk: () => void; onApply: (text: string) => void; onDismiss: () => void; onToggleAlt: () => void
 }) {
   const result = state?.result
-  const text = result ? (bullets ? result.suggestions.map((s) => `• ${s}`).join("\n") : result.suggestions[0] ?? "") : ""
+  const hasAlt = !!(bullets && result?.alternative?.length)
+  const lines = result ? (state?.alt && hasAlt ? result.alternative! : result.suggestions) : []
+  const text = result ? (bullets ? lines.map((s) => `• ${s}`).join("\n") : result.suggestions[0] ?? "") : ""
   return (
     <div className="py-2 border-t border-border/60 first-of-type:border-t-0">
       <div className="flex items-center justify-between gap-2">
@@ -326,6 +423,16 @@ function SuggestRow({ label, state, disabled, bullets, onAsk, onApply, onDismiss
       {state?.error && <p className="text-[11px] text-danger mt-1">{state.error}</p>}
       {result && (
         <div className="mt-2 rounded-lg border border-primary/25 bg-primary/5 p-2.5">
+          {hasAlt && (
+            <div className="flex gap-1 mb-1.5 text-[11px]" role="group" aria-label="Version">
+              {([[false, "Concise"], [true, "Detailed"]] as const).map(([alt, name]) => (
+                <button key={name} type="button" onClick={() => !!state?.alt !== alt && onToggleAlt()}
+                  className={cn("rounded-md px-2 py-0.5", !!state?.alt === alt ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground")}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="text-xs text-foreground whitespace-pre-line">{text || "No suggestion this time."}</p>
           {result.note && <p className="text-[11px] text-muted-foreground mt-1.5">{result.note}</p>}
           <div className="flex gap-2 mt-2">

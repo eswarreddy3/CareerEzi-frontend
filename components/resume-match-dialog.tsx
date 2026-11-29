@@ -61,7 +61,10 @@ export function ResumeMatchDialog({ job, studentName, onClose, onApply, onScored
   const improve = () => {
     if (!job) return
     try {
-      sessionStorage.setItem(JOB_HANDOFF_KEY, `${job.title} at ${job.company}\n\n${job.description ?? ""}`.trim())
+      // The ATS tab uses the job's stored AI read (job_id, free); the text is the fallback.
+      sessionStorage.setItem(JOB_HANDOFF_KEY, JSON.stringify({
+        job_id: job.id, text: `${job.title} at ${job.company}\n\n${job.description ?? ""}`.trim(),
+      }))
     } catch { /* storage unavailable — the ATS tab just opens empty */ }
     router.push("/resume?tab=ats")
   }
