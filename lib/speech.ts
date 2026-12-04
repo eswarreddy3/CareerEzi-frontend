@@ -55,7 +55,7 @@ function pickVoice(): SpeechSynthesisVoice | null {
 
 export function speak(
   text: string,
-  opts: { onStart?: () => void; onEnd?: () => void; onBoundary?: () => void } = {},
+  opts: { onStart?: () => void; onEnd?: () => void; onBoundary?: () => void; pitch?: number; rate?: number } = {},
 ): () => void {
   if (typeof window === "undefined" || !window.speechSynthesis) {
     opts.onEnd?.()
@@ -67,8 +67,8 @@ export function speak(
   const voice = pickVoice()
   if (voice) utter.voice = voice
   utter.lang = voice?.lang ?? "en-IN"
-  utter.rate = 0.98          // a touch slower than default reads as considered
-  utter.pitch = 1.0
+  utter.rate = opts.rate ?? 0.98   // a touch slower than default reads as considered
+  utter.pitch = opts.pitch ?? 1.0  // group discussion: each participant gets their own pitch
 
   utter.onstart = () => opts.onStart?.()
   utter.onend = () => opts.onEnd?.()
@@ -80,8 +80,40 @@ export function speak(
   return () => window.speechSynthesis.cancel()
 }
 
+let currentAudio: HTMLAudioElement | null = null
+
 export function stopSpeaking() {
   if (typeof window !== "undefined") window.speechSynthesis?.cancel()
+  if (currentAudio) {
+    currentAudio.onended = null
+    currentAudio.onerror = null
+    currentAudio.pause()
+    currentAudio = null
+  }
+}
+
+/**
+ * Play neural-voice audio (from the server). Calls onEnd when done or on any
+ * failure (autoplay refusal included), so callers never hang waiting.
+ */
+export function playAudio(blob: Blob, opts: { onStart?: () => void; onEnd?: () => void } = {}): () => void {
+  stopSpeaking()
+  const url = URL.createObjectURL(blob)
+  const audio = new Audio(url)
+  currentAudio = audio
+  let finished = false
+  const done = () => {
+    if (finished) return
+    finished = true
+    URL.revokeObjectURL(url)
+    if (currentAudio === audio) currentAudio = null
+    opts.onEnd?.()
+  }
+  audio.onplay = () => opts.onStart?.()
+  audio.onended = done
+  audio.onerror = done
+  audio.play().catch(done)
+  return () => { audio.pause(); done() }
 }
 
 /** Voices load asynchronously in Chrome; resolve once they're available. */
@@ -121,6 +153,8 @@ export function listen(opts: {
   onFinal?: (text: string) => void
   onError?: (code: ListenErrorCode) => void
   onEnd?: () => void
+  /** Fires with a timestamp (ms) whenever new words are recognised — for pause / pace timing. */
+  onActivity?: (at: number) => void
 }): Listener | null {
   const w = window as any
   const SR = w.SpeechRecognition ?? w.webkitSpeechRecognition
@@ -142,6 +176,7 @@ export function listen(opts: {
       else interim += chunk
     }
     opts.onInterim?.((finalText + interim).trim())
+    opts.onActivity?.(Date.now())
   }
 
   rec.onerror = (e: any) => {

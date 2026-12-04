@@ -12,7 +12,9 @@ import {
   Briefcase, Building2, Clock, ExternalLink, Calendar,
   Search, Filter, Flame, MapPin, Wifi, ChevronLeft, ChevronRight, ArrowDownUp,
   FileCheck2, Gauge, Download, Stamp, CheckCircle2, ListChecks, SlidersHorizontal, Inbox,
+  MessageSquareText,
 } from "lucide-react"
+import { fetchCapabilities } from "@/lib/ai"
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
 } from "@/components/ui/sheet"
@@ -156,6 +158,15 @@ export default function JobsPage() {
   }, [])
 
   useEffect(() => { fetchFinal().then(setFinal).catch(() => setFinal(null)) }, [])
+
+  // "Mock interview" on each card, only when the college has the pack.
+  const [canInterview, setCanInterview] = useState(false)
+  useEffect(() => {
+    if (user?.role !== "student") return
+    fetchCapabilities()
+      .then((c) => setCanInterview(!!c?.features?.mock_interview?.enabled))
+      .catch(() => setCanInterview(false))
+  }, [user?.role])
 
   const loadApps = useCallback(() => {
     fetchMyApplications().then(setMyApps).catch(() => setMyApps({ applications: [], counts: {} as MyApplications["counts"], active: 0 }))
@@ -567,8 +578,15 @@ export default function JobsPage() {
                       </p>
                     )}
 
+                    {canInterview && (
+                      <Link href={`/mock-interview?job=${encodeURIComponent(matchId(job))}`}
+                        className="mt-auto inline-flex items-center gap-1.5 self-start text-xs font-medium text-coding hover:underline">
+                        <MessageSquareText className="h-3.5 w-3.5" /> Mock interview for this job
+                      </Link>
+                    )}
+
                     {/* Apply button */}
-                    <div className="mt-auto pt-2 flex gap-2">
+                    <div className={cn("pt-2 flex gap-2", !canInterview && "mt-auto")}>
                       {final && (
                         <Button variant="outline" className="flex-1 gap-1.5"
                           onClick={() => setMatchJob({ id: matchId(job), title: job.title, company: job.company, description: job.description })}>

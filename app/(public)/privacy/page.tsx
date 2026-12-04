@@ -61,7 +61,7 @@ export default function PrivacyPolicyPage() {
         <li>Lesson progress, quiz (MCQ), assignment and aptitude attempts and scores, coding submissions and results, certificates earned.</li>
         <li>Points, streaks, level, leaderboard rank and active-time statistics.</li>
         <li>
-          AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts, interview reports and scores, and
+          AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts (and code you type in a coding question), the resume facts you choose to give the mock interviewer (projects, skills, experience — never your contact details), interview reports and scores, and
           personalised study plans, together with usage records (feature used, time, token count).
         </li>
         <li>Technical data: IP address, browser and device type, log-in times and security logs.</li>
@@ -70,7 +70,11 @@ export default function PrivacyPolicyPage() {
       <ul>
         <li>
           <strong>Camera:</strong> in the AI interview room the camera is a self-view on your own screen only.
-          No video or image is sent to or stored by us.
+          No video or image is sent to or stored by us. To give on-screen tips (in frame, looking at the
+          screen, lighting), a face-detection model runs inside your browser; your browser downloads it from
+          public servers (jsDelivr and Google) the first time, and nothing is uploaded to them. Only summary
+          percentages (for example &ldquo;in frame 92% of the time&rdquo;) and how often you left the tab are sent
+          to us with your answers, to show on your interview report.
         </li>
         <li>
           <strong>Microphone:</strong> voice answers are converted to text by your web browser&apos;s built-in

@@ -21,7 +21,7 @@ import { ApplyCheckDialog, markApplyOpened } from "@/components/jobs/apply-check
 import { useJobEmail } from "@/components/jobs/job-email"
 import { CATEGORIES } from "@/components/jobs/job-filters"
 import { scoreTone } from "@/components/resume-match-dialog"
-import { fetchCapabilities, startInterview, type Capabilities } from "@/lib/ai"
+import { fetchCapabilities, openInterviewRoom, type Capabilities } from "@/lib/ai"
 import { fetchFinal, jobMatch, type FinalResume, type JobMatchReport } from "@/lib/final-resume"
 import {
   deleteApplication, fetchJob, interviewLevelFor, recordApply, statusMeta, type JobView,
@@ -280,20 +280,14 @@ function MatchCard({ job, final }: { job: JobView; final: FinalResume | null | u
 
 function InterviewCard({ job }: { job: JobView }) {
   const [round, setRound] = useState<"technical" | "hr" | "mixed">("technical")
-  const [busy, setBusy] = useState(false)
+  const busy = false
   const [support] = useState(() => detectSpeechSupport())
-  const begin = async () => {
-    setBusy(true)
-    try {
-      const s = await startInterview({
-        track: "job", track_ref: String(job.id), level: interviewLevelFor(job), round,
-        input_mode: support.recognition ? "voice" : "text", total_turns: 8,
-      })
-      window.open(`/interview/${s.session_uid}`, "_blank", "noopener")
-    } catch (e: any) {
-      toast.error(e?.response?.data?.message || "Could not start the interview")
-    } finally { setBusy(false) }
-  }
+  // Opens the room on its camera/mic check; the interview (and the day's
+  // quota) is only created when the student presses Join there.
+  const begin = () => openInterviewRoom({
+    track: "job", track_ref: String(job.id), level: interviewLevelFor(job), round,
+    input_mode: support.recognition ? "voice" : "text", total_turns: 8,
+  }, { title: `${job.title} · ${job.company}`, minutes: 12 })
   return (
     <GlassCard className="space-y-3">
       <p className="text-sm font-semibold flex items-center gap-2"><MessageSquareText className="h-4 w-4 text-coding" /> Practise for this job</p>
@@ -312,6 +306,12 @@ function InterviewCard({ job }: { job: JobView }) {
       <Button variant="outline" className="w-full" onClick={begin} disabled={busy}>
         {busy && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />} Start mock interview
       </Button>
+      <p className="text-[11px] text-muted-foreground">
+        Camera &amp; mic check first — nothing is used up until you join. Uses your finalized resume when you have one.{" "}
+        <Link href={`/mock-interview?job=${encodeURIComponent(String(job.id))}`} className="text-primary hover:underline">
+          More options
+        </Link>{" "}— choose the resume, interviewer style, coding questions.
+      </p>
     </GlassCard>
   )
 }
