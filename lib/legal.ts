@@ -28,6 +28,7 @@ export const LEGAL_LINKS = [
   { href: "/privacy", label: "Privacy Policy" },
   { href: "/terms", label: "Terms of Service" },
   { href: "/cookies", label: "Cookie Policy" },
+  { href: "/delete-account", label: "Delete your account" },
 ] as const
 
 // Tabs shown at the top of the info/legal page shell.

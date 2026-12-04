@@ -97,7 +97,7 @@ interface AptQuestion {
   option_c: string
   option_d: string
   option_e?: string | null
-  correct_option?: string   // 'A'|'B'|'C'|'D' — present when already_correct
+  correct_option?: string   // 'A'|'B'|'C'|'D'|'E' — present when already_correct
   correct_answer?: string   // answer text — present when already_correct
   explanation: string | null
   difficulty?: string
@@ -105,17 +105,20 @@ interface AptQuestion {
   already_correct: boolean
 }
 interface AptQState {
-  selected: "A" | "B" | "C" | "D" | null
+  selected: AptKey | null
   submitting: boolean
   result: { correct: boolean; correct_option: string; correct_answer: string; explanation: string | null; points_earned: number } | null
   locked: boolean
 }
 
-const APT_OPTIONS: { key: "A" | "B" | "C" | "D"; field: keyof AptQuestion }[] = [
+type AptKey = "A" | "B" | "C" | "D" | "E"
+
+const APT_OPTIONS: { key: AptKey; field: keyof AptQuestion }[] = [
   { key: "A", field: "option_a" },
   { key: "B", field: "option_b" },
   { key: "C", field: "option_c" },
   { key: "D", field: "option_d" },
+  { key: "E", field: "option_e" },
 ]
 
 // ── Main content ──────────────────────────────────────────────────────────────
@@ -320,7 +323,7 @@ function PracticeMCQContent() {
     setAptStates((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)))
   }
 
-  async function handleAptAnswer(qIndex: number, answer: "A" | "B" | "C" | "D") {
+  async function handleAptAnswer(qIndex: number, answer: AptKey) {
     const state = aptStates[qIndex]
     if (state.locked || state.submitting) return
     updateAptState(qIndex, { selected: answer, submitting: true })
@@ -1083,7 +1086,7 @@ function PracticeMCQContent() {
 
                       {/* Options */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {APT_OPTIONS.map(({ key, field }) => {
+                        {APT_OPTIONS.filter(({ field }) => q[field]).map(({ key, field }) => {
                           const optText = q[field] as string
                           const isSelected = state.selected === key
                           const isCorrectOpt = correctKey ? key === correctKey : false

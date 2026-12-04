@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
-const PUBLIC_ROUTES = ["/", "/login", "/onboarding", "/activate", "/forgot-password", "/reset-password", "/u", "/verify", "/about", "/privacy", "/terms", "/cookies"]
+const PUBLIC_ROUTES = ["/", "/login", "/onboarding", "/activate", "/forgot-password", "/reset-password", "/u", "/verify", "/about", "/privacy", "/terms", "/cookies", "/delete-account"]
 
 const ROLE_HOME: Record<string, string> = {
   student: "/dashboard",
@@ -34,6 +34,6 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon|apple-icon|.*\\.png|.*\\.svg|.*\\.ico|.*\\.jpg|.*\\.jpeg|.*\\.webp|.*\\.gif|.*\\.woff2?|.*\\.ttf).*)",
+    "/((?!_next/static|\\.well-known|_next/image|favicon.ico|icon|apple-icon|.*\\.png|.*\\.svg|.*\\.ico|.*\\.jpg|.*\\.jpeg|.*\\.webp|.*\\.gif|.*\\.woff2?|.*\\.ttf).*)",
   ],
 }
