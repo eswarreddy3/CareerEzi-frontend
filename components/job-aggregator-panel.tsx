@@ -24,6 +24,7 @@ interface FetchConfig {
   locations: string[]
   fresher_only: boolean
   it_only: boolean
+  domains: string[]
   max_experience_years: number
   max_age_days: number
   last_run_at: string | null
@@ -42,11 +43,20 @@ const PROVIDER_META: Record<string, { label: string; hint: string }> = {
   adzuna:  { label: "Adzuna",                hint: "Indian job boards · free key" },
   jooble:  { label: "Jooble",                hint: "Indian job aggregator · free key" },
   jsearch: { label: "JSearch (Google Jobs)", hint: "LinkedIn, Indeed, Glassdoor · paid beyond 200/mo" },
+  himalayas: { label: "Himalayas",           hint: "Remote entry-level jobs open to India · no key" },
+  simplify:  { label: "SimplifyJobs",        hint: "Curated intern & new-grad lists · India / open-remote only · no key" },
 }
+
+// Feed domains (backend job_fit.DOMAINS). At least one stays on.
+const DOMAIN_META: { id: string; label: string; hint: string }[] = [
+  { id: "it",  label: "IT & software",     hint: "Software, data & AI, cloud/DevOps, QA, security, IT support, UI/UX" },
+  { id: "ece", label: "Electronics (ECE)", hint: "Embedded, firmware, VLSI, chip design, PCB, RF, telecom, IoT" },
+  { id: "eee", label: "Electrical (EEE)",  hint: "Power systems, power electronics, PLC/SCADA, EV & battery" },
+]
 
 const FILTER_LABEL: Record<string, string> = {
   not_india_or_remote: "not India/remote", senior_title: "senior title",
- too_old: "too old", not_it: "not an IT role",
+ too_old: "too old", not_it: "outside the domains", fee_scam: "asks for a fee",
 }
 
 export function JobAggregatorPanel() {
@@ -96,6 +106,7 @@ export function JobAggregatorPanel() {
         locations: locationsText.split(",").map((s) => s.trim()).filter(Boolean),
         fresher_only: config.fresher_only,
         it_only: config.it_only,
+        domains: config.domains,
         max_age_days: config.max_age_days,
       }
       const res = await api.put("/super-admin/jobs/config", body)
@@ -263,11 +274,11 @@ export function JobAggregatorPanel() {
             >
               <span>
                 <span className={cn("font-medium", config.it_only ? "text-success" : "text-foreground")}>
-                  IT jobs only {config.it_only ? "on" : "off"}
+                  Domain filter {config.it_only ? "on" : "off"}
                 </span>
                 <span className="block text-[11px] text-muted-foreground">
-                  Software, data &amp; AI, cloud/DevOps, QA, security, IT support, UI/UX, embedded. Sales, customer support,
-                  HR, operations and non-IT engineering are dropped.
+                  Keep only the domains below. Sales, customer support, HR, operations, mechanical/civil are dropped.
+                  Postings that ask candidates for a fee or deposit are always dropped.
                 </span>
               </span>
               <span className={cn("w-9 h-5 rounded-full border-2 flex items-center px-0.5 transition-colors flex-shrink-0",
@@ -276,6 +287,26 @@ export function JobAggregatorPanel() {
                   config.it_only ? "translate-x-4" : "translate-x-0")} />
               </span>
             </button>
+            {config.it_only && config.fresher_only && (
+              <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {DOMAIN_META.map((d) => {
+                  const on = (config.domains ?? []).includes(d.id)
+                  const last = on && (config.domains ?? []).length === 1
+                  return (
+                    <button key={d.id} type="button" disabled={last} title={last ? "Keep at least one domain" : undefined}
+                      onClick={() => patch({ domains: on ? config.domains.filter((x) => x !== d.id) : [...(config.domains ?? []), d.id] })}
+                      className={cn("px-3 py-2 rounded-xl border text-left text-sm transition-all disabled:cursor-not-allowed",
+                        on ? "bg-primary/10 border-primary/40" : "border-border hover:bg-secondary/60")}>
+                      <span className={cn("font-medium", on ? "text-primary" : "text-foreground")}>{on ? "✓ " : ""}{d.label}</span>
+                      <span className="block text-[11px] text-soft-foreground">{d.hint}</span>
+                    </button>
+                  )
+                })}
+                <p className="sm:col-span-3 text-[11px] text-muted-foreground">
+                  Applies from the next fetch — jobs already read by AI are re-checked right away.
+                </p>
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label className="text-xs">Hide jobs posted more than (days) ago</Label>
               <Input type="number" min={1} max={90} value={config.max_age_days}

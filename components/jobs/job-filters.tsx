@@ -37,7 +37,8 @@ export const CATEGORIES: { value: string; label: string }[] = [
   { value: "qa_testing", label: "QA & Testing" },
   { value: "design_ux", label: "UI/UX & Design" },
   { value: "product", label: "Product & Business Analysis" },
-  { value: "hardware_embedded", label: "Embedded & Hardware" },
+  { value: "hardware_embedded", label: "Electronics, Embedded & VLSI" },
+  { value: "electrical", label: "Electrical" },
 ]
 
 export const EXPERIENCE = [
