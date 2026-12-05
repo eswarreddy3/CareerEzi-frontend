@@ -414,7 +414,9 @@ function AcademicSection() {
   }
 
   const submit = async () => {
-    if (!reason.trim()) { toast.error("Please give a reason for the correction"); return }
+    if (!academic) {
+      if (!form.cgpa || !form.active_backlogs) { toast.error("Enter your CGPA and active backlogs (0 if none)"); return }
+    } else if (!reason.trim()) { toast.error("Please give a reason for the correction"); return }
     setSubmitting(true)
     try {
       const payload: Record<string, any> = { reason: reason.trim() }
@@ -423,11 +425,11 @@ function AcademicSection() {
         if (v !== undefined && v !== "") payload[key] = v
       })
       await api.post("/student/profile/academic/request-edit", payload)
-      toast.success("Correction request submitted")
+      toast.success(academic ? "Correction request submitted" : "Sent to your placement cell for approval")
       setFormOpen(false)
       fetchData()
     } catch (e: any) {
-      toast.error(e?.response?.data?.error || "Failed to submit request")
+      toast.error(e?.response?.data?.message || e?.response?.data?.error || "Failed to submit request")
     } finally {
       setSubmitting(false)
     }
@@ -457,8 +459,11 @@ function AcademicSection() {
         <div className="p-4 rounded-xl bg-warning/10 border border-warning/20 flex items-start gap-2">
           <AlertCircle className="h-4 w-4 text-warning mt-0.5 flex-shrink-0" />
           <div>
-            <p className="text-sm font-medium text-foreground">No academic data yet</p>
-            <p className="text-xs text-muted-foreground">Your placement cell hasn't uploaded your academic record. Contact your admin.</p>
+            <p className="text-sm font-medium text-foreground">No academic details on record yet</p>
+            <p className="text-xs text-soft-foreground">
+              Drives that filter on CGPA or backlogs stay closed until they&apos;re on file. Add them below;
+              your placement cell checks and approves them.
+            </p>
           </div>
         </div>
       ) : (
@@ -507,17 +512,23 @@ function AcademicSection() {
         ) : !formOpen ? (
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <p className="text-sm font-medium text-foreground">Something incorrect?</p>
-              <p className="text-xs text-muted-foreground">Request a correction and your admin will review it.</p>
+              <p className="text-sm font-medium text-foreground">{academic ? "Something incorrect?" : "Add your academic details"}</p>
+              <p className="text-xs text-muted-foreground">
+                {academic ? "Request a correction and your admin will review it." : "Your placement cell reviews them before they're used."}
+              </p>
             </div>
             <Button onClick={openForm} className="bg-primary hover:brightness-110 text-primary-foreground">
-              Request Correction
+              {academic ? "Request Correction" : "Add my details"}
             </Button>
           </div>
         ) : (
           <div className="space-y-4">
-            <h4 className="text-sm font-semibold text-foreground">Request a Correction</h4>
-            <p className="text-xs text-muted-foreground">Edit the values that are wrong, then tell us why. Your admin reviews every request before any change is applied.</p>
+            <h4 className="text-sm font-semibold text-foreground">{academic ? "Request a Correction" : "Add your academic details"}</h4>
+            <p className="text-xs text-muted-foreground">
+              {academic
+                ? "Edit the values that are wrong, then tell us why. Your admin reviews every request before any change is applied."
+                : "CGPA and active backlogs are required (enter 0 if you have none). Your placement cell approves them before they're used for drives."}
+            </p>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {ACADEMIC_FIELDS.map(({ key, label, step }) => (
                 <div key={key} className="space-y-1">
@@ -533,12 +544,12 @@ function AcademicSection() {
               ))}
             </div>
             <div className="space-y-1">
-              <Label className="text-foreground">Reason *</Label>
+              <Label className="text-foreground">{academic ? "Reason *" : "Note for your placement cell (optional)"}</Label>
               <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 rows={3}
-                placeholder="Explain what's wrong and mention any proof you can provide..."
+                placeholder={academic ? "Explain what's wrong and mention any proof you can provide..." : "e.g. CGPA as of semester 6"}
                 className="bg-secondary/50 border-border text-foreground"
               />
             </div>

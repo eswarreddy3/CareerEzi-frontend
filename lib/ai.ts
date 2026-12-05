@@ -201,8 +201,9 @@ export async function fetchCapabilities(): Promise<Capabilities> {
   return data
 }
 
-export async function fetchPlan(): Promise<StudyPlan> {
-  const { data } = await api.get("/ai/coach/plan")
+/** `fresh` skips the backend's few-second score cache — use right after a change. */
+export async function fetchPlan(fresh = false): Promise<StudyPlan> {
+  const { data } = await api.get("/ai/coach/plan", fresh ? { params: { fresh: 1 } } : undefined)
   return data
 }
 

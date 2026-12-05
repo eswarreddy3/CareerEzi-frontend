@@ -17,8 +17,9 @@ import { fetchPlan, type StudyPlan } from "@/lib/ai"
 interface PlanState {
   plan: StudyPlan | null
   loadedAt: number
-  /** Always hits the network. Rejects on failure so callers can read the status. */
-  fetch: () => Promise<StudyPlan>
+  /** Always hits the network. Rejects on failure so callers can read the status.
+   *  `fresh` = something just changed: bypass the backend's short score cache. */
+  fetch: (fresh?: boolean) => Promise<StudyPlan>
   /** Replace the plan with one an action already returned (rebuild, target, mode). */
   setPlan: (plan: StudyPlan) => void
   /** Refetch shortly after activity; repeated calls collapse into one request. */
@@ -35,9 +36,9 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   plan: null,
   loadedAt: 0,
 
-  fetch: () => {
+  fetch: (fresh = false) => {
     if (inflight) return inflight
-    inflight = fetchPlan()
+    inflight = fetchPlan(fresh)
       .then((plan) => {
         set({ plan, loadedAt: Date.now() })
         return plan
@@ -49,8 +50,10 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   setPlan: (plan) => set({ plan, loadedAt: Date.now() }),
 
   refreshSoon: () => {
+    // Never loaded (unlicensed college, AI off): nothing to keep fresh.
+    if (!get().loadedAt) return
     clearTimeout(soonTimer)
-    soonTimer = setTimeout(() => { get().fetch().catch(() => {}) }, SOON_MS)
+    soonTimer = setTimeout(() => { get().fetch(true).catch(() => {}) }, SOON_MS)
   },
 
   refreshIfStale: (maxAgeMs = 30_000) => {

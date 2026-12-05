@@ -159,6 +159,7 @@ interface Drive {
   eligible_branches: string[] | null
   rounds: string[]
   is_eligible: boolean
+  eligibility_blockers?: { code: string; message: string }[]
   registration_status: string | null
   registered_count: number
 }
@@ -308,7 +309,9 @@ export default function PlacementsPage() {
                       <span className={industryChip[drive.industry_type] ?? "chip"}>{drive.industry_type}</span>
                       {drive.is_eligible
                         ? <span className="chip chip-success flex items-center gap-1"><CheckCircle className="w-3 h-3" /> Eligible</span>
-                        : <span className="chip chip-danger flex items-center gap-1"><XCircle className="w-3 h-3" /> Not Eligible</span>
+                        : drive.eligibility_blockers?.length && drive.eligibility_blockers.every(b => b.code.startsWith("missing_"))
+                          ? <span className="chip chip-warning flex items-center gap-1" title={drive.eligibility_blockers.map(b => b.message).join("\n")}><XCircle className="w-3 h-3" /> Details missing</span>
+                          : <span className="chip chip-danger flex items-center gap-1" title={drive.eligibility_blockers?.map(b => b.message).join("\n")}><XCircle className="w-3 h-3" /> Not Eligible</span>
                       }
                       {drive.registration_status && (
                         <span className={

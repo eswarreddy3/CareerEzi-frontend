@@ -71,11 +71,34 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+// ── Mutation listeners ──────────────────────────────────────────────────────
+// Lets a long-lived component (the Saarthi panel) learn that something it
+// depends on changed — a profile saved, a drive registered — without every page
+// having to remember to tell it. Called after each SUCCESSFUL write.
+type MutationListener = (method: string, url: string) => void
+const mutationListeners = new Set<MutationListener>()
+
+export function onApiMutation(listener: MutationListener): () => void {
+  mutationListeners.add(listener)
+  return () => { mutationListeners.delete(listener) }
+}
+
+const WRITE_METHODS = new Set(["post", "put", "patch", "delete"])
+
 let isRefreshing = false
 let refreshQueue: ((token: string) => void)[] = []
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    const method = (res.config?.method ?? "").toLowerCase()
+    if (WRITE_METHODS.has(method) && mutationListeners.size) {
+      const url = res.config?.url ?? ""
+      mutationListeners.forEach((l) => {
+        try { l(method, url) } catch { /* a listener must never break a request */ }
+      })
+    }
+    return res
+  },
   async (error) => {
     const url = error.config?.url ?? ""
     const status = error.response?.status

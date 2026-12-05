@@ -33,6 +33,7 @@ import { PlanItemRow } from "@/components/saarthi/plan-item"
 import { ReadinessRing, bandTone } from "@/components/saarthi/readiness-ring"
 import { Skeleton } from "@/components/ui/skeleton"
 import { type StudyPlan } from "@/lib/ai"
+import { onApiMutation } from "@/lib/api"
 import { saarthi, type SaarthiEventName } from "@/lib/saarthi-events"
 import { usePlanStore } from "@/store/planStore"
 import { useUIStore } from "@/store/uiStore"
@@ -43,6 +44,20 @@ const ACTIVITY_EVENTS = new Set<SaarthiEventName>([
   "lesson_complete", "course_complete", "mcq_correct", "mcq_streak", "mcq_wrong",
   "coding_accepted",
 ])
+
+// Successful writes that can tick a plan item or move readiness / the target.
+// Plan writes themselves (/ai/coach/*) return the new plan, so they're excluded.
+const PLAN_AFFECTING_WRITES = [
+  /^\/student\/career-profile/,        // resume filled → profile items, readiness
+  /^\/student\/coding-profiles/,       // "Link your GitHub or LeetCode"
+  /^\/student\/profile/,               // photo, academic (CGPA) edit request
+  /^\/student\/drives\/[^/]+\/register/, // "Register for {company}"
+  /^\/learn\/lessons\//,                // lesson complete
+  /^\/mcq\//,                           // MCQ + aptitude answers
+  /^\/coding\/submit/,
+  /^\/assignments\//,
+  /^\/ai\/interview\/[^/]+\/end/,       // mock interview finished
+]
 
 const OPEN_KEY = "saarthi:panel"
 const SEEN_KEY = "saarthi:seen"
@@ -85,6 +100,10 @@ export function SaarthiPanel() {
     const off = saarthi.on((e) => {
       if (ACTIVITY_EVENTS.has(e.name)) store.refreshSoon()
     })
+    const offWrites = onApiMutation((_method, url) => {
+      const path = url.replace(/^https?:\/\/[^/]+/, "").replace(/^\/api/, "").split("?")[0]
+      if (PLAN_AFFECTING_WRITES.some((re) => re.test(path))) store.refreshSoon()
+    })
     const onVisible = () => {
       if (document.visibilityState === "visible") store.refreshIfStale(30_000)
     }
@@ -92,6 +111,7 @@ export function SaarthiPanel() {
     window.addEventListener("focus", onVisible)
     return () => {
       off()
+      offWrites()
       document.removeEventListener("visibilitychange", onVisible)
       window.removeEventListener("focus", onVisible)
     }

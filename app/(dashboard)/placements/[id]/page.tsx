@@ -34,6 +34,8 @@ interface Drive {
   required_skills: string | null
   description: string | null
   is_eligible: boolean
+  /** Why not (backend services/drive_eligibility). missing_* = not on record — the student can request it. */
+  eligibility_blockers?: { code: string; message: string }[]
   registration_status: string | null
   registered_count: number
 }
@@ -123,7 +125,7 @@ export default function DriveDetailPage() {
       toast.success("Registered successfully!")
       setDrive(prev => prev ? { ...prev, registration_status: "registered", registered_count: prev.registered_count + 1 } : prev)
     } catch (e: any) {
-      toast.error(e?.response?.data?.error || "Registration failed")
+      toast.error(e?.response?.data?.message || e?.response?.data?.error || "Registration failed")
     } finally {
       setRegistering(false)
     }
@@ -132,7 +134,9 @@ export default function DriveDetailPage() {
   async function handleEditRequest() {
     const hasField = Object.values(editFields).some(v => v !== "")
     if (!hasField) { toast.error("Enter at least one field to correct"); return }
-    if (!editReason.trim()) { toast.error("Please provide a reason"); return }
+    if (!academic) {
+      if (!editFields.cgpa || !editFields.active_backlogs) { toast.error("Enter your CGPA and active backlogs (0 if none)"); return }
+    } else if (!editReason.trim()) { toast.error("Please provide a reason"); return }
 
     setSubmittingEdit(true)
     try {
@@ -141,13 +145,13 @@ export default function DriveDetailPage() {
         if (v !== "") payload[k] = parseFloat(v)
       }
       await api.post("/student/profile/academic/request-edit", payload)
-      toast.success("Correction request submitted — admin will review it")
+      toast.success(academic ? "Correction request submitted — admin will review it" : "Sent to your placement cell for approval")
       setHasPendingRequest(true)
       setShowEditModal(false)
       setEditFields({})
       setEditReason("")
     } catch (e: any) {
-      toast.error(e?.response?.data?.error || "Failed to submit request")
+      toast.error(e?.response?.data?.message || e?.response?.data?.error || "Failed to submit request")
     } finally {
       setSubmittingEdit(false)
     }
@@ -269,7 +273,29 @@ export default function DriveDetailPage() {
           ) : deadlinePassed ? (
             <p className="text-muted-foreground text-sm">Registration is closed for this drive.</p>
           ) : !drive.is_eligible ? (
-            <p className="text-muted-foreground text-sm">You don't meet the eligibility criteria for this drive.</p>
+            <div className="space-y-2 text-sm">
+              <p className="text-soft-foreground">You can&apos;t register for this drive yet:</p>
+              <ul className="space-y-1">
+                {(drive.eligibility_blockers ?? []).map((b) => (
+                  <li key={b.code} className="flex items-start gap-2">
+                    <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" />
+                    <span>{b.message}</span>
+                  </li>
+                ))}
+              </ul>
+              {drive.eligibility_blockers?.some((b) => b.code === "missing_cgpa" || b.code === "missing_backlogs") && (
+                hasPendingRequest ? (
+                  <p className="text-xs text-muted-foreground">
+                    Your correction request is with the placement cell. You can register once it&apos;s approved.
+                  </p>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={openEditModal}>{academic ? "Update my academic details" : "Add my academic details"}</Button>
+                )
+              )}
+              {drive.eligibility_blockers?.some((b) => b.code === "missing_branch") && (
+                <p className="text-xs text-muted-foreground">Ask your placement cell to add your branch.</p>
+              )}
+            </div>
           ) : (
             <Button onClick={handleRegister} disabled={registering} className="w-full sm:w-auto">
               {registering && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
@@ -287,7 +313,7 @@ export default function DriveDetailPage() {
           </h2>
           {!hasPendingRequest && (
             <Button variant="outline" size="sm" onClick={openEditModal}>
-              Request Correction
+              {academic ? "Request Correction" : "Add my details"}
             </Button>
           )}
           {hasPendingRequest && (
@@ -313,7 +339,7 @@ export default function DriveDetailPage() {
           </div>
         ) : (
           <div className="text-sm text-warning bg-warning/10 border border-warning/20 rounded-xl p-4">
-            Your academic data has not been uploaded yet. Contact your placement officer.
+            No academic details on record yet. Use <strong>Add my details</strong> above. Your placement cell approves them.
           </div>
         )}
 
@@ -330,12 +356,14 @@ export default function DriveDetailPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="w-full max-w-lg bg-popover border border-border rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
             <div className="flex items-center justify-between p-5 border-b border-border flex-shrink-0">
-              <h2 className="font-semibold">Request Data Correction</h2>
+              <h2 className="font-semibold">{academic ? "Request Data Correction" : "Add your academic details"}</h2>
               <Button variant="ghost" size="sm" onClick={() => setShowEditModal(false)}>✕</Button>
             </div>
             <div className="overflow-y-auto p-5 space-y-4">
               <p className="text-xs text-muted-foreground">
-                Only fill the fields that need correction. Leave others blank. Your admin will review and apply the changes.
+                {academic
+                  ? "Only fill the fields that need correction. Leave others blank. Your admin will review and apply the changes."
+                  : "CGPA and active backlogs are required (enter 0 if you have none). Your placement cell approves them before they're used for drives."}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {EDIT_FIELDS.map(f => (
@@ -351,7 +379,7 @@ export default function DriveDetailPage() {
                 ))}
               </div>
               <div className="space-y-1">
-                <Label>Reason for correction *</Label>
+                <Label>{academic ? "Reason for correction *" : "Note for your placement cell (optional)"}</Label>
                 <Textarea
                   rows={3}
                   placeholder="Explain why the current data is incorrect..."

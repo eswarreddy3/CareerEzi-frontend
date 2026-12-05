@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { GlassCard } from "@/components/glass-card"
 import { Badge } from "@/components/ui/badge"
@@ -172,6 +172,21 @@ export default function JobsPage() {
     fetchMyApplications().then(setMyApps).catch(() => setMyApps({ applications: [], counts: {} as MyApplications["counts"], active: 0 }))
   }, [])
   useEffect(() => { loadApps() }, [loadApps])
+  // Employer emails confirm applications in the background, so refetch when the
+  // student opens the tracker / inbox or comes back to the tab.
+  const appsLoadedAt = useRef(0)
+  const refreshApps = useCallback(() => {
+    if (Date.now() - appsLoadedAt.current < 5_000) return
+    appsLoadedAt.current = Date.now()
+    loadApps()
+  }, [loadApps])
+  useEffect(() => { if (tab !== "browse") refreshApps() }, [tab, refreshApps])
+  useEffect(() => {
+    const on = () => { if (document.visibilityState === "visible") refreshApps() }
+    window.addEventListener("focus", on)
+    document.addEventListener("visibilitychange", on)
+    return () => { window.removeEventListener("focus", on); document.removeEventListener("visibilitychange", on) }
+  }, [refreshApps])
 
   const setJobApplication = useCallback((ref: string, a: ApplicationBrief | null) => {
     setJobs((prev) => prev.map((j) => (matchId(j) === ref ? { ...j, application: a } : j)))

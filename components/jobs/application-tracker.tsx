@@ -175,7 +175,9 @@ export function StatusTimeline({ history, className }: { history?: JobApplicatio
 function ApplicationRow({ app, onSaved, onDeleted }: {
   app: JobApplication; onSaved: (a: JobApplication) => void; onDeleted: (id: number) => void
 }) {
-  const [asking, setAsking] = useState(app.needs_confirmation)
+  // Follows the data: an employer email arriving later confirms the row and the question goes away.
+  const [answered, setAnswered] = useState(false)
+  const asking = app.needs_confirmation && !app.confirmed && !answered
   const [notesOpen, setNotesOpen] = useState(false)
   const [notes, setNotes] = useState(app.notes ?? "")
   const [busy, setBusy] = useState(false)
@@ -283,7 +285,7 @@ function ApplicationRow({ app, onSaved, onDeleted }: {
           <p className="text-sm text-foreground flex-1">Did you submit your application to {app.company}?</p>
           <ConfirmButtons appId={app.id} size="sm" compact onDone={(a, r) => {
             answerToast(a, app.company)
-            setAsking(false)
+            setAnswered(true)
             if (r.removed) onDeleted(app.id)
             else if (r.application) onSaved(r.application)
           }} />

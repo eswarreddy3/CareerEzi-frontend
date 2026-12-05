@@ -7,12 +7,14 @@ import { FeedbackModal } from "@/components/feedback-modal"
 import {
   Trophy, Star, Flame, Code2, Loader2, Quote, Zap,
   BookOpen, ClipboardList, BriefcaseBusiness, Newspaper, MessageSquare,
-  ChevronRight, Target, Activity, CheckSquare, Square, Rocket, Sparkles,
+  ChevronRight, Target, Activity, CheckSquare, Square, Rocket, Sparkles, GraduationCap,
 } from "lucide-react"
 import Link from "next/link"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAuthStore } from "@/store/authStore"
+import { usePlanStore } from "@/store/planStore"
+import type { Eligibility } from "@/lib/jobs"
 import {
   motion, AnimatePresence, useMotionValue, useTransform, animate,
 } from "framer-motion"
@@ -39,7 +41,11 @@ interface DashboardData {
     details: Record<string, any> | null
     created_at: string
   }[]
+  /** null = CGPA and backlog count on record. */
+  academic?: { missing: boolean; drives_blocked: number; pending_request: boolean } | null
   mcq_week_count: number
+  /** Days left in this Monday–Sunday IST week, today included (backend). */
+  week_days_left?: number
   mcq_accuracy: number
   best_assignment_pct: number
   best_assignment_week_pct?: number
@@ -66,14 +72,18 @@ interface CourseProgress {
   percentage: number
 }
 
+/** GET /jobs/for-you — already filtered (not applied, not blocked, deadline
+ *  not passed) and ranked by the backend. */
 interface Job {
-  id: number
+  id: number | string            // "ext-12" for aggregated jobs
   title: string
   company: string
   type: string
   deadline: string | null
-  is_active: boolean
+  days_left: number | null
+  eligibility: Pick<Eligibility, "status" | "blocking">
 }
+interface JobsForYou { jobs: Job[]; open: number; total: number }
 
 const BACKEND = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api$/, "") ?? "http://localhost:5000"
 function resolveAvatarUrl(url: string | null | undefined): string | null {
@@ -272,16 +282,63 @@ function QuoteBanner({ streak }: { streak: number }) {
 }
 
 // ── Placement Readiness Card ──────────────────────────────────────────────────
-function PlacementReadinessCard({ data }: { data: DashboardData }) {
-  const streakPct  = Math.min(100, Math.round((data.streak / 30) * 100))
-  const codingPct  = Math.min(100, Math.round((data.solved_count / 50) * 100))
-  const basePct    = Math.min(100, Math.round((data.points / 5000) * 100))
-  const mcqPct     = Math.min(100, data.mcq_accuracy > 0 ? data.mcq_accuracy : Math.round(basePct * 0.85))
-  const assignPct  = Math.min(100, data.best_assignment_pct > 0 ? data.best_assignment_pct : Math.round(basePct * 0.75))
-  const modulePct  = Math.min(100, data.course_progress.length > 0
+type ReadinessCat = { label: string; pct: number | null; icon: string; barClass: string; barGlow: string; note?: string }
+
+/** The page's own readiness, for colleges without Saarthi. Only real numbers:
+ *  an area with no activity yet is 0, never a guess derived from points. */
+function activityReadiness(data: DashboardData): { overall: number; cats: ReadinessCat[] } {
+  const streakPct = Math.min(100, Math.round((data.streak / 30) * 100))
+  const codingPct = Math.min(100, Math.round((data.solved_count / 50) * 100))
+  const mcqPct    = Math.min(100, data.mcq_accuracy)
+  const assignPct = Math.min(100, data.best_assignment_pct)
+  const modulePct = data.course_progress.length > 0
     ? Math.round(data.course_progress.reduce((s, c) => s + c.percentage, 0) / data.course_progress.length)
-    : Math.round(basePct * 0.80))
-  const overall    = Math.round(modulePct * 0.25 + mcqPct * 0.25 + codingPct * 0.20 + assignPct * 0.15 + streakPct * 0.15)
+    : 0
+  return {
+    overall: Math.round(modulePct * 0.25 + mcqPct * 0.25 + codingPct * 0.20 + assignPct * 0.15 + streakPct * 0.15),
+    cats: [
+      { label: "Modules",      pct: modulePct, icon: "📚", barClass: "bg-primary", barGlow: "var(--primary)" },
+      { label: "MCQ Accuracy", pct: mcqPct,    icon: "❓", barClass: "bg-coding",  barGlow: "var(--coding)"  },
+      { label: "Coding",       pct: codingPct, icon: "💻", barClass: "bg-success", barGlow: "var(--success)" },
+      { label: "Assignments",  pct: assignPct, icon: "📋", barClass: "bg-warning", barGlow: "var(--warning)" },
+      { label: "Streak",       pct: streakPct, icon: "🔥", barClass: "bg-streak",  barGlow: "var(--streak)"  },
+    ],
+  }
+}
+
+const SAARTHI_CAT: Record<string, Pick<ReadinessCat, "icon" | "barClass" | "barGlow">> = {
+  academic: { icon: "🎓", barClass: "bg-primary", barGlow: "var(--primary)" },
+  skills:   { icon: "🧠", barClass: "bg-coding",  barGlow: "var(--coding)"  },
+  practice: { icon: "💻", barClass: "bg-success", barGlow: "var(--success)" },
+  profile:  { icon: "👤", barClass: "bg-warning", barGlow: "var(--warning)" },
+}
+
+/** ONE readiness for the whole page. With Saarthi (AI pack) it is her score —
+ *  the same number as the drawer and My Plan, live after every activity;
+ *  otherwise the page's own activity score. */
+function useReadiness(data: DashboardData | null) {
+  const saarthi = usePlanStore((s) => s.plan?.readiness)
+  return useMemo(() => {
+    if (saarthi) {
+      return {
+        overall: saarthi.score,
+        source: "saarthi" as const,
+        next: saarthi.gaps?.[0]?.label ?? null,
+        cats: saarthi.components.map((c): ReadinessCat => ({
+          label: c.label,
+          pct: c.counted === false ? null : Math.round((c.earned / Math.max(c.max, 1)) * 100),
+          note: c.counted === false ? "not counted" : undefined,
+          ...(SAARTHI_CAT[c.key] ?? SAARTHI_CAT.practice),
+        })),
+      }
+    }
+    if (!data) return null
+    return { ...activityReadiness(data), source: "activity" as const, next: null }
+  }, [saarthi, data])
+}
+
+function PlacementReadinessCard({ readiness }: { readiness: NonNullable<ReturnType<typeof useReadiness>> }) {
+  const { overall, cats, source, next } = readiness
 
   const R = 62
   const circ = 2 * Math.PI * R
@@ -290,13 +347,6 @@ function PlacementReadinessCard({ data }: { data: DashboardData }) {
   const badgeClass = overall >= 80 ? "bg-success/15 text-success border border-success/25" : overall >= 60 ? "bg-warning/15 text-warning border border-warning/25" : "bg-danger/15 text-danger border border-danger/25"
   const label      = overall >= 80 ? "Excellent" : overall >= 60 ? "Good Progress" : overall >= 40 ? "Improving" : "Needs Work"
 
-  const cats = [
-    { label: "Modules",      pct: modulePct, icon: "📚", barClass: "bg-primary",  barGlow: "var(--primary)" },
-    { label: "MCQ Accuracy", pct: mcqPct,    icon: "❓", barClass: "bg-coding",   barGlow: "var(--coding)"  },
-    { label: "Coding",       pct: codingPct, icon: "💻", barClass: "bg-success",  barGlow: "var(--success)" },
-    { label: "Assignments",  pct: assignPct, icon: "📋", barClass: "bg-warning",  barGlow: "var(--warning)" },
-    { label: "Streak",       pct: streakPct, icon: "🔥", barClass: "bg-streak",   barGlow: "var(--streak)"  },
-  ]
 
   return (
     <GlassCard className="h-full flex flex-col relative overflow-hidden">
@@ -336,13 +386,13 @@ function PlacementReadinessCard({ data }: { data: DashboardData }) {
           <div key={c.label}>
             <div className="flex justify-between items-center mb-1">
               <span className="text-[11px] text-muted-foreground">{c.icon} {c.label}</span>
-              <span className="text-[11px] font-semibold text-foreground">{c.pct}%</span>
+              <span className="text-[11px] font-semibold text-foreground">{c.pct == null ? c.note : `${c.pct}%`}</span>
             </div>
             <div className="h-2 rounded-full bg-secondary/50 overflow-hidden">
               <motion.div
                 className={`h-full rounded-full ${c.barClass}`}
                 initial={{ width: 0 }}
-                animate={{ width: `${c.pct}%` }}
+                animate={{ width: `${c.pct ?? 0}%` }}
                 transition={{ duration: 1, ease: "easeOut", delay: 0.3 + i * 0.08 }}
                 style={{ boxShadow: `0 0 6px ${c.barGlow}60` }}
               />
@@ -351,9 +401,15 @@ function PlacementReadinessCard({ data }: { data: DashboardData }) {
         ))}
       </div>
 
-      {overall < 80 && (
+      {/* The old tip promised "+N pts this week → Elite badge" — no such badge or rule exists. */}
+      {source === "saarthi" ? (
         <div className="mt-auto pt-3 text-xs text-muted-foreground bg-primary/8 border border-primary/15 rounded-lg px-3 py-2">
-          💡 <span className="text-primary font-semibold">+{80 - overall} pts</span> this week can get you to <span className="text-primary font-semibold">Elite</span> badge
+          {next ? <>💡 Next: <span className="text-primary font-semibold">{next}</span> · </> : null}
+          Same score as Saarthi
+        </div>
+      ) : overall < 80 && (
+        <div className="mt-auto pt-3 text-xs text-muted-foreground bg-primary/8 border border-primary/15 rounded-lg px-3 py-2">
+          💡 Your weakest area above is the quickest way to raise this.
         </div>
       )}
     </GlassCard>
@@ -361,13 +417,18 @@ function PlacementReadinessCard({ data }: { data: DashboardData }) {
 }
 
 // ── Activity Heatmap Card ─────────────────────────────────────────────────────
+/** LOCAL calendar date. toISOString() is UTC — still yesterday in India until 5:30 a.m.;
+ *  the backend keys `activity_map` by IST day. */
+const dayKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+
 function ActivityHeatmapCard({ data }: { data: DashboardData }) {
   const now = new Date()
 
   const days = useMemo(() => Array.from({ length: 35 }, (_, i) => {
     const d = new Date(now)
     d.setDate(now.getDate() - (34 - i))
-    const key = d.toISOString().split("T")[0]
+    const key = dayKey(d)
     return { key, count: data.activity_map[key] || 0 }
   }), [data.activity_map]) // eslint-disable-line
 
@@ -376,7 +437,7 @@ function ActivityHeatmapCard({ data }: { data: DashboardData }) {
     for (let d = 0; d < 7; d++) {
       const date = new Date(now)
       date.setDate(now.getDate() - ((7 - w) * 7 + d))
-      total += data.activity_map[date.toISOString().split("T")[0]] || 0
+      total += data.activity_map[dayKey(date)] || 0
     }
     return total
   }), [data.activity_map]) // eslint-disable-line
@@ -617,10 +678,16 @@ function ActiveCoursesCard({ courses }: { courses: CourseProgress[] }) {
   )
 }
 
-// ── Upcoming Drives ───────────────────────────────────────────────────────────
-function UpcomingDrivesCard({ jobs, data }: { jobs: Job[]; data: DashboardData }) {
-  const base = Math.min(100, Math.round(data.points / 50))
+// ── Jobs for you ──────────────────────────────────────────────────────────────
+// Was "X% Ready" per job — a number made from total points with fixed offsets,
+// the same for every job. Now the backend's /jobs/for-you: jobs the student can
+// actually apply to, eligible first, then the nearest deadline.
+const ELIG_CHIP: Record<string, { label: string; cls: string }> = {
+  eligible: { label: "Eligible", cls: "chip chip-success" },
+  check:    { label: "Check eligibility", cls: "chip chip-warning" },
+}
 
+function UpcomingDrivesCard({ jobs }: { jobs: JobsForYou }) {
   const driveStyles = [
     { bg: "bg-primary/20",  text: "text-primary", border: "border border-primary/30" },
     { bg: "bg-success/20",  text: "text-success", border: "border border-success/30" },
@@ -628,25 +695,8 @@ function UpcomingDrivesCard({ jobs, data }: { jobs: Job[]; data: DashboardData }
     { bg: "bg-warning/20",  text: "text-warning", border: "border border-warning/30" },
   ]
 
-  const drives = useMemo(() => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-
-    const withDeadline = jobs
-      .filter(j => j.deadline)
-      .map(j => {
-        const dl = new Date(j.deadline!)
-        dl.setHours(0, 0, 0, 0)
-        const daysAway = Math.ceil((dl.getTime() - today.getTime()) / 86400000)
-        return { ...j, daysAway }
-      })
-      .filter(j => j.daysAway > 0)
-      .sort((a, b) => a.daysAway - b.daysAway)
-      .slice(0, 3)
-
-    if (withDeadline.length > 0) return withDeadline
-    return jobs.slice(0, 3).map(j => ({ ...j, daysAway: null as number | null }))
-  }, [jobs])
+  const drives = jobs.jobs
+  const open = jobs.open
 
   const abbr = (company: string) =>
     company.split(" ").slice(0, 3).map(w => w[0]).join("").toUpperCase().slice(0, 4)
@@ -655,13 +705,16 @@ function UpcomingDrivesCard({ jobs, data }: { jobs: Job[]; data: DashboardData }
     <GlassCard className="h-full">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold font-serif text-foreground flex items-center gap-2">
-          <BriefcaseBusiness className="h-4 w-4 text-success" /> Available Jobs
+          <BriefcaseBusiness className="h-4 w-4 text-success" /> Jobs for you
         </h3>
-        <span className="text-xs bg-warning/15 text-warning px-2 py-0.5 rounded-full font-semibold border border-warning/25">{drives.length} available</span>
+        <Link href="/jobs" className="text-xs bg-warning/15 text-warning px-2 py-0.5 rounded-full font-semibold border border-warning/25 hover:bg-warning/25"
+          title={`${open} you can apply to · ${jobs.total} on the Jobs page`}>
+          {open} open →
+        </Link>
       </div>
       {drives.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-8 gap-3">
-          <p className="text-sm text-muted-foreground">No available jobs to apply</p>
+          <p className="text-sm text-muted-foreground">No open jobs you can apply to right now</p>
           <Link href="/jobs">
             <button className="text-xs text-primary border border-primary/30 px-3 py-1.5 rounded-lg hover:bg-primary/10 transition-colors">
               View Jobs →
@@ -672,26 +725,29 @@ function UpcomingDrivesCard({ jobs, data }: { jobs: Job[]; data: DashboardData }
         <div className="space-y-3">
           {drives.map((d, i) => {
             const st = driveStyles[i % driveStyles.length]
-            const ready = Math.min(100, base + (i === 0 ? 4 : i === 1 ? 11 : -5 < 0 ? 0 : base - 5))
-            const urgent = d.daysAway != null && d.daysAway <= 3
+            const daysAway = d.days_left
+            const urgent = daysAway != null && daysAway <= 3
+            const chip = ELIG_CHIP[d.eligibility?.status ?? ""]
             return (
               <motion.div key={d.id} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 * i }}>
-                <div className={`flex items-center gap-3 p-3 rounded-xl bg-secondary/30 hover:bg-secondary/50 transition-all hover:shadow-md ${st.glow}`}>
+                <Link href={`/jobs/${encodeURIComponent(String(d.id))}`}
+                  className="flex items-center gap-3 p-3 rounded-xl bg-secondary/30 hover:bg-secondary/50 transition-all hover:shadow-md">
                   <div className={`w-11 h-11 rounded-xl flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${st.bg} ${st.text} ${st.border}`}>
                     {abbr(d.company)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-foreground truncate">{d.company}</p>
+                    <p className="text-sm font-semibold text-foreground truncate">{d.title}</p>
+                    <p className="text-xs text-soft-foreground truncate">{d.company}</p>
                     <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      {urgent
-                        ? <><motion.span animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 1 }}>🔴</motion.span> {d.daysAway} days left!</>
-                        : d.daysAway != null ? `⚡ ${d.daysAway} days away` : "📋 Applications open"}
+                      {daysAway === 0
+                        ? <span className="text-danger font-medium">Last day to apply</span>
+                        : urgent
+                          ? <span className="text-danger font-medium">{daysAway} day{daysAway === 1 ? "" : "s"} left</span>
+                          : daysAway != null ? `${daysAway} days left` : "Applications open"}
                     </p>
                   </div>
-                  <span className={`text-xs font-semibold px-2 py-0.5 rounded-full flex-shrink-0 ${ready >= 70 ? "bg-success/15 text-success border border-success/25" : "bg-warning/15 text-warning border border-warning/25"}`}>
-                    {ready}% Ready
-                  </span>
-                </div>
+                  {chip && <span className={`${chip.cls} flex-shrink-0`}>{chip.label}</span>}
+                </Link>
               </motion.div>
             )
           })}
@@ -715,7 +771,9 @@ function WeeklyMissionsCard({ data }: { data: DashboardData }) {
   ]
   const done = missions.filter(m => m.done).length
   const pct  = Math.round((done / missions.length) * 100)
-  const daysLeft = 7 - new Date().getDay()
+  // Same week the backend counts (Monday–Sunday IST). getDay() counted to Sunday
+  // while the counts were a rolling 7 days.
+  const daysLeft = data.week_days_left ?? (7 - ((new Date().getDay() + 6) % 7))
 
   return (
     <GlassCard>
@@ -909,14 +967,16 @@ export default function DashboardPage() {
   // mounted by SaarthiMount in the dashboard layout, on every route.
   const [data, setData] = useState<DashboardData | null>(null)
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
-  const [jobs, setJobs] = useState<Job[]>([])
+  const [jobs, setJobs] = useState<JobsForYou>({ jobs: [], open: 0, total: 0 })
   const [loading, setLoading] = useState(true)
+  const readiness = useReadiness(data)
 
   useEffect(() => {
     Promise.all([
       api.get("/student/dashboard"),
       api.get("/student/leaderboard?scope=college"),
-      api.get("/jobs/"),
+      // Not the whole /jobs/ feed: that eligibility-checks ~500 jobs to show 3.
+      api.get("/jobs/for-you", { params: { limit: 3 } }).catch(() => ({ data: { jobs: [], open: 0, total: 0 } })),
     ])
       .then(([dashRes, lbRes, jobsRes]) => {
         setData(dashRes.data)
@@ -946,9 +1006,7 @@ export default function DashboardPage() {
     return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase()
   })()
 
-  const readinessScore = data
-    ? Math.min(100, Math.round((data.solved_count / 50) * 30 + (data.streak / 30) * 20 + (data.points / 5000) * 50))
-    : 0
+  const readinessScore = readiness?.overall ?? 0
 
   const STAT_CARDS = [
     { title: "Readiness Score", value: readinessScore, suffix: "", icon: Target, bar: readinessScore },
@@ -980,6 +1038,38 @@ export default function DashboardPage() {
               />
             ))}
           </div>
+        </motion.div>
+      )}
+
+      {/* ── Academic details missing ──
+          Drives that filter on CGPA / backlogs stay closed without them (same rule as
+          the drive pages). For every student, not just Saarthi's: she only raises it
+          for a drive in the next 3 weeks. */}
+      {data?.academic?.missing && (
+        <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }}
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 px-5 py-4">
+          <div className="flex items-start gap-2.5">
+            <GraduationCap className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                {data.academic.pending_request ? "Your academic details are awaiting approval" : "Add your CGPA and backlog count"}
+              </p>
+              <p className="text-xs text-soft-foreground mt-0.5">
+                {data.academic.pending_request
+                  ? "Your placement cell is reviewing them. Drives that check CGPA or backlogs open up once they're approved."
+                  : data.academic.drives_blocked > 0
+                    ? `${data.academic.drives_blocked} upcoming drive${data.academic.drives_blocked === 1 ? " is" : "s are"} closed to you until they're on record.`
+                    : "Placement drives that check CGPA or backlogs stay closed until they're on record."}
+              </p>
+            </div>
+          </div>
+          {!data.academic.pending_request && (
+            <Link href="/profile?tab=academic" className="flex-shrink-0">
+              <button className="px-3 py-1.5 rounded-lg border border-warning/30 bg-warning/15 hover:bg-warning/25 text-xs font-semibold text-warning transition-colors">
+                Add my details
+              </button>
+            </Link>
+          )}
         </motion.div>
       )}
 
@@ -1020,10 +1110,8 @@ export default function DashboardPage() {
           initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.45 }}>
           <SectionHeading icon={Target} color={adminCardColor(0)} title="Placement Snapshot" subtitle="Your readiness, activity & college standing" />
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-            {/* NOTE: this score and Saarthi's readiness come from two different
-                formulas, so a licensed student sees two numbers that disagree —
-                this card on the page, hers in the drawer. */}
-            <PlacementReadinessCard data={data} />
+            {/* Same number as the stat card above and, with the AI pack, as Saarthi. */}
+            {readiness && <PlacementReadinessCard readiness={readiness} />}
             <ActivityHeatmapCard data={data} />
             <CollegeLeaderboardCard leaderboard={leaderboard} />
           </div>
@@ -1037,7 +1125,7 @@ export default function DashboardPage() {
           <SectionHeading icon={Rocket} color={adminCardColor(2)} title="Keep Learning" subtitle="Courses in progress & jobs to apply for" />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <ActiveCoursesCard courses={data.course_progress} />
-            <UpcomingDrivesCard jobs={jobs} data={data} />
+            <UpcomingDrivesCard jobs={jobs} />
           </div>
         </motion.div>
       )}
