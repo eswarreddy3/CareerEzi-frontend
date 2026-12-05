@@ -172,17 +172,33 @@ function PracticeMCQContent() {
       .finally(() => setLoadingTopics(false))
   }, [view])
 
-  // Auto-select from URL params
+  // Open the view a deep link asks for (?view=programming|aptitude) — Saarthi's
+  // plan links straight to a weak topic.
+  useEffect(() => {
+    const v = searchParams.get("view")
+    if (v === "programming" || v === "aptitude") setView(v)
+  }, [searchParams])
+
+  // Auto-select from URL params. A topic alone opens its subtopic list; a
+  // topic the bank doesn't have (renamed, removed) is ignored, never selected.
   useEffect(() => {
     if (view !== "programming" || loadingTopics || topics.length === 0) return
     const topicParam = searchParams.get("topic")
     const subtopicParam = searchParams.get("subtopic")
-    if (topicParam && subtopicParam) {
-      setSelectedTopic(topicParam)
-      setExpandedTopics((prev) => (prev.includes(topicParam) ? prev : [...prev, topicParam]))
-      loadSubtopic(topicParam, subtopicParam)
-    }
+    if (!topicParam || !topics.some((t) => t.topic === topicParam)) return
+    setSelectedTopic(topicParam)
+    setExpandedTopics((prev) => (prev.includes(topicParam) ? prev : [...prev, topicParam]))
+    if (subtopicParam) loadSubtopic(topicParam, subtopicParam)
   }, [view, loadingTopics, topics, searchParams]) // eslint-disable-line
+
+  useEffect(() => {
+    if (view !== "aptitude" || loadingAptTopics || aptTopics.length === 0) return
+    const topicParam = searchParams.get("topic")
+    if (topicParam && aptTopics.some((t) => t.topic === topicParam)) {
+      setSelectedAptTopic(topicParam)
+      setSelectedAptSubtopic(null)
+    }
+  }, [view, loadingAptTopics, aptTopics, searchParams])
 
   const loadSubtopic = useCallback((topic: string, subtopic: string) => {
     setSelectedSubtopic({ topic, subtopic })

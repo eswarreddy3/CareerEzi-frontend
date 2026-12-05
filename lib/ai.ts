@@ -16,13 +16,19 @@ export interface Capabilities {
   features: Record<PackKey, PackCapability>
 }
 
-export type ItemKind = "lesson" | "practice" | "aptitude" | "coding" | "drive" | "profile"
+export type ItemKind = "lesson" | "practice" | "aptitude" | "coding" | "drive" | "profile" | "interview"
 
 export interface PlanItem {
   kind: ItemKind
   label: string
   detail: string
   target_id: string | null
+  /** Which question bank a "practice" item counts: programming MCQs or aptitude. */
+  topic_kind?: "mcq" | "aptitude"
+  /** Target items: every bank topic that counts toward this item. */
+  topics?: string[]
+  /** "interview" items: the mock interview round that ticks it. */
+  round?: "technical" | "hr" | "group_discussion"
   target_count: number
   deep_link: string
   reason: string
@@ -36,6 +42,8 @@ export interface ReadinessComponent {
   label: string
   max: number
   earned: number
+  /** false = no data behind it yet (e.g. no CGPA on file): left out of the score. */
+  counted?: boolean
   detail: string
 }
 
@@ -98,6 +106,65 @@ export interface TopicGuide {
   status: string
 }
 
+// ─── Target planning (services/ai/coach/targets.py) ─────────────────────────
+export type TargetPhase = "build" | "sharpen" | "final" | "today" | "passed"
+
+export interface TargetRound {
+  key: "aptitude" | "coding" | "technical" | "hr" | "gd"
+  label: string
+  /** 0-100, null when we can't measure it here (no practice bank / no mock pack). */
+  readiness: number | null
+  detail: string
+  rounds: string[]
+  unavailable?: boolean
+}
+
+export interface PlanTarget {
+  kind: "drive" | "company"
+  /** The drive or company no longer exists. */
+  missing?: boolean
+  name: string | null
+  role?: string | null
+  date?: string
+  days_left?: number
+  phase: TargetPhase
+  phase_label: string
+  drive_id?: number | null
+  company_slug?: string | null
+  tier?: "service" | "product"
+  can_mock?: boolean
+  readiness?: number | null
+  rounds?: TargetRound[]
+}
+
+export interface TargetOptions {
+  drives: {
+    drive_id: number; company: string; role: string; date: string
+    days_left: number; eligible: boolean; registered: boolean
+  }[]
+  companies: { slug: string; name: string; logo_letter: string; logo_color: string }[]
+  max_date: string
+}
+
+export type TargetChoice =
+  | { kind: "drive"; drive_id: number }
+  | { kind: "company"; slug: string; date: string; role?: string }
+
+// ─── Study-time reminders (services/ai/coach/reminders.py) ───────────────────
+export interface ReminderSettings {
+  enabled: boolean
+  /** The student's own hour (IST, 24h); null = follow their study habit. */
+  hour: number | null
+  /** Learned from activity; null until there's enough of it. */
+  auto_hour: number | null
+  effective_hour: number
+  default_hour: number
+  min_hour: number
+  max_hour: number
+  /** Reminders are push only — false means no phone app signed in. */
+  has_device: boolean
+}
+
 export interface StudyPlan {
   period: "daily" | "weekly"
   plan_mode: "daily" | "weekly"
@@ -123,6 +190,8 @@ export interface StudyPlan {
   source: string
   insights?: PlanInsights
   highlights?: PlanHighlights
+  target?: PlanTarget | null
+  reminders?: ReminderSettings
   quota?: { used: number; limit: number; remaining: number | null; resets_at: string }
 }
 
@@ -145,6 +214,35 @@ export async function refreshPlan(): Promise<StudyPlan> {
 export async function setPlanMode(mode: "daily" | "weekly"): Promise<StudyPlan> {
   const { data } = await api.patch("/ai/coach/mode", { mode })
   return data
+}
+
+export async function fetchTargetOptions(): Promise<TargetOptions> {
+  const { data } = await api.get("/ai/coach/targets")
+  return data
+}
+
+/** Aim the plan at a drive or company + date. Rebuilds the plan (free, no quota). */
+export async function setTarget(choice: TargetChoice): Promise<StudyPlan> {
+  const { data } = await api.put("/ai/coach/target", choice)
+  return data
+}
+
+export async function clearTarget(): Promise<StudyPlan> {
+  const { data } = await api.delete("/ai/coach/target")
+  return data
+}
+
+export async function updateReminders(
+  patch: { enabled?: boolean; hour?: number | null },
+): Promise<ReminderSettings> {
+  const { data } = await api.patch("/ai/coach/reminders", patch)
+  return data.reminders
+}
+
+/** "19" -> "7 pm". Hours are IST, as the backend stores them. */
+export function formatHour(hour: number): string {
+  const h = hour % 12 === 0 ? 12 : hour % 12
+  return `${h} ${hour < 12 ? "am" : "pm"}`
 }
 
 /**

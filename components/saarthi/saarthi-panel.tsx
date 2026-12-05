@@ -21,9 +21,10 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  ArrowRight, CalendarClock, ChevronRight, Clock, Flame, Sparkles,
+  ArrowRight, CalendarClock, ChevronRight, Clock, Crosshair, Flame, Sparkles,
   TrendingDown, TrendingUp, Trophy, X,
 } from "lucide-react"
 
@@ -31,9 +32,17 @@ import { SaarthiOrb } from "@/components/saarthi/orb"
 import { PlanItemRow } from "@/components/saarthi/plan-item"
 import { ReadinessRing, bandTone } from "@/components/saarthi/readiness-ring"
 import { Skeleton } from "@/components/ui/skeleton"
-import { fetchPlan, type StudyPlan } from "@/lib/ai"
+import { type StudyPlan } from "@/lib/ai"
+import { saarthi, type SaarthiEventName } from "@/lib/saarthi-events"
+import { usePlanStore } from "@/store/planStore"
 import { useUIStore } from "@/store/uiStore"
 import { cn } from "@/lib/utils"
+
+// Things a student does that can tick a plan item or move readiness.
+const ACTIVITY_EVENTS = new Set<SaarthiEventName>([
+  "lesson_complete", "course_complete", "mcq_correct", "mcq_streak", "mcq_wrong",
+  "coding_accepted",
+])
 
 const OPEN_KEY = "saarthi:panel"
 const SEEN_KEY = "saarthi:seen"
@@ -48,8 +57,9 @@ export function SaarthiPanel() {
   const setOpen = useUIStore((s) => s.setSaarthiOpen)
   const reduced = useReducedMotion()
 
-  const [plan, setPlan] = useState<StudyPlan | null>(null)
+  const plan = usePlanStore((s) => s.plan)
   const [loading, setLoading] = useState(true)
+  const pathname = usePathname()
   const [hydrated, setHydrated] = useState(false)
   // Assume the hint has been seen until storage says otherwise, so a returning
   // student never gets a one-frame flash of it.
@@ -59,12 +69,35 @@ export function SaarthiPanel() {
   // edge tab show the readiness number before anything is opened.
   useEffect(() => {
     let alive = true
-    fetchPlan()
-      .then((p) => { if (alive) setPlan(p) })
+    usePlanStore.getState().fetch()
       .catch(() => {})
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [])
+
+  // Keep the plan current. The layout (and this panel) stays mounted across
+  // navigation, so without these the ticks and readiness froze at first load.
+  //   - activity anywhere in the app -> refetch a few seconds later
+  //   - coming back to the tab (a mock interview runs in another tab) or
+  //     moving to another page -> refetch if the copy is getting old
+  useEffect(() => {
+    const store = usePlanStore.getState()
+    const off = saarthi.on((e) => {
+      if (ACTIVITY_EVENTS.has(e.name)) store.refreshSoon()
+    })
+    const onVisible = () => {
+      if (document.visibilityState === "visible") store.refreshIfStale(30_000)
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    window.addEventListener("focus", onVisible)
+    return () => {
+      off()
+      document.removeEventListener("visibilitychange", onVisible)
+      window.removeEventListener("focus", onVisible)
+    }
+  }, [])
+
+  useEffect(() => { usePlanStore.getState().refreshIfStale(60_000) }, [pathname])
 
   // Restore the remembered state on mount only — avoids an SSR/client mismatch.
   useEffect(() => {
@@ -420,6 +453,17 @@ function buildChips(plan: StudyPlan | null) {
   const ins = plan.insights ?? {}
   const hi = plan.highlights ?? {}
 
+  // The student's own target leads — it's what the whole plan is aimed at.
+  const tgt = plan.target
+  if (tgt?.name && tgt.days_left != null && tgt.phase !== "passed" && !tgt.missing) {
+    out.push({
+      icon: Crosshair,
+      text: tgt.days_left === 0 ? `${tgt.name} today` : `${tgt.name} in ${tgt.days_left}d`
+        + (tgt.readiness != null ? ` · ${tgt.readiness}% ready` : ""),
+      tone: "chip-primary",
+    })
+  }
+
   if (hi.streak && hi.streak > 1) {
     out.push({ icon: Flame, text: `${hi.streak}-day streak`, tone: "chip-streak" })
   }
@@ -441,7 +485,8 @@ function buildChips(plan: StudyPlan | null) {
   }
 
   const drive = ins.projection
-  if (drive) {
+  // Skip the next-drive chip when it's the same company as the target chip.
+  if (drive && drive.company !== tgt?.name) {
     out.push({
       icon: CalendarClock,
       text: `${drive.company} in ${drive.days_away}d${drive.eligible_now ? "" : " · not eligible yet"}`,

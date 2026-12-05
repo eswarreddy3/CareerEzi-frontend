@@ -12,7 +12,7 @@
  * presses Join after the device check. Backing out of the check is free.
  */
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { motion } from "framer-motion"
@@ -153,6 +153,24 @@ function MockInterviewSetup() {
     window.addEventListener("focus", onFocus)
     return () => window.removeEventListener("focus", onFocus)
   }, [])
+
+  // Saarthi's plan links here as ?round=hr|technical|group_discussion&company=<slug>
+  // for a student preparing for that company. Applied once options arrive, and
+  // only with values the options actually offer.
+  const roundParam = params.get("round")
+  const companyParam = params.get("company")
+  const appliedParams = useRef(false)
+  useEffect(() => {
+    if (!options || appliedParams.current || jobParam) return
+    appliedParams.current = true
+    if (roundParam && options.rounds.some((r) => r.value === roundParam)) {
+      setRound(roundParam as InterviewRound)
+    }
+    if (companyParam && options.tracks.company.some((c) => c.ref === companyParam)) {
+      setTrack("company")
+      setTrackRef(companyParam)
+    }
+  }, [options, roundParam, companyParam, jobParam])
 
   useEffect(() => {
     if (!jobParam) { setJob(null); setJobLoading(false); return }

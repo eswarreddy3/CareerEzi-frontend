@@ -577,6 +577,13 @@ export default function ProfilePage() {
   const [showNew, setShowNew] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [activities, setActivities] = useState<Activity[]>([])
+  // ?tab=academic lets Saarthi's plan link straight to the CGPA form. Read in
+  // an effect (not useSearchParams) so the page needs no Suspense boundary.
+  const [tab, setTab] = useState("account")
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab")
+    if (t && ["account", "academic", "social", "activity"].includes(t)) setTab(t)
+  }, [])
 
   useEffect(() => {
     api.get("/student/dashboard")
@@ -716,7 +723,7 @@ export default function ProfilePage() {
         {/* ── RIGHT: Tabs ─────────────────────────────────────────────────── */}
         <div className="lg:col-span-2">
           <GlassCard className="h-full">
-            <Tabs defaultValue="account">
+            <Tabs value={tab} onValueChange={setTab}>
               <TabsList className="bg-secondary/50 mb-6">
                 <TabsTrigger
                   value="account"

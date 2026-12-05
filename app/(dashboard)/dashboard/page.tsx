@@ -499,7 +499,7 @@ function CollegeLeaderboardCard({ leaderboard }: { leaderboard: LeaderboardEntry
 
 
   return (
-    <GlassCard className="h-full">
+    <GlassCard className="h-full flex flex-col">
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold font-serif text-foreground flex items-center gap-2">
           <Trophy className="h-4 w-4 text-warning" /> College Leaderboard
@@ -531,7 +531,10 @@ function CollegeLeaderboardCard({ leaderboard }: { leaderboard: LeaderboardEntry
       {leaderboard.length === 0 ? (
         <p className="text-xs text-muted-foreground text-center py-4">No leaderboard data yet</p>
       ) : (
-        <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-0.5">
+        // Fill whatever height the grid row gives the card (min 220px). The list is absolutely
+        // positioned so its own length never stretches the row — it scrolls instead.
+        <div className="relative flex-1 min-h-[220px]">
+        <div className="absolute inset-0 space-y-1.5 overflow-y-auto pr-0.5">
           {listStudents.map((s, i) => (
             <motion.div key={s.rank}
               className={`flex items-center gap-2 px-2.5 py-2 rounded-lg ${s.is_current_user ? "bg-primary/10 border border-primary/25" : `bg-secondary/20 hover:bg-secondary/40 ${rankBorderColor(s.rank)}`} transition-colors`}
@@ -549,6 +552,7 @@ function CollegeLeaderboardCard({ leaderboard }: { leaderboard: LeaderboardEntry
               <span className="text-xs text-warning font-semibold flex-shrink-0">⭐ {s.points.toLocaleString()}</span>
             </motion.div>
           ))}
+        </div>
         </div>
       )}
     </GlassCard>

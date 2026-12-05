@@ -22,18 +22,23 @@ import { SaarthiOrb, type SaarthiMood } from "@/components/saarthi/orb"
 import { ReadinessRing, bandTone } from "@/components/saarthi/readiness-ring"
 import { PlanItemRow } from "@/components/saarthi/plan-item"
 import { TopicGuideSheet } from "@/components/saarthi/topic-guide-sheet"
+import { TargetCard } from "@/components/saarthi/target-card"
+import { ReminderCard } from "@/components/saarthi/reminder-card"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAIStore } from "@/store/aiStore"
-import { fetchPlan, refreshPlan, setPlanMode, type StudyPlan } from "@/lib/ai"
+import { usePlanStore } from "@/store/planStore"
+import { refreshPlan, setPlanMode } from "@/lib/ai"
 import { fireStars } from "@/lib/effects"
 import { saarthi } from "@/lib/saarthi-events"
 import { cn } from "@/lib/utils"
 
 export default function MyPlanPage() {
   const { caps, load, has } = useAIStore()
-  const [plan, setPlan] = useState<StudyPlan | null>(null)
-  const [loading, setLoading] = useState(true)
+  // Shared with the Saarthi panel, so a change here shows there at once.
+  const plan = usePlanStore((s) => s.plan)
+  const setPlan = usePlanStore((s) => s.setPlan)
+  const [loading, setLoading] = useState(() => !usePlanStore.getState().plan)
   const [busy, setBusy] = useState(false)
   const [celebrated, setCelebrated] = useState(false)
   const [denied, setDenied] = useState(false)
@@ -43,7 +48,7 @@ export default function MyPlanPage() {
 
   const loadPlan = useCallback(async () => {
     try {
-      setPlan(await fetchPlan())
+      await usePlanStore.getState().fetch()
       setDenied(false)
     } catch (e: any) {
       const status = e?.response?.status
@@ -100,7 +105,8 @@ export default function MyPlanPage() {
       if (e?.response?.status === 429) {
         // Backstop: another tab may have spent the last rebuild.
         const q = e.response.data?.quota
-        if (q) setPlan((p) => (p ? { ...p, quota: q } : p))
+        const cur = usePlanStore.getState().plan
+        if (q && cur) setPlan({ ...cur, quota: q })
         toast.error(e.response.data?.message ?? "No rebuilds left today")
       } else {
         toast.error("Could not refresh your plan")
@@ -230,8 +236,15 @@ export default function MyPlanPage() {
         </div>
       </GlassCard>
 
+      {/* ── Target ────────────────────────────────────────────────────────── */}
+      <TargetCard
+        target={plan.target}
+        onPlan={(p) => { setPlan(p); setCelebrated(false) }}
+      />
+
+      <div className="grid items-start gap-4 lg:grid-cols-3">
       {/* ── The plan ──────────────────────────────────────────────────────── */}
-      <GlassCard className="p-5">
+      <GlassCard className={cn("p-5", plan.reminders ? "lg:col-span-2" : "lg:col-span-3")}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 font-semibold">
             <Target className="h-4 w-4 text-primary" />
@@ -267,6 +280,12 @@ export default function MyPlanPage() {
           ))}
         </div>
       </GlassCard>
+
+      {/* key: re-seed the card when a rebuild/target change returns new settings */}
+      {plan.reminders && (
+        <ReminderCard key={JSON.stringify(plan.reminders)} settings={plan.reminders} />
+      )}
+      </div>
 
       {/* ── Weakness + readiness breakdown ────────────────────────────────── */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -318,17 +337,20 @@ export default function MyPlanPage() {
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Four parts, 100 points. Nothing here is guesswork — it&apos;s all from what you&apos;ve done.
+            {readiness.components.some((c) => c.counted === false) &&
+              " A part with no data yet is left out, and the rest is scaled to 100."}
           </p>
 
           <div className="mt-4 space-y-3.5">
             {readiness.components.map((c) => {
               const pct = c.max ? Math.round((c.earned / c.max) * 100) : 0
+              const counted = c.counted !== false
               return (
-                <div key={c.key}>
+                <div key={c.key} className={cn(!counted && "opacity-70")}>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-sm font-medium">{c.label}</span>
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                      {c.earned}/{c.max}
+                      {counted ? `${c.earned}/${c.max}` : "not counted"}
                     </span>
                   </div>
                   <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-border">

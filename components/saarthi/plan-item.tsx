@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { motion } from "framer-motion"
 import {
-  ArrowRight, Brain, Building2, Check, Code2, Calculator, PlayCircle, UserRound,
+  ArrowRight, Brain, Building2, Check, Code2, Calculator, Mic, PlayCircle, UserRound,
 } from "lucide-react"
 
 import type { PlanItem } from "@/lib/ai"
@@ -18,6 +18,7 @@ const KIND_META: Record<string, { icon: typeof Brain; tile: string; label: strin
   coding:   { icon: Code2,      tile: "border-coding/30 bg-coding/10 text-coding",    label: "Code" },
   drive:    { icon: Building2,  tile: "border-success/30 bg-success/10 text-success", label: "Placement" },
   profile:  { icon: UserRound,  tile: "border-coral/30 bg-coral/10 text-coral",       label: "Profile" },
+  interview:{ icon: Mic,        tile: "border-streak/30 bg-streak/10 text-streak",    label: "Mock interview" },
 }
 
 /**

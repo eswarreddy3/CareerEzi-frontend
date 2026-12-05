@@ -62,7 +62,9 @@ export default function PrivacyPolicyPage() {
         <li>Points, streaks, level, leaderboard rank and active-time statistics.</li>
         <li>
           AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts (and code you type in a coding question), the resume facts you choose to give the mock interviewer (projects, skills, experience — never your contact details), interview reports and scores, and
-          personalised study plans, together with usage records (feature used, time, token count).
+          personalised study plans (including a company and date you choose to prepare for, your study-reminder
+          settings and the hour you usually study, worked out from your own activity), together with usage records
+          (feature used, time, token count).
         </li>
         <li>Technical data: IP address, browser and device type, log-in times and security logs.</li>
       </ul>
@@ -97,6 +99,7 @@ export default function PrivacyPolicyPage() {
             <tr><td>Leaderboards, college feed and gamification within your college</td><td>Name, avatar, points, streaks, posts</td><td>Consent</td></tr>
             <tr><td>AI mock interviews and study plans</td><td>Your answers, course and assessment progress</td><td>Consent (only when you start the feature)</td></tr>
             <tr><td>Public portfolio and certificate verification</td><td>Only the fields you choose to show</td><td>Consent (off by default)</td></tr>
+            <tr><td>Study reminders on the CareerEzi app (one a day, at your usual study time)</td><td>Your study plan, reminder settings, usual study hour, device push token</td><td>Consent; turn them off on My Plan</td></tr>
             <tr><td>Service emails (activation, reset, reminders)</td><td>Name, email, notification preferences</td><td>Consent; you can turn reminders off in Profile → Settings</td></tr>
             <tr><td>Answering enquiries</td><td>Contact-form details</td><td>Consent</td></tr>
             <tr><td>Improving the service, fraud and abuse prevention, legal compliance</td><td>Usage and technical data</td><td>Legitimate uses (s.7); compliance with law</td></tr>
@@ -120,6 +123,7 @@ export default function PrivacyPolicyPage() {
             <tr><td>Cloud hosting (Amazon Web Services; Vercel)</td><td>Running our servers, database and website</td><td>All platform data</td><td>India and/or outside India, depending on the hosting region</td></tr>
             <tr><td>OpenAI</td><td>AI interviews, study plans, the resume ATS check (job match, &ldquo;Improve with AI&rdquo; and tailoring a resume to a job) and AI Job Assist (reading job postings, drafting cover letters and referral messages)</td><td>Interview answers, your first name and learning progress; for the resume and job tools, job descriptions and your resume content (education, skills, projects, experience). Your name, email, phone and links are not sent with resume content</td><td>USA</td></tr>
             <tr><td>Brevo</td><td>Sending emails, and receiving the emails employers send to your CareerEzi job email</td><td>Name and email address; emails that reach your job email, including those your Gmail filter forwards (sender, subject, message)</td><td>EU</td></tr>
+            <tr><td>Expo (push notification service)</td><td>Delivering notifications to the CareerEzi mobile app</td><td>Your device&apos;s push token and the notification text (for example your next study step)</td><td>USA</td></tr>
             <tr><td>Google Analytics; Vercel Analytics</td><td>Website usage statistics</td><td>Pages viewed, device and approximate location (see the <Link href="/cookies">Cookie Policy</Link>)</td><td>USA</td></tr>
             <tr><td>GitHub, LeetCode, HackerRank</td><td>Fetching your public coding statistics</td><td>Only the username you connect</td><td>USA / various</td></tr>
           </tbody>
