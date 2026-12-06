@@ -39,6 +39,7 @@ import {
   Sparkles,
   IdCard,
   Gauge,
+  Zap,
 } from "lucide-react"
 import { useState } from "react"
 import { motion } from "framer-motion"
@@ -118,6 +119,7 @@ const studentNavBlocks: StudentNavBlock[] = [
     items: [
       { href: "/career-profile", label: "Career Profile", icon: IdCard  },
       { href: "/resume",       label: "Resume Builder", icon: FileText  },
+      { href: "/extension",    label: "Autofill Extension", icon: Zap   },
       { href: "/certificates", label: "Certificates",   icon: Award     },
       { href: "/report",       label: "My Report",      icon: BarChart2 },
       { href: "/profile",      label: "Profile",        icon: User      },

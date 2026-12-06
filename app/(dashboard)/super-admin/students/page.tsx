@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, useRef, type FormEvent } from "react"
-import { Plus, Upload, UserCheck, UserX, Trash2, FileText, X, Download, KeyRound } from "lucide-react"
+import { Plus, Upload, UserCheck, UserX, Trash2, FileText, X, Download, KeyRound, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
@@ -30,15 +30,20 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { EditStudentDialog } from "@/components/admin/edit-student-dialog"
 import { apiMessage, welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus } from "@/lib/admin-students"
 
 interface Student {
   id: number
   name: string
   email: string
+  phone: string | null
+  college_id: number | null
   college_name: string | null
   branch: string | null
+  section: string | null
   roll_number: string | null
+  passout_year: number | null
   is_active: boolean
   onboarded: boolean
   last_active: string | null
@@ -94,6 +99,7 @@ export default function SuperAdminStudentsPage() {
   const [isBulkUploading, setIsBulkUploading] = useState(false)
   const [actionLoading, setActionLoading] = useState<number | null>(null)
   const [confirm, setConfirm] = useState<StudentAction | null>(null)
+  const [editing, setEditing] = useState<Student | null>(null)
   const csvRef = useRef<HTMLInputElement>(null)
 
   // Debounce typing; any filter change goes back to page 1
@@ -453,6 +459,16 @@ export default function SuperAdminStudentsPage() {
           }}
           actions={(row) => (
             <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={actionLoading === row.id}
+                className="h-7 px-2 text-muted-foreground hover:text-primary"
+                onClick={() => setEditing(row)}
+                title="Edit student / move college"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
               {!row.onboarded && row.is_active && (
                 <Button
                   size="sm"
@@ -525,6 +541,13 @@ export default function SuperAdminStudentsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <EditStudentDialog
+        student={editing}
+        colleges={colleges}
+        onClose={() => setEditing(null)}
+        onSaved={fetchStudents}
+      />
 
       {/* Create Student Modal */}
       <ModalForm

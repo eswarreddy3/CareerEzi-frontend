@@ -58,6 +58,8 @@ interface College {
   instagram_url: string | null
   instagram_post_embeds: string[]
   logo_url: string | null
+  admin_email: string | null
+  admin_name: string | null
 }
 
 interface CodingModule {
@@ -424,8 +426,8 @@ export default function CollegesPage() {
     setEditName(college.name)
     setEditLocation(college.location || "")
     setEditPackageId(college.package_id ? String(college.package_id) : "none")
-    setEditAdminEmail("")
-    setEditAdminName("")
+    setEditAdminEmail(college.admin_email || "")
+    setEditAdminName(college.admin_name || "")
     setEditLogoFile(null)
     setEditLogoPreview(college.logo_url || null)
   }
@@ -634,6 +636,7 @@ export default function CollegesPage() {
                     <tr key={college.id} className="border-b border-border/50 hover:bg-secondary/20 transition-colors">
                       <td className="py-3 px-4">
                         <p className="text-sm font-medium text-foreground">{college.name}</p>
+                        <p className="text-xs text-muted-foreground">{college.admin_email || "No admin email"}</p>
                       </td>
                       <td className="py-3 px-4 text-sm text-muted-foreground">{college.location || "—"}</td>
                       <td className="py-3 px-4">
@@ -1171,7 +1174,7 @@ export default function CollegesPage() {
 
           <div className="border-t border-border pt-4 space-y-1">
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Update Admin Account (optional)</p>
-            <p className="text-xs text-muted-foreground">Leave blank to keep the current admin email / name.</p>
+            <p className="text-xs text-muted-foreground">Change these to update the college admin's email / name.</p>
           </div>
 
           <div className="space-y-1.5">

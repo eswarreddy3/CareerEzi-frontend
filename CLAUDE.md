@@ -92,6 +92,7 @@ frontend/
 | /career-profile | student | ✅ Single source of portfolio facts (education, projects, experience, skills, achievements, external certs) + photo upload/crop |
 | /resume | student | ✅ |
 | /certificates | student | ✅ Fynity certificates list + download |
+| /extension | student | ✅ Connect the CareerEzi Autofill browser extension + edit its answers (`lib/autofill.ts`) |
 | /u/[username] | public | ✅ Public portfolio (cert chips link to /verify) |
 | /u/[username]/resume | public | ✅ Finalized resume in its design + text PDF (only when shared) — `components/public-resume-view.tsx` |
 | /verify/[uid] | public | ✅ Certificate authenticity check (QR target) |
@@ -265,6 +266,13 @@ Utility classes:
 - Onboarding requires the consent checkbox; the backend rejects `complete-onboarding` without `accept_terms: true`. Bump `TERMS_VERSION` on material changes.
 - Google Analytics loads only after opt-in via `components/cookie-consent.tsx` — never add tracking scripts directly to `app/layout.tsx`.
 - New public routes must also be added to `PUBLIC_ROUTES` in `proxy.ts`.
+
+## Autofill extension
+
+- `/extension` (`app/(dashboard)/extension/page.tsx`, client in `lib/autofill.ts`) detects the extension (`careerezi:ping`), connects it (`POST /autofill/session` → `chrome.runtime.sendMessage(id, careerezi:connect)`) and edits `autofill_prefs`. Works only in Chromium browsers on an origin listed in the extension's `externally_connectable` (set by its build).
+- **Saved answers** (`components/extension/saved-answers.tsx`, `fetchSavedAnswers` / `updateSavedAnswer` / `deleteSavedAnswer`): answers the student saved from a form through the extension's "Save this answer for next time". The page only lists, edits (`ModalForm`) and deletes them; saving happens in the extension. Backend `app/services/autofill_answers.py` refuses sensitive and company-specific ones and has the final say.
+- Env: `NEXT_PUBLIC_CAREEREZI_EXTENSION_IDS` (comma-separated extension IDs — store ID and/or an unpacked dev ID) and `NEXT_PUBLIC_CAREEREZI_EXTENSION_URL` (store listing, shows "Add to browser"). Without IDs the page says the extension isn't installed.
+- Add it to `components/landing/capability-grid.tsx` once the store listing is live (landing claims must stay true).
 
 ## Career Profile
 
