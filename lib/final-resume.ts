@@ -3,6 +3,7 @@
 // freezes one version for the public portfolio and for job applications.
 
 import api from "@/lib/api"
+import { refreshExtension } from "@/lib/autofill"
 import type { ResumeData, TemplateId } from "@/lib/resume"
 import type { AtsReport, JobAnalysis } from "@/lib/resume-ats"
 import type { Eligibility } from "@/lib/jobs"
@@ -40,9 +41,11 @@ export async function finalizeResume(body: {
   public?: boolean; show_contact?: boolean
 }): Promise<FinalResume> {
   const { data, ...rest } = body
-  return (await api.put("/student/resume/final", {
+  const final = (await api.put("/student/resume/final", {
     ...rest, data, photo: data.photo !== null, content_key: contentKey(data, rest.template),
   })).data.final
+  refreshExtension()                       // the extension attaches the final resume
+  return final
 }
 
 export async function setFinalVisibility(v: { public?: boolean; show_contact?: boolean }): Promise<FinalResume> {
@@ -51,6 +54,7 @@ export async function setFinalVisibility(v: { public?: boolean; show_contact?: b
 
 export async function unfinalize(): Promise<void> {
   await api.delete("/student/resume/final")
+  refreshExtension()
 }
 
 export async function jobMatch(jobId: string, analyze: boolean): Promise<JobMatchReport> {

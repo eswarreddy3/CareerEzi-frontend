@@ -28,6 +28,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { notifyExtensionApply } from "@/lib/autofill"
 import { AdminHero } from "@/components/admin-stat-card"
 import { useAuthStore } from "@/store/authStore"
 import { fetchFinal, jobMatches, downloadFinalPdf, type FinalResume, type MatchBrief } from "@/lib/final-resume"
@@ -201,6 +202,7 @@ export default function JobsPage() {
     }
     window.open(job.apply_link, "_blank", "noopener,noreferrer")
     const ref = matchId(job)
+    notifyExtensionApply({ ref, url: job.apply_link, title: job.title, company: job.company })
     if (job.application) {
       if (!job.application.confirmed) markApplyOpened({ id: job.application.id, title: job.title, company: job.company, confirmed: false })
       return

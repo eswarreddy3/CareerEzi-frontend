@@ -22,6 +22,8 @@ import {
   fetchAutofillPrefs, type ExtensionStatus, type PrefsPayload,
 } from "@/lib/autofill"
 import { fetchFinal, type FinalResume } from "@/lib/final-resume"
+import { syncResumeCopies } from "@/lib/resume-copies"
+import { useAuthStore } from "@/store/authStore"
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -31,7 +33,17 @@ export default function ExtensionPage() {
   const [busy, setBusy] = useState(false)
   const [answers, setAnswers] = useState<PrefsPayload | null>(null)
 
+  const user = useAuthStore((s) => s.user)
   const checkExtension = useCallback(async () => setExt(await detectExtension()), [])
+
+  // Every builder resume on the server, so the extension's resume picker lists them all
+  // even when the builder hasn't been opened since a resume was copied (silent).
+  useEffect(() => {
+    if (!user) return
+    syncResumeCopies({
+      name: user.name, email: user.email, phone: user.phone, linkedin: user.linkedin, github: user.github, avatar: user.avatar,
+    }).catch(() => undefined)
+  }, [user])
 
   useEffect(() => {
     void checkExtension()

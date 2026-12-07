@@ -22,6 +22,7 @@ import { useJobEmail } from "@/components/jobs/job-email"
 import { CATEGORIES } from "@/components/jobs/job-filters"
 import { scoreTone } from "@/components/resume-match-dialog"
 import { fetchCapabilities, openInterviewRoom, type Capabilities } from "@/lib/ai"
+import { notifyExtensionApply } from "@/lib/autofill"
 import { fetchFinal, jobMatch, type FinalResume, type JobMatchReport } from "@/lib/final-resume"
 import {
   deleteApplication, fetchJob, interviewLevelFor, recordApply, statusMeta, type JobView,
@@ -171,6 +172,7 @@ function ApplyCard({ job, onChange }: { job: JobView; onChange: () => void }) {
   const apply = () => {
     if (blocked) return
     window.open(job.apply_link, "_blank", "noopener,noreferrer")
+    notifyExtensionApply({ ref: String(job.id), url: job.apply_link, title: job.title, company: job.company })
     if (job.application) {
       if (unconfirmed) markApplyOpened({ id: job.application.id, title: job.title, company: job.company, confirmed: false })
       return

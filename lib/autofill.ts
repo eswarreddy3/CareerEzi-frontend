@@ -58,7 +58,9 @@ export async function fetchAutofillPrefs(): Promise<PrefsPayload> {
 }
 
 export async function saveAutofillPrefs(prefs: Partial<AutofillPrefs>): Promise<PrefsPayload> {
-  return (await api.put("/autofill/prefs", prefs)).data
+  const data = (await api.put("/autofill/prefs", prefs)).data
+  refreshExtension()
+  return data
 }
 
 // ─── Saved answers ────────────────────────────────────────────────────────────
@@ -77,11 +79,14 @@ export async function fetchSavedAnswers(): Promise<SavedAnswer[]> {
 }
 
 export async function updateSavedAnswer(id: number, body: { question?: string; answer?: string }): Promise<SavedAnswer> {
-  return (await api.patch(`/autofill/answers/${id}`, body)).data.answer
+  const answer = (await api.patch(`/autofill/answers/${id}`, body)).data.answer
+  refreshExtension()
+  return answer
 }
 
 export async function deleteSavedAnswer(id: number): Promise<void> {
   await api.delete(`/autofill/answers/${id}`)
+  refreshExtension()
 }
 
 // ─── Extension bridge ─────────────────────────────────────────────────────────
@@ -153,4 +158,32 @@ export async function connectExtension(extensionId: string): Promise<void> {
 
 export async function disconnectExtension(extensionId: string): Promise<void> {
   await send(extensionId, { type: "careerezi:disconnect" }, 5000)
+}
+
+/**
+ * The job the extension's "Improve my resume for this job" handed over (once):
+ * `job_id` ("ext-34") when the posting is in our feed, else the posting's text.
+ * The resume page opens with ?tab=ats&from=extension and collects it here.
+ */
+export async function takeExtensionJob(): Promise<{ job_id: string | null; text: string } | null> {
+  for (const id of EXTENSION_IDS) {
+    const r = await send<{ job_id: string | null; text: string } | null>(id, { type: "careerezi:takeJob" })
+    if (r?.ok) return r.data
+  }
+  return null
+}
+
+/**
+ * Apply on a CareerEzi job just opened its employer page in a new tab: tell the
+ * extension which job it is, so that tab's application form is scored against the
+ * job (its stored requirements) and the fill joins this Apply's tracker row.
+ * Fire and forget — nothing happens without the extension.
+ */
+export function notifyExtensionApply(job: { ref: string; url: string; title: string; company: string }): void {
+  for (const id of EXTENSION_IDS) void send(id, { type: "careerezi:applyClicked", job })
+}
+
+/** The resumes or answers changed: the extension drops its cached copy (fire and forget). */
+export function refreshExtension(): void {
+  for (const id of EXTENSION_IDS) void send(id, { type: "careerezi:refresh" })
 }

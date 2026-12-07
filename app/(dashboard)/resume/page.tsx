@@ -36,6 +36,8 @@ import { TEMPLATES, RENDERERS } from "@/components/resume/templates"
 import { PagedResume, PRINT_AREA_STYLE } from "@/components/resume/paged"
 import { FinalizeControl } from "@/components/resume/finalize"
 import { JOB_HANDOFF_KEY } from "@/lib/final-resume"
+import { takeExtensionJob } from "@/lib/autofill"
+import { useResumeCopies } from "@/hooks/use-resume-copies"
 
 const HISTORY_LIMIT = 50
 const GROUP_MS = 800
@@ -65,10 +67,18 @@ export default function ResumePage() {
   const [openSections, setOpenSections] = useState<string[]>(["personal", "projects"])
   // "Improve for this job" on /jobs → open the ATS tab matched to that job
   // ({job_id, text} — the stored AI read is used; older tabs stored plain text).
+  // From the browser extension (?from=extension) the job comes from the extension instead.
   const [handoffJob, setHandoffJob] = useState<{ jobId?: string; text?: string } | undefined>(undefined)
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("tab") !== "ats") return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("tab") !== "ats") return
     setTab("ats")
+    if (params.get("from") === "extension") {
+      takeExtensionJob().then((j) => {
+        if (j) setHandoffJob({ jobId: j.job_id ?? undefined, text: j.text })
+      }, () => undefined)
+      return
+    }
     try {
       const raw = sessionStorage.getItem(JOB_HANDOFF_KEY)
       if (!raw) return
@@ -184,6 +194,8 @@ export default function ResumePage() {
   const data: ResumeData | null = useMemo(
     () => (profile && doc ? buildResumeData(profile, account, doc) : null), [profile, doc, account])
   const buildData = useCallback((d: ResumeDoc) => buildResumeData(profile!, account, d), [profile, account])
+  // Every resume, rendered, for the browser extension's resume picker.
+  useResumeCopies(store?.resumes, profile, account)
 
   /** An AI tailor from the ATS tab: ONE undo step, on this resume or a new copy. */
   const applyTailor = useCallback((next: (d: ResumeDoc) => ResumeDoc, target: ApplyTarget, name: string, changes: number) => {
