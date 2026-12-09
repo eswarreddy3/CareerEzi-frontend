@@ -1,5 +1,5 @@
 // Admin-side student actions shared by the college-admin and branch-admin pages:
-// "we miss you" reminders and resending login credentials. Backend rules live in
+// "we miss you" reminders, resending login credentials and the CSV export. Backend rules live in
 // app/services/student_reminders.py and student_welcome.py.
 import api from "@/lib/api"
 
@@ -102,3 +102,46 @@ export function welcomeLabel(w: Partial<WelcomeStatus>): { text: string; tone: "
 }
 
 export const WELCOME_TONE_CLASS = { danger: "text-danger", warning: "text-warning", muted: "text-muted-foreground" } as const
+
+// ── CSV export (college admin: whole college; branch admin: own branch) ──────
+
+export interface ExportStudent {
+  id: number; name: string; email: string; roll_number: string
+  branch: string; section: string; passout_year: number | string
+  phone: string; linkedin: string; github: string
+  status: string; onboarding: string; points: number; streak: number; last_active: string | null
+  mcq_attempts: number; mcq_correct: number; mcq_accuracy: number
+  coding_submissions: number; coding_solved: number
+  assignments_completed: number; assignment_avg_score: number
+  lessons_completed: number
+}
+
+/** Downloads every student in the admin's scope as a CSV (with a BOM for Excel). Returns the count. */
+export async function exportStudentsCSV(filePrefix = "NAC_Student_Report"): Promise<number> {
+  const res = await api.get("/admin/students/export")
+  const all: ExportStudent[] = res.data.students
+  const headers = [
+    "Roll No", "Name", "Email", "Branch", "Section", "Batch Year",
+    "Phone", "LinkedIn", "GitHub", "Status", "Onboarding", "Points", "Streak", "Last Active",
+    "MCQ Attempts", "MCQ Correct", "MCQ Accuracy (%)",
+    "Coding Submissions", "Coding Problems Solved",
+    "Assignments Completed", "Assignment Avg Score (%)", "Lessons Completed",
+  ]
+  const rows = all.map(s => [
+    s.roll_number, s.name, s.email, s.branch, s.section, s.passout_year,
+    s.phone, s.linkedin, s.github, s.status, s.onboarding, s.points, s.streak,
+    s.last_active ? new Date(s.last_active).toLocaleDateString("en-IN") : "Never",
+    s.mcq_attempts, s.mcq_correct, s.mcq_accuracy,
+    s.coding_submissions, s.coding_solved,
+    s.assignments_completed, s.assignment_avg_score, s.lessons_completed,
+  ])
+  const csv = [headers, ...rows]
+    .map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+    .join("\n")
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a"); a.href = url
+  a.download = `${filePrefix}_${new Date().toISOString().slice(0, 10)}.csv`
+  a.click(); URL.revokeObjectURL(url)
+  return all.length
+}

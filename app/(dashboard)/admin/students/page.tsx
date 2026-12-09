@@ -43,7 +43,7 @@ import api from "@/lib/api"
 import { generateStudentPDF, StudentPerformance } from "@/lib/student-report"
 import {
   apiMessage, remindStudent, remindStudents, bulkRemindSummary,
-  resendLogin, resendLoginBulk, resendSummary, welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus,
+  resendLogin, resendLoginBulk, resendSummary, welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus, exportStudentsCSV,
 } from "@/lib/admin-students"
 
 interface Student {
@@ -72,17 +72,6 @@ interface Student {
   gap_years: number | null
   placement_status: "not_placed" | "selected" | "joined" | null
   category: string | null
-}
-
-interface ExportStudent {
-  id: number; name: string; email: string; roll_number: string
-  branch: string; section: string; passout_year: number | string
-  phone: string; linkedin: string; github: string
-  status: string; onboarding: string; points: number; streak: number; last_active: string | null
-  mcq_attempts: number; mcq_correct: number; mcq_accuracy: number
-  coding_submissions: number; coding_solved: number
-  assignments_completed: number; assignment_avg_score: number
-  lessons_completed: number
 }
 
 interface ListStats { total: number; active: number; inactive: number; onboarded: number }
@@ -363,32 +352,8 @@ export default function AdminStudentsPage() {
   async function exportCSV() {
     setExportingCSV(true)
     try {
-      const res = await api.get("/admin/students/export")
-      const all: ExportStudent[] = res.data.students
-      const headers = [
-        "Roll No", "Name", "Email", "Branch", "Section", "Batch Year",
-        "Phone", "LinkedIn", "GitHub", "Status", "Onboarding", "Points", "Streak", "Last Active",
-        "MCQ Attempts", "MCQ Correct", "MCQ Accuracy (%)",
-        "Coding Submissions", "Coding Problems Solved",
-        "Assignments Completed", "Assignment Avg Score (%)", "Lessons Completed",
-      ]
-      const rows = all.map(s => [
-        s.roll_number, s.name, s.email, s.branch, s.section, s.passout_year,
-        s.phone, s.linkedin, s.github, s.status, s.onboarding, s.points, s.streak,
-        s.last_active ? new Date(s.last_active).toLocaleDateString("en-IN") : "Never",
-        s.mcq_attempts, s.mcq_correct, s.mcq_accuracy,
-        s.coding_submissions, s.coding_solved,
-        s.assignments_completed, s.assignment_avg_score, s.lessons_completed,
-      ])
-      const csv = [headers, ...rows]
-        .map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
-        .join("\n")
-      const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a"); a.href = url
-      a.download = `NAC_Student_Report_${new Date().toISOString().slice(0, 10)}.csv`
-      a.click(); URL.revokeObjectURL(url)
-      toast.success(`Exported ${all.length} students`)
+      const n = await exportStudentsCSV()
+      toast.success(`Exported ${n} students`)
     } catch {
       toast.error("Failed to export")
     } finally {

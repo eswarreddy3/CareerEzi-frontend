@@ -103,6 +103,7 @@ frontend/
 | /admin/analytics | college_admin | ✅ |
 | /admin/readiness, /branch-admin/readiness | college_admin, branch_admin | ✅ Placement readiness (`components/admin/readiness-dashboard.tsx`) |
 | /admin/leaderboard, /branch-admin/leaderboard | college_admin, branch_admin | ✅ College leaderboard (`components/admin/college-leaderboard.tsx`) |
+| /admin/placements/*, /branch-admin/placements/* (overview, drives, [id], corrections, off-campus, analytics) | college_admin, branch_admin | ✅ One set of pages: the branch-admin routes re-export the admin ones, which read `useAdminScope()` (`lib/admin-scope.ts`) for link base + HOD mode (drives read-only, no branch filter). Academic Records stays college-admin only |
 | /super-admin/* | super_admin | ✅ |
 | /super-admin/courses | super_admin | ✅ Course management (CRUD: courses, levels, lessons) |
 | /super-admin/domains | super_admin | ✅ Domain CRUD + course mapping with ordering |

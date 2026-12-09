@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { useAdminScope } from "@/lib/admin-scope"
 import { motion } from "framer-motion"
 
 /* ── Types ──────────────────────────────────────────────────────────────── */
@@ -265,6 +266,8 @@ async function exportXLSX(data: Analytics, filters: ExportFilters) {
 
 /* ── Page ───────────────────────────────────────────────────────────────── */
 export default function PlacementAnalyticsPage() {
+  // Branch admins (HODs): the backend forces their branch, so no branch filter here.
+  const { isBranchAdmin, branch: hodBranch } = useAdminScope()
   const [data, setData] = useState<Analytics | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -329,7 +332,7 @@ export default function PlacementAnalyticsPage() {
         icon={TrendingUp}
         eyebrow="Placement Cell"
         title="Reports & Analysis"
-        subtitle="Placement insights for your college"
+        subtitle={isBranchAdmin ? `Placement insights for ${hodBranch || "your branch"}` : "Placement insights for your college"}
         right={
           <Button variant="outline" size="sm" onClick={handleExport} disabled={!data || exporting} className="bg-white/15 hover:bg-white/25 text-white border-0">
             <Download className="w-4 h-4 mr-2" /> {exporting ? "Exporting…" : "Export Excel"}
@@ -398,6 +401,7 @@ export default function PlacementAnalyticsPage() {
               </SelectContent>
             </Select>
           </Filter>
+          {!isBranchAdmin && (
           <Filter label="Branch">
             <Select value={branch} onValueChange={setBranch}>
               <SelectTrigger className="w-32"><SelectValue placeholder="All" /></SelectTrigger>
@@ -407,6 +411,7 @@ export default function PlacementAnalyticsPage() {
               </SelectContent>
             </Select>
           </Filter>
+          )}
           <Filter label="Gender">
             <Select value={gender} onValueChange={setGender}>
               <SelectTrigger className="w-36"><SelectValue placeholder="All" /></SelectTrigger>

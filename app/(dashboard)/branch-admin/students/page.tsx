@@ -14,14 +14,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { Users, Search, Mail, Flame, Star, ArrowDownWideNarrow, ArrowUpNarrowWide, KeyRound, Loader2 } from "lucide-react"
+import { Users, Search, Mail, Flame, Star, ArrowDownWideNarrow, ArrowUpNarrowWide, KeyRound, Loader2, Download } from "lucide-react"
 import { PaginationBar } from "@/components/pagination-bar"
 import type { SortDir } from "@/components/sort-button"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import {
   apiMessage, remindStudent, resendLogin, resendLoginBulk, resendSummary,
-  welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus,
+  welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus, exportStudentsCSV,
 } from "@/lib/admin-students"
 import { useAuthStore } from "@/store/authStore"
 import { cn } from "@/lib/utils"
@@ -87,6 +87,19 @@ export default function BranchAdminStudentsPage() {
   const [status, setStatus] = useState("all")
   const [resendingId, setResendingId] = useState<number | null>(null)
   const [resendingAll, setResendingAll] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  async function handleExport() {
+    setExporting(true)
+    try {
+      const n = await exportStudentsCSV(`${user?.branch || "Branch"}_Student_Report`)
+      toast.success(`Exported ${n} students`)
+    } catch {
+      toast.error("Failed to export")
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const fetchStudents = useCallback(async () => {
     setLoading(true)
@@ -161,13 +174,19 @@ export default function BranchAdminStudentsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold font-serif text-foreground">
-          {user?.branch} Students
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          {total} students · {user?.college_name}
-        </p>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <h1 className="text-3xl font-bold font-serif text-foreground">
+            {user?.branch} Students
+          </h1>
+          <p className="text-muted-foreground mt-1">
+            {total} students · {user?.college_name}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={handleExport} disabled={exporting}>
+          {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          Export CSV
+        </Button>
       </div>
 
       {/* Search */}

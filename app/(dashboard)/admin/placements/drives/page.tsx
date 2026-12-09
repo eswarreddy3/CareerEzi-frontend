@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { useAdminScope } from "@/lib/admin-scope"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -413,6 +414,8 @@ function DriveFormModal({
 
 export default function PlacementDrivesPage() {
   const router = useRouter()
+  // Branch admins (HODs) see the drives open to their branch, read-only.
+  const { isBranchAdmin, base } = useAdminScope()
   const [drives, setDrives] = useState<Drive[]>([])
   const [loading, setLoading] = useState(true)
   const [modalOpen, setModalOpen] = useState(false)
@@ -463,8 +466,8 @@ export default function PlacementDrivesPage() {
         icon={Building2}
         eyebrow="Placement Cell"
         title="Placement Drives"
-        subtitle="Manage recruitment drives for your college"
-        right={
+        subtitle={isBranchAdmin ? "Recruitment drives open to your branch" : "Manage recruitment drives for your college"}
+        right={isBranchAdmin ? undefined :
           <Button size="sm" onClick={() => { setEditing(null); setModalOpen(true) }} className="bg-white/15 hover:bg-white/25 text-white border-0">
             <Plus className="w-4 h-4 mr-2" /> New Drive
           </Button>
@@ -476,7 +479,7 @@ export default function PlacementDrivesPage() {
         {[
           { label: "Total Drives", value: drives.length, icon: Building2 },
           { label: "Upcoming", value: upcoming, icon: Calendar },
-          { label: "Total Registered", value: totalRegistered, icon: Users },
+          { label: isBranchAdmin ? "Registered (your branch)" : "Total Registered", value: totalRegistered, icon: Users },
         ].map((s, i) => (
           <AdminStatCard key={s.label} index={i} icon={s.icon} label={s.label} value={s.value} delay={i * 0.06} />
         ))}
@@ -491,7 +494,7 @@ export default function PlacementDrivesPage() {
         ) : drives.length === 0 ? (
           <div className="p-12 text-center text-muted-foreground">
             <Building2 className="w-10 h-10 mx-auto mb-3 opacity-30" />
-            <p>No drives yet. Create your first drive.</p>
+            <p>{isBranchAdmin ? "No drives open to your branch yet." : "No drives yet. Create your first drive."}</p>
           </div>
         ) : (
           <div className="divide-y divide-border">
@@ -530,10 +533,11 @@ export default function PlacementDrivesPage() {
                   <div className="flex items-center gap-1 flex-shrink-0">
                     <Button
                       variant="ghost" size="sm"
-                      onClick={() => router.push(`/admin/placements/${drive.id}`)}
+                      onClick={() => router.push(`${base}/placements/${drive.id}`)}
                     >
                       <ChevronRight className="w-4 h-4" />
                     </Button>
+                    {!isBranchAdmin && <>
                     <Button
                       variant="ghost" size="sm"
                       onClick={() => { setEditing(drive); setModalOpen(true) }}
@@ -549,6 +553,7 @@ export default function PlacementDrivesPage() {
                         ? <Loader2 className="w-4 h-4 animate-spin" />
                         : <Trash2 className="w-4 h-4 text-danger" />}
                     </Button>
+                    </>}
                   </div>
                 </motion.div>
               )

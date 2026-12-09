@@ -11,6 +11,7 @@ import { ArrowLeft, CheckCircle, XCircle, Clock, Loader2 } from "lucide-react"
 import { AdminHero } from "@/components/admin-stat-card"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { useAdminScope } from "@/lib/admin-scope"
 import { motion } from "framer-motion"
 
 interface EditRequest {
@@ -92,6 +93,7 @@ function RejectModal({
 
 export default function CorrectionsPage() {
   const router = useRouter()
+  const { base } = useAdminScope()   // branch admins: the backend lists their branch only
   const [requests, setRequests] = useState<EditRequest[]>([])
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<"pending" | "all">("pending")
@@ -140,7 +142,7 @@ export default function CorrectionsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => router.push("/admin/placements")}>
+        <Button variant="ghost" size="sm" onClick={() => router.push(`${base}/placements`)}>
           <ArrowLeft className="w-4 h-4 mr-1" /> Back
         </Button>
       </div>

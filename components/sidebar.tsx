@@ -162,6 +162,8 @@ const branchAdminNavItems: NavItem[] = [
   { href: "/branch-admin/students", label: "Students",     icon: Users            },
   { href: "/branch-admin/readiness", label: "Placement Readiness", icon: Gauge   },
   { href: "/branch-admin/leaderboard", label: "Leaderboard", icon: Trophy        },
+  { href: "/branch-admin/placements", label: "Placement Cell", icon: GraduationCap, exact: true },
+  { href: "/branch-admin/placements/analytics", label: "Placement Reports", icon: BarChart3 },
   { href: "/branch-admin/jobs",     label: "Job Postings", icon: BriefcaseBusiness },
   { href: "/feed",                  label: "College Feed", icon: Newspaper        },
 ]

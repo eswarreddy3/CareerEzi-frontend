@@ -1,7 +1,7 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
-export type UserRole = "student" | "college_admin" | "super_admin"
+export type UserRole = "student" | "college_admin" | "branch_admin" | "super_admin"
 
 export interface User {
   id: string | number

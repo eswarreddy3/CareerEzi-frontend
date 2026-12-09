@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { useAdminScope } from "@/lib/admin-scope"
 import { motion } from "framer-motion"
 import {
   exportDriveCSV, exportEligibleCSV, generateDrivePDF, generateEligiblePDF,
@@ -91,6 +92,8 @@ const placementStatusChip: Record<string, string> = {
 export default function DriveDetailPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
+  // Branch admins (HODs): their branch's eligible students, read-only (no notify / status changes).
+  const { isBranchAdmin, base } = useAdminScope()
   const [drive, setDrive] = useState<Drive | null>(null)
   const [students, setStudents] = useState<EligibleStudent[]>([])
   const [loading, setLoading] = useState(true)
@@ -179,7 +182,7 @@ export default function DriveDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
-        <Button variant="ghost" size="sm" onClick={() => router.push("/admin/placements/drives")}>
+        <Button variant="ghost" size="sm" onClick={() => router.push(`${base}/placements/drives`)}>
           <ArrowLeft className="w-4 h-4 mr-1" /> Back
         </Button>
         <DropdownMenu>
@@ -221,10 +224,12 @@ export default function DriveDetailPage() {
             </div>
             <p className="text-muted-foreground mt-1">{drive.job_role}</p>
           </div>
-          <Button onClick={handleNotify} disabled={notifying}>
-            {notifying ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Bell className="w-4 h-4 mr-2" />}
-            Notify Eligible Students
-          </Button>
+          {!isBranchAdmin && (
+            <Button onClick={handleNotify} disabled={notifying}>
+              {notifying ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Bell className="w-4 h-4 mr-2" />}
+              Notify Eligible Students
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-6">
@@ -326,7 +331,7 @@ export default function DriveDetailPage() {
       <GlassCard className="p-0 overflow-hidden">
         <div className="p-4 border-b border-border">
           <h2 className="font-semibold flex items-center gap-2">
-            <Users className="w-4 h-4" /> Eligible Students ({students.length})
+            <Users className="w-4 h-4" /> Eligible Students{isBranchAdmin ? " from your branch" : ""} ({students.length})
           </h2>
         </div>
         {students.length === 0 ? (
@@ -369,7 +374,9 @@ export default function DriveDetailPage() {
                       </span>
                     </td>
                     <td className="p-3">
-                      {s.registration_status ? (
+                      {s.registration_status && isBranchAdmin ? (
+                        <span className="chip chip-neutral text-xs">{s.registration_status}</span>
+                      ) : s.registration_status ? (
                         <Select
                           value={s.registration_status}
                           onValueChange={val => updateStatus(s.id, val)}

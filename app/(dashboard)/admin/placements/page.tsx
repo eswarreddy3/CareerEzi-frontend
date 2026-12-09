@@ -12,6 +12,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { useAdminScope } from "@/lib/admin-scope"
 
 interface Drive {
   id: number
@@ -45,6 +46,8 @@ const industryChip: Record<string, string> = {
 
 export default function PlacementOverviewPage() {
   const router = useRouter()
+  // Shared with branch admins (HODs): the backend scopes every list to their branch.
+  const { isBranchAdmin, base } = useAdminScope()
   const [drives, setDrives] = useState<Drive[]>([])
   const [corrections, setCorrections] = useState<Correction[]>([])
   const [pendingCount, setPendingCount] = useState(0)
@@ -72,11 +75,11 @@ export default function PlacementOverviewPage() {
   const totalRegistered = drives.reduce((s, d) => s + (d.registered_count || 0), 0)
 
   const stats = [
-    { label: "Total Drives",     value: drives.length,     icon: Building2,      href: "/admin/placements/drives" },
-    { label: "Upcoming",         value: upcoming.length,   icon: Calendar,       href: "/admin/placements/drives" },
-    { label: "Total Registered", value: totalRegistered,   icon: Users,          href: "/admin/placements/drives" },
-    { label: "Pending Requests", value: pendingCount,      icon: ClipboardCheck, href: "/admin/placements/corrections" },
-    { label: "Off-Campus Pending", value: offCampusPending, icon: GraduationCap, href: "/admin/placements/off-campus" },
+    { label: "Total Drives",     value: drives.length,     icon: Building2,      href: `${base}/placements/drives` },
+    { label: "Upcoming",         value: upcoming.length,   icon: Calendar,       href: `${base}/placements/drives` },
+    { label: isBranchAdmin ? "Registered (your branch)" : "Total Registered", value: totalRegistered,   icon: Users,          href: `${base}/placements/drives` },
+    { label: "Pending Requests", value: pendingCount,      icon: ClipboardCheck, href: `${base}/placements/corrections` },
+    { label: "Off-Campus Pending", value: offCampusPending, icon: GraduationCap, href: `${base}/placements/off-campus` },
   ]
 
   return (
@@ -84,7 +87,9 @@ export default function PlacementOverviewPage() {
       <AdminHero
         icon={GraduationCap}
         title="Placement Cell"
-        subtitle="Drives, academic records, corrections and job postings in one place"
+        subtitle={isBranchAdmin
+          ? "Drives open to your branch, your students' corrections and off-campus offers"
+          : "Drives, academic records, corrections and job postings in one place"}
       />
 
       {/* Stats */}
@@ -107,7 +112,7 @@ export default function PlacementOverviewPage() {
         <GlassCard className="p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold">Upcoming Drives</h2>
-            <Link href="/admin/placements/drives" className="text-xs text-primary hover:underline flex items-center gap-1">
+            <Link href={`${base}/placements/drives`} className="text-xs text-primary hover:underline flex items-center gap-1">
               View all <ChevronRight className="w-3 h-3" />
             </Link>
           </div>
@@ -116,14 +121,14 @@ export default function PlacementOverviewPage() {
           ) : upcoming.length === 0 ? (
             <div className="py-8 text-center text-muted-foreground text-sm">
               <Building2 className="w-8 h-8 mx-auto mb-2 opacity-30" />
-              No upcoming drives. <Link href="/admin/placements/drives" className="text-primary hover:underline">Create one</Link>.
+              No upcoming drives.{!isBranchAdmin && <> <Link href={`${base}/placements/drives`} className="text-primary hover:underline">Create one</Link>.</>}
             </div>
           ) : (
             <div className="space-y-2">
               {upcoming.slice(0, 5).map(d => (
                 <button
                   key={d.id}
-                  onClick={() => router.push(`/admin/placements/${d.id}`)}
+                  onClick={() => router.push(`${base}/placements/${d.id}`)}
                   className="w-full flex items-center gap-3 p-3 rounded-xl hover:bg-muted/40 transition-colors text-left"
                 >
                   <div className="flex-1 min-w-0">
@@ -149,7 +154,7 @@ export default function PlacementOverviewPage() {
         <GlassCard className="p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold">Pending Correction Requests</h2>
-            <Link href="/admin/placements/corrections" className="text-xs text-primary hover:underline flex items-center gap-1">
+            <Link href={`${base}/placements/corrections`} className="text-xs text-primary hover:underline flex items-center gap-1">
               Review <ChevronRight className="w-3 h-3" />
             </Link>
           </div>
@@ -165,7 +170,7 @@ export default function PlacementOverviewPage() {
               {corrections.slice(0, 5).map(c => (
                 <Link
                   key={c.id}
-                  href="/admin/placements/corrections"
+                  href={`${base}/placements/corrections`}
                   className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/40 transition-colors"
                 >
                   <div className="flex-1 min-w-0">
