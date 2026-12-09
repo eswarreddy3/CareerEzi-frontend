@@ -617,15 +617,24 @@ export default function ProfilePage() {
 
   const onPasswordSave = async (data: PasswordForm) => {
     try {
-      await api.patch("/student/profile", {
+      const res = await api.patch("/student/profile", {
         current_password: data.current_password,
         new_password: data.new_password,
       })
-      toast.success("Password updated successfully")
+      // The backend signs out every other session on a password change and
+      // hands this one a fresh token pair — keep using it.
+      const { token, refreshToken, user: updated } = res.data ?? {}
+      const nextUser = updated ?? user
+      if (token && refreshToken && nextUser) {
+        useAuthStore.getState().setAuth(token, refreshToken, nextUser)
+      }
+      toast.success("Password updated successfully", {
+        description: "You've been signed out on your other devices.",
+      })
       reset()
     } catch (err: any) {
       toast.error("Failed to update password", {
-        description: err?.response?.data?.message || "Please try again",
+        description: err?.response?.data?.error || err?.response?.data?.message || "Please try again",
       })
     }
   }
