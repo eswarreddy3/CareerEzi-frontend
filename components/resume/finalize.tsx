@@ -126,7 +126,7 @@ export function FinalizeControl({ data, doc, nameOf, onFinal, openRequest }: {
       </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle>{other ? `Make “${doc.name}” your final resume?` : final ? "Your final resume" : "Finalize this resume"}</DialogTitle>
             <DialogDescription>
@@ -142,41 +142,43 @@ export function FinalizeControl({ data, doc, nameOf, onFinal, openRequest }: {
             </p>
           )}
           {final && (
-            <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm space-y-1">
-              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Final resume</span><span className="truncate">{finalName}</span></div>
-              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Finalized</span><span>{fmtDate(final.finalized_at)}</span></div>
-              <div className="flex justify-between gap-2"><span className="text-muted-foreground">Design</span><span>{templateLabel(final.template)}</span></div>
-              <div className="flex justify-between gap-2"><span className="text-muted-foreground">ATS score (job applications)</span><span className="font-semibold">{final.ats.ats_template}/100</span></div>
-              {changed && <p className="text-xs text-warning pt-1">Your resume has changed since then. Update to freeze the new version.</p>}
+            <div className="rounded-lg border border-border bg-secondary/40 p-3 text-sm">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+                <dt className="text-muted-foreground">Final resume</dt><dd className="truncate text-right font-medium" title={finalName}>{finalName}</dd>
+                <dt className="text-muted-foreground">Finalized</dt><dd className="text-right">{fmtDate(final.finalized_at)}</dd>
+                <dt className="text-muted-foreground">Design</dt><dd className="text-right">{templateLabel(final.template)}</dd>
+                <dt className="text-muted-foreground">ATS score (job applications)</dt><dd className="text-right font-semibold">{final.ats.ats_template}/100</dd>
+              </dl>
+              {changed && <p className="text-xs text-warning pt-2">Your resume has changed since then. Update to freeze the new version.</p>}
             </div>
           )}
 
-          <ul className="text-xs text-muted-foreground space-y-1 list-disc pl-4">
+          <ul className="text-xs text-soft-foreground space-y-1 list-disc pl-4">
             <li>Job applications use the ATS-safe text PDF of it, and the Jobs page scores it against each job.</li>
             <li>Your portfolio shows it in the {templateLabel(doc.template)} design.</li>
           </ul>
 
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <Label htmlFor="final-public" className="text-sm font-normal leading-snug">
+              <Label htmlFor="final-public" className="flex-col items-start gap-1 text-sm font-normal leading-snug">
                 Show on my public portfolio
-                {!portfolioLive && <span className="block text-xs text-muted-foreground">Your portfolio is private — turn it on in Profile settings for this to be visible.</span>}
+                {!portfolioLive && <span className="text-xs text-muted-foreground">Your portfolio is private — turn it on in Profile settings for this to be visible.</span>}
               </Label>
-              <Switch id="final-public" checked={isPublic}
+              <Switch id="final-public" className="mt-0.5 shrink-0" checked={isPublic}
                 onCheckedChange={(v) => { setIsPublic(v); if (final) toggle({ public: v }) }} />
             </div>
             <div className="flex items-start justify-between gap-3">
-              <Label htmlFor="final-contact" className="text-sm font-normal leading-snug">
+              <Label htmlFor="final-contact" className="flex-col items-start gap-1 text-sm font-normal leading-snug">
                 Include email and phone on the public copy
-                <span className="block text-xs text-muted-foreground">Off: visitors see LinkedIn/GitHub only. The PDF you download is always complete.</span>
+                <span className="text-xs text-muted-foreground">Off: visitors see LinkedIn/GitHub only. The PDF you download is always complete.</span>
               </Label>
-              <Switch id="final-contact" checked={showContact} disabled={!isPublic}
+              <Switch id="final-contact" className="mt-0.5 shrink-0" checked={showContact} disabled={!isPublic}
                 onCheckedChange={(v) => { setShowContact(v); if (final) toggle({ show_contact: v }) }} />
             </div>
           </div>
 
-          <DialogFooter className="flex-col sm:flex-row gap-2 sm:justify-between">
-            <div className="flex gap-2">
+          <DialogFooter className="flex-col-reverse sm:flex-row gap-2 sm:items-center sm:justify-between">
+            <div className="flex gap-2 justify-center sm:justify-start">
               {final && <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={remove}>Remove</Button>}
               {final?.public && portfolioLive && (
                 <Button variant="ghost" size="sm" asChild>

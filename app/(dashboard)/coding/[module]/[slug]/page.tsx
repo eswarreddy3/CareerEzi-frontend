@@ -257,8 +257,8 @@ export default function CodingIDEPage({ params }: { params: Promise<{ module: st
           custom_input: customInput,
         })
         setCustomOutput(res.data.output || res.data.error || "(no output)")
-      } catch {
-        setCustomOutput("Error: Failed to run code")
+      } catch (err: any) {
+        setCustomOutput(`Error: ${err?.response?.data?.error || "Failed to run code"}`)
       } finally {
         setIsRunning(false)
       }
@@ -279,8 +279,8 @@ export default function CodingIDEPage({ params }: { params: Promise<{ module: st
         const allPassed = results.every((r: any) => r.passed)
         if (allPassed) toast.success("All test cases passed!")
         else toast.error("Some test cases failed")
-      } catch {
-        toast.error("Failed to run code")
+      } catch (err: any) {
+        toast.error(err?.response?.data?.error || "Failed to run code")
       } finally {
         setIsRunning(false)
       }
@@ -329,8 +329,8 @@ export default function CodingIDEPage({ params }: { params: Promise<{ module: st
       const subsRes = await api.get(`/coding/problems/${currentProblem.slug}/submissions`)
       setSubmissions(subsRes.data)
       setActiveTab("submissions")
-    } catch {
-      toast.error("Failed to submit")
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Failed to submit")
     } finally {
       setIsRunning(false)
     }
