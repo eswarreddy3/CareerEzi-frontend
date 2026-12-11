@@ -31,6 +31,11 @@ import {
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 import { EditStudentDialog } from "@/components/admin/edit-student-dialog"
+import { BranchSelect } from "@/components/admin/branch-select"
+import {
+  NewBranchesReview, branchMapFor, newBranchKey, KEEP_NEW, type NewBranch,
+} from "@/components/admin/new-branches-review"
+import { invalidateBranches } from "@/lib/branches"
 import { apiMessage, welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus } from "@/lib/admin-students"
 
 interface Student {
@@ -97,6 +102,9 @@ export default function SuperAdminStudentsPage() {
   const [bulkFile, setBulkFile] = useState<File | null>(null)
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false)
   const [isBulkUploading, setIsBulkUploading] = useState(false)
+  // Branches the file would add (backend 409 `new_branches`) and what to do with each
+  const [newBranches, setNewBranches] = useState<NewBranch[] | null>(null)
+  const [branchChoice, setBranchChoice] = useState<Record<string, string>>({})
   const [actionLoading, setActionLoading] = useState<number | null>(null)
   const [confirm, setConfirm] = useState<StudentAction | null>(null)
   const [editing, setEditing] = useState<Student | null>(null)
@@ -142,11 +150,11 @@ export default function SuperAdminStudentsPage() {
     const form = e.currentTarget
     const data: Record<string, string | number> = Object.fromEntries(new FormData(form)) as Record<string, string>
     if (selectedCollegeId) data.college_id = Number(selectedCollegeId)
-    if (selectedBranch) data.branch = selectedBranch
+    if (selectedBranch.trim()) data.branch = selectedBranch.trim()
     if (selectedSection) data.section = selectedSection
     if (selectedPassoutYear) data.passout_year = Number(selectedPassoutYear)
     if (!selectedCollegeId) { toast.error("Please select a college"); return }
-    if (!selectedBranch) { toast.error("Please select a branch"); return }
+    if (!selectedBranch.trim()) { toast.error("Please select a branch"); return }
     if (!selectedSection) { toast.error("Please select a section"); return }
     if (!selectedPassoutYear) { toast.error("Please select a passout year"); return }
     setIsSubmitting(true)
@@ -159,6 +167,7 @@ export default function SuperAdminStudentsPage() {
       } else {
         toast.success("Student created! Welcome email sent.")
       }
+      invalidateBranches()   // a new branch joins the college's list
       setIsCreateOpen(false)
       setSelectedCollegeId("")
       setSelectedBranch("")
@@ -178,6 +187,11 @@ export default function SuperAdminStudentsPage() {
     if (!bulkFile) { toast.error("Please select a CSV or XLSX file"); return }
     const formData = new FormData()
     formData.append("file", bulkFile)
+    if (newBranches) {
+      // Second submit, after the new branches were reviewed
+      formData.append("confirm_branches", "1")
+      formData.append("branch_map", JSON.stringify(branchMapFor(newBranches, branchChoice)))
+    }
     setIsBulkUploading(true)
     try {
       const res = await api.post("/super-admin/students/bulk-upload", formData, {
@@ -185,9 +199,17 @@ export default function SuperAdminStudentsPage() {
       })
       const skippedCount = res.data.skipped?.length ?? 0
       const emailFailed: string[] = res.data.email_failed ?? []
+      const rowErrors: string[] = res.data.parse_errors ?? []
       toast.success(`${res.data.created} student${res.data.created !== 1 ? "s" : ""} created`, {
-        description: skippedCount ? `${skippedCount} skipped (already exist)` : undefined,
+        description: skippedCount ? `${skippedCount} skipped (already registered, or a problem in the row)` : undefined,
       })
+      if (rowErrors.length) {
+        toast.warning(`${rowErrors.length} row${rowErrors.length !== 1 ? "s" : ""} not imported`, {
+          description: rowErrors.slice(0, 3).join(" · ") + (rowErrors.length > 3 ? ` · and ${rowErrors.length - 3} more` : ""),
+          duration: 15000,
+        })
+      }
+      invalidateBranches()
       if (emailFailed.length) {
         // Usually the mail provider's daily limit — the accounts exist, only the email is missing
         toast.warning(`Login email failed for ${emailFailed.length} student${emailFailed.length !== 1 ? "s" : ""}`, {
@@ -195,11 +217,16 @@ export default function SuperAdminStudentsPage() {
           duration: 15000,
         })
       }
-      setIsBulkModalOpen(false)
-      setBulkFile(null)
-      if (csvRef.current) csvRef.current.value = ""
+      closeBulk()
       fetchStudents()
     } catch (err: any) {
+      if (err?.response?.status === 409 && err.response.data?.error === "new_branches") {
+        // Nothing was created: show the new branches and let them be mapped or confirmed
+        const rows: NewBranch[] = err.response.data.new_branches ?? []
+        setNewBranches(rows)
+        setBranchChoice(Object.fromEntries(rows.map((r) => [newBranchKey(r), KEEP_NEW])))
+        return
+      }
       const detail = err?.response?.data?.details
       toast.error(err?.response?.data?.error || "Failed to upload file", {
         description: detail ? (Array.isArray(detail) ? detail[0] : detail) : undefined,
@@ -207,6 +234,14 @@ export default function SuperAdminStudentsPage() {
     } finally {
       setIsBulkUploading(false)
     }
+  }
+
+  const closeBulk = () => {
+    setIsBulkModalOpen(false)
+    setBulkFile(null)
+    setNewBranches(null)
+    setBranchChoice({})
+    if (csvRef.current) csvRef.current.value = ""
   }
 
   const handleResendLogin = async (student: Student) => {
@@ -572,6 +607,21 @@ export default function SuperAdminStudentsPage() {
             </div>
           </div>
 
+          {/* College first — the branch list is the college's own */}
+          <div className="space-y-1.5">
+            <Label className="text-foreground">College <span className="text-destructive">*</span></Label>
+            <Select value={selectedCollegeId} onValueChange={(v) => { setSelectedCollegeId(v); setSelectedBranch("") }}>
+              <SelectTrigger className="bg-secondary/50 border-border text-foreground">
+                <SelectValue placeholder="Select college" />
+              </SelectTrigger>
+              <SelectContent>
+                {colleges.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Roll Number + Branch */}
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -580,16 +630,15 @@ export default function SuperAdminStudentsPage() {
             </div>
             <div className="space-y-1.5">
               <Label className="text-foreground">Branch <span className="text-destructive">*</span></Label>
-              <Select value={selectedBranch} onValueChange={setSelectedBranch}>
-                <SelectTrigger className="bg-secondary/50 border-border text-foreground">
-                  <SelectValue placeholder="Select branch" />
-                </SelectTrigger>
-                <SelectContent>
-                  {["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AIDS", "AIML", "CSD"].map((b) => (
-                    <SelectItem key={b} value={b}>{b}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <BranchSelect
+                key={selectedCollegeId || "none"}
+                value={selectedBranch}
+                onChange={setSelectedBranch}
+                collegeId={selectedCollegeId ? Number(selectedCollegeId) : null}
+                needsCollege
+                allowNew
+                className="bg-secondary/50 border-border text-foreground"
+              />
             </div>
           </div>
 
@@ -623,21 +672,6 @@ export default function SuperAdminStudentsPage() {
             </div>
           </div>
 
-          {/* College */}
-          <div className="space-y-1.5">
-            <Label className="text-foreground">College <span className="text-destructive">*</span></Label>
-            <Select value={selectedCollegeId} onValueChange={setSelectedCollegeId}>
-              <SelectTrigger className="bg-secondary/50 border-border text-foreground">
-                <SelectValue placeholder="Select college" />
-              </SelectTrigger>
-              <SelectContent>
-                {colleges.map((c) => (
-                  <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
           {/* Info note */}
           <div className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-primary/8 border border-primary/20 text-xs text-muted-foreground">
             <span className="text-primary mt-0.5">ℹ️</span>
@@ -651,10 +685,10 @@ export default function SuperAdminStudentsPage() {
         title="Bulk Upload Students"
         description="Upload a CSV or XLSX file with student data."
         isOpen={isBulkModalOpen}
-        onClose={() => { setIsBulkModalOpen(false); setBulkFile(null); if (csvRef.current) csvRef.current.value = "" }}
+        onClose={closeBulk}
         onSubmit={handleBulkUpload}
         isLoading={isBulkUploading}
-        submitLabel="Upload"
+        submitLabel={newBranches ? "Confirm branches & upload" : "Upload"}
       >
         <div className="space-y-4">
           {/* File picker */}
@@ -669,7 +703,7 @@ export default function SuperAdminStudentsPage() {
                 type="file"
                 accept=".csv,.xlsx,.xls"
                 className="hidden"
-                onChange={(e) => setBulkFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => { setBulkFile(e.target.files?.[0] ?? null); setNewBranches(null) }}
               />
               {bulkFile ? (
                 <div className="flex items-center justify-center gap-2">
@@ -678,7 +712,7 @@ export default function SuperAdminStudentsPage() {
                   <button
                     type="button"
                     className="text-muted-foreground hover:text-destructive transition-colors"
-                    onClick={(e) => { e.stopPropagation(); setBulkFile(null); if (csvRef.current) csvRef.current.value = "" }}
+                    onClick={(e) => { e.stopPropagation(); setBulkFile(null); setNewBranches(null); if (csvRef.current) csvRef.current.value = "" }}
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -692,12 +726,21 @@ export default function SuperAdminStudentsPage() {
             </div>
           </div>
 
+          {newBranches && newBranches.length > 0 && (
+            <NewBranchesReview
+              rows={newBranches}
+              choice={branchChoice}
+              onChoice={(k, v) => setBranchChoice((c) => ({ ...c, [k]: v }))}
+            />
+          )}
+
           {/* Required columns info */}
           <div className="rounded-lg bg-secondary/40 border border-border px-3 py-2.5 text-xs text-muted-foreground space-y-1">
             <p className="font-medium text-foreground">Required columns:</p>
             <p>
               <code className="text-primary">name</code>, <code className="text-primary">email</code>, <code className="text-primary">roll_number</code>, <code className="text-primary">branch</code>, <code className="text-primary">section</code>, <code className="text-primary">passout_year</code>, <code className="text-primary">college</code>
             </p>
+            <p className="mt-1">Each college's branch list is built from its students, so write branches the same way every time (e.g. <code className="text-primary">CSE</code>). Spelling is tidied automatically (<code className="text-primary">cse</code>, <code className="text-primary">C.S.E</code> → <code className="text-primary">CSE</code>); a branch the college doesn't have yet is shown for confirmation before anything is saved. Rows without a branch are skipped.</p>
             <p className="mt-1">College must match the exact name in the system. Profile photo, DOB, phone, LinkedIn and GitHub are filled by the student during onboarding. Existing emails are skipped.</p>
           </div>
         </div>

@@ -31,7 +31,6 @@ export interface JobCriteria {
   passout_years: number[] | null
 }
 
-export const BRANCHES = ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AIDS", "AIML", "CSD", "Other"]
 
 // ─── Application tracker ─────────────────────────────────────────────────────
 export type ApplicationStatus = "applied" | "assessment" | "interview" | "offer" | "rejected" | "withdrawn"

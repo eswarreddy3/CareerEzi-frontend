@@ -16,8 +16,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PaginationBar } from "@/components/pagination-bar"
 import { downloadApplicationsCsv } from "@/components/admin/job-applicants-dialog"
 import {
-  APPLICATION_STATUSES, BRANCHES, fetchCollegeApplications, statusMeta, type CollegeApplications,
+  APPLICATION_STATUSES, fetchCollegeApplications, statusMeta, type CollegeApplications,
 } from "@/lib/jobs"
+import { useBranches } from "@/lib/branches"
 import { cn } from "@/lib/utils"
 import { StatusTimeline } from "@/components/jobs/application-tracker"
 
@@ -33,6 +34,7 @@ export function StudentApplications({ showBranchFilter = false }: { showBranchFi
   const [status, setStatus] = useState("")
   const [source, setSource] = useState("all")
   const [branch, setBranch] = useState("all")
+  const { names: branchNames } = useBranches(undefined, showBranchFilter)
   const [q, setQ] = useState("")
   const [query, setQuery] = useState("")
 
@@ -115,7 +117,7 @@ export function StudentApplications({ showBranchFilter = false }: { showBranchFi
               <SelectTrigger className="w-full lg:w-[140px] bg-secondary/50"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All branches</SelectItem>
-                {BRANCHES.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
+                {branchNames.map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
               </SelectContent>
             </Select>
           )}

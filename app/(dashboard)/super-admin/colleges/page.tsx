@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback, type FormEvent } from "react"
-import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, Lock, LayoutGrid, Link2, Pencil, Upload, X, Sparkles, Globe } from "lucide-react"
+import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, Lock, LayoutGrid, Link2, Pencil, Upload, X, Sparkles, Globe, GitBranch } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { CollegeBranchesDialog } from "@/components/admin/college-branches-dialog"
 
 const BACKEND = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api$/, "") ?? "http://localhost:5000"
 
@@ -251,6 +252,7 @@ export default function CollegesPage() {
 
   // Edit college modal
   const [editCollege, setEditCollege] = useState<College | null>(null)
+  const [branchesCollege, setBranchesCollege] = useState<College | null>(null)
   const [editName, setEditName] = useState("")
   const [editLocation, setEditLocation] = useState("")
   const [editPackageId, setEditPackageId] = useState("")
@@ -692,6 +694,18 @@ export default function CollegesPage() {
                             title="Edit college"
                           >
                             <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+
+                          {/* Branches (from the students): rename / merge */}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isActioning}
+                            className="h-7 px-2 text-muted-foreground hover:text-primary"
+                            onClick={() => setBranchesCollege(college)}
+                            title="Branches"
+                          >
+                            <GitBranch className="h-3.5 w-3.5" />
                           </Button>
 
                           {/* Edit social links */}
@@ -1252,6 +1266,8 @@ export default function CollegesPage() {
           )}
         </div>
       </ModalForm>
+
+      <CollegeBranchesDialog college={branchesCollege} onClose={() => setBranchesCollege(null)} />
     </div>
   )
 }

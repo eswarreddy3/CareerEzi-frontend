@@ -14,6 +14,8 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import api from "@/lib/api"
+import { invalidateBranches } from "@/lib/branches"
+import { BranchSelect } from "@/components/admin/branch-select"
 
 export interface EditableStudent {
   id: number
@@ -49,7 +51,6 @@ interface TransferImpact {
   applications_stay: number
 }
 
-const BRANCHES = ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AIDS", "AIML", "CSD"]
 const SECTIONS = ["A", "B", "C", "D", "E", "F"]
 const YEARS = ["2024", "2025", "2026", "2027", "2028", "2029", "2030"]
 const AI_LABELS: Record<string, string> = {
@@ -161,6 +162,7 @@ export function EditStudentDialog({
           ? { description: `${plural(res.data.transfer.cancel_drive_registrations, "upcoming drive registration")} removed` }
           : undefined,
       )
+      invalidateBranches()   // a new branch or a transfer changes the lists
       onSaved()
       onClose()
     } catch (err: any) {
@@ -209,12 +211,16 @@ export function EditStudentDialog({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1.5">
             <Label className="text-foreground">Branch</Label>
-            <Select value={branch} onValueChange={setBranch}>
-              <SelectTrigger className={`w-full ${fieldClass}`}><SelectValue placeholder="Branch" /></SelectTrigger>
-              <SelectContent>
-                {withCurrent(BRANCHES, branch).map((b) => <SelectItem key={b} value={b}>{b}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            {/* The college's branches (from its students); follows a transfer to another college. */}
+            <BranchSelect
+              value={branch}
+              onChange={setBranch}
+              collegeId={collegeId ? Number(collegeId) : null}
+              needsCollege
+              allowNew
+              placeholder="Branch"
+              className={fieldClass}
+            />
           </div>
           <div className="space-y-1.5">
             <Label className="text-foreground">Section</Label>

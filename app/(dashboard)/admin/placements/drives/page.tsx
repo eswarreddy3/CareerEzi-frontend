@@ -19,12 +19,12 @@ import {
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAdminScope } from "@/lib/admin-scope"
+import { useBranches } from "@/lib/branches"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import { motion } from "framer-motion"
 
-const BRANCHES = ["CSE", "IT", "ECE", "EEE", "MECH", "CIVIL", "AIDS", "AIML", "CSD", "Other"]
 const ROUNDS = ["Aptitude", "GD", "Technical", "HR Interview", "Coding Test", "Case Study"]
 const INDUSTRY_TYPES = ["IT", "Core", "Services", "Consulting", "Manufacturing", "Other"]
 
@@ -106,6 +106,9 @@ function DriveFormModal({
 }) {
   const [saving, setSaving] = useState(false)
   const [step, setStep] = useState(0)
+  // The college's own branches (from its students); a rule saved earlier with
+  // another spelling stays listed so it can be unticked.
+  const { names: collegeBranches, loading: branchesLoading } = useBranches()
   const [selectedRounds, setSelectedRounds] = useState<string[]>([])
   const [selectedBranches, setSelectedBranches] = useState<string[]>([])
   const [allBranches, setAllBranches] = useState(true)
@@ -314,7 +317,10 @@ function DriveFormModal({
               </label>
               {!allBranches && (
                 <div className="flex flex-wrap gap-2 mt-1">
-                  {BRANCHES.map(b => (
+                  {!branchesLoading && collegeBranches.length === 0 && selectedBranches.length === 0 && (
+                    <p className="text-xs text-muted-foreground">No branches yet — they come from your students.</p>
+                  )}
+                  {Array.from(new Set([...collegeBranches, ...selectedBranches])).map(b => (
                     <label key={b} className="flex items-center gap-1.5 text-sm cursor-pointer">
                       <input
                         type="checkbox"

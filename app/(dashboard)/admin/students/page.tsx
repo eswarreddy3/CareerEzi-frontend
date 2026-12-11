@@ -40,6 +40,7 @@ import Link from "next/link"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { BranchSelect } from "@/components/admin/branch-select"
 import { generateStudentPDF, StudentPerformance } from "@/lib/student-report"
 import {
   apiMessage, remindStudent, remindStudents, bulkRemindSummary,
@@ -245,8 +246,8 @@ export default function AdminStudentsPage() {
       setStudents(prev => prev.map(s => s.id === editStudent.id ? { ...s, ...res.data } : s))
       toast.success("Student updated")
       setEditStudent(null)
-    } catch {
-      toast.error("Failed to update student")
+    } catch (err) {
+      toast.error(apiMessage(err, "Failed to update student"))
     } finally {
       setEditSaving(false)
     }
@@ -1052,11 +1053,10 @@ export default function AdminStudentsPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label className="text-muted-foreground text-sm">Branch</Label>
-                <Input
+                <BranchSelect
                   value={editForm.branch}
-                  onChange={(e) => setEditForm(f => ({ ...f, branch: e.target.value }))}
+                  onChange={(v) => setEditForm(f => ({ ...f, branch: v }))}
                   className="bg-secondary/50 border-border text-foreground"
-                  placeholder="e.g. CSE"
                 />
               </div>
               <div className="space-y-1.5">

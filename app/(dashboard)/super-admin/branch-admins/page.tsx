@@ -26,6 +26,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { BranchSelect } from "@/components/admin/branch-select"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -113,7 +114,13 @@ function CreateDialog({
 
           <div className="space-y-1.5">
             <Label>College</Label>
-            <Select value={watch("college_id")} onValueChange={(v) => setValue("college_id", v)}>
+            <Select
+              value={watch("college_id")}
+              onValueChange={(v) => {
+                setValue("college_id", v, { shouldValidate: true })
+                setValue("branch", "")          // branches belong to a college
+              }}
+            >
               <SelectTrigger className="bg-secondary/50">
                 <SelectValue placeholder="Select college..." />
               </SelectTrigger>
@@ -128,7 +135,15 @@ function CreateDialog({
 
           <div className="space-y-1.5">
             <Label>Branch</Label>
-            <Input placeholder="e.g. CSE, ECE, MECH" className="bg-secondary/50" {...register("branch")} />
+            {/* Only branches the college has students in — upload the students first */}
+            <BranchSelect
+              key={watch("college_id") || "none"}
+              value={watch("branch") ?? ""}
+              onChange={(v) => setValue("branch", v, { shouldValidate: true })}
+              collegeId={watch("college_id") ? Number(watch("college_id")) : null}
+              needsCollege
+              className="bg-secondary/50"
+            />
             {errors.branch && <p className="text-xs text-destructive">{errors.branch.message}</p>}
           </div>
 
@@ -156,7 +171,7 @@ function EditDialog({
   onSaved: (a: BranchAdmin) => void
 }) {
   const [saving, setSaving] = useState(false)
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<EditForm>({
+  const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<EditForm>({
     resolver: zodResolver(editSchema),
   })
 
@@ -193,7 +208,13 @@ function EditDialog({
           </div>
           <div className="space-y-1.5">
             <Label>Branch</Label>
-            <Input className="bg-secondary/50" {...register("branch")} />
+            <BranchSelect
+              value={watch("branch") ?? ""}
+              onChange={(v) => setValue("branch", v, { shouldValidate: true })}
+              collegeId={admin?.college_id ?? null}
+              needsCollege
+              className="bg-secondary/50"
+            />
             {errors.branch && <p className="text-xs text-destructive">{errors.branch.message}</p>}
           </div>
           <DialogFooter className="gap-2 flex-row justify-end pt-2">

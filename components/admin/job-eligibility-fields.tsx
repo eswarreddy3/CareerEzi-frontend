@@ -9,7 +9,8 @@ import { useEffect, useState } from "react"
 import { ShieldCheck, Users } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { BRANCHES, fetchEligibleCount, type JobCriteria } from "@/lib/jobs"
+import { fetchEligibleCount, type JobCriteria } from "@/lib/jobs"
+import { useBranches } from "@/lib/branches"
 import { cn } from "@/lib/utils"
 
 export const EMPTY_CRITERIA: JobCriteria = {
@@ -41,6 +42,8 @@ const num = (v: string, int = false): number | null => {
 }
 
 export function JobEligibilityFields({ value, onChange }: { value: JobCriteria; onChange: (c: JobCriteria) => void }) {
+  // College / branch admin: their college's branches. Super admin (global jobs): every college's.
+  const { names: collegeBranches } = useBranches()
   const set = <K extends keyof JobCriteria>(k: K, v: JobCriteria[K]) => onChange({ ...value, [k]: v })
   const thisYear = new Date().getFullYear()
   const years = [thisYear - 1, thisYear, thisYear + 1, thisYear + 2, thisYear + 3]
@@ -102,7 +105,7 @@ export function JobEligibilityFields({ value, onChange }: { value: JobCriteria; 
       <div className="space-y-1.5">
         <Label className="text-xs">Branches <span className="text-muted-foreground">(none selected = all)</span></Label>
         <div className="flex flex-wrap gap-1.5">
-          {BRANCHES.map((b) => (
+          {Array.from(new Set([...collegeBranches, ...branches])).map((b) => (
             <button key={b} type="button"
               onClick={() => { const next = toggle(branches, b); set("eligible_branches", next.length ? next : null) }}
               className={cn(
