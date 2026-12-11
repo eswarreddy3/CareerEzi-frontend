@@ -19,7 +19,7 @@ import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger,
 } from "@/components/ui/sheet"
 import {
-  CATEGORIES, EMPTY_FILTERS, JobFilterPanel, activeFilterCount, passes, eligibilityRank, type JobFilterState,
+  CATEGORIES, EMPTY_FILTERS, JobFilterPanel, activeFilterCount, type JobFilterState,
 } from "@/components/jobs/job-filters"
 import { Input } from "@/components/ui/input"
 import {
@@ -27,7 +27,6 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import api from "@/lib/api"
 import { notifyExtensionApply } from "@/lib/autofill"
 import { AdminHero } from "@/components/admin-stat-card"
 import { useAuthStore } from "@/store/authStore"
@@ -40,8 +39,8 @@ import { useJobEmail } from "@/components/jobs/job-email"
 import { JobInbox } from "@/components/jobs/job-inbox"
 import { JobAlertsPanel } from "@/components/jobs/job-alerts"
 import {
-  deleteApplication, fetchMyApplications, recordApply, statusMeta,
-  type ApplicationBrief, type Eligibility, type MyApplications,
+  deleteApplication, fetchJobsPage, fetchMyApplications, recordApply, statusMeta,
+  type ApplicationBrief, type Eligibility, type JobFacets, type JobSort, type MyApplications,
 } from "@/lib/jobs"
 
 interface Job {
@@ -137,11 +136,26 @@ export default function JobsPage() {
   const [final, setFinal] = useState<FinalResume | null | undefined>(undefined)
   const [matches, setMatches] = useState<Record<string, MatchBrief>>({})
   const [matchJob, setMatchJob] = useState<MatchJob | null>(null)
+  // The jobs on the current page only — the server filters, counts and sorts (GET /jobs/?page=…).
   const [jobs, setJobs] = useState<Job[]>([])
-  const [loading, setLoading] = useState(true)
-  const [f, setF] = useState<JobFilterState>(EMPTY_FILTERS)
-  const [sort, setSort] = useState<"newest" | "deadline" | "match" | "eligible">("newest")
+  const [listing, setListing] = useState<{ total: number; pages: number; facets: JobFacets | null; hasEligibility: boolean }>(
+    { total: 0, pages: 1, facets: null, hasEligibility: false })
+  const [loading, setLoading] = useState(true)     // first load: skeleton cards
+  const [fetching, setFetching] = useState(false)  // later loads: dim the current page
+  const [f, setFState] = useState<JobFilterState>(EMPTY_FILTERS)
+  const [sort, setSortState] = useState<JobSort>("newest")
   const [page, setPage] = useState(1)
+  // Any filter / sort change starts again at page 1.
+  const setF = useCallback((v: JobFilterState | ((p: JobFilterState) => JobFilterState)) => {
+    setFState(v); setPage(1)
+  }, [])
+  const setSort = useCallback((v: JobSort) => { setSortState(v); setPage(1) }, [])
+  // Search is sent 300 ms after the student stops typing.
+  const [q, setQ] = useState("")
+  useEffect(() => {
+    const t = setTimeout(() => setQ(f.q), 300)
+    return () => clearTimeout(t)
+  }, [f.q])
   const [tab, setTab] = useState<"browse" | "applications" | "inbox">("browse")
   // /jobs?tab=applications (from the job page's "Update application status") · ?tab=inbox
   useEffect(() => {
@@ -151,12 +165,21 @@ export default function JobsPage() {
   const jobEmail = useJobEmail()
   const [myApps, setMyApps] = useState<MyApplications | null>(null)
 
+  const filtersKey = JSON.stringify({ ...f, q })
   useEffect(() => {
-    api.get("/jobs/")
-      .then((res) => setJobs(res.data))
-      .catch(() => toast.error("Failed to load jobs"))
-      .finally(() => setLoading(false))
-  }, [])
+    const ctrl = new AbortController()
+    setFetching(true)
+    fetchJobsPage<Job>({ ...f, q }, sort, page, PAGE_SIZE, ctrl.signal)
+      .then((d) => {
+        setJobs(d.jobs)
+        setListing({ total: d.total, pages: d.pages, facets: d.facets, hasEligibility: d.has_eligibility })
+        if (d.page !== page) setPage(d.page)     // fewer pages than asked for
+      })
+      .catch(() => { if (!ctrl.signal.aborted) toast.error("Failed to load jobs") })
+      .finally(() => { if (!ctrl.signal.aborted) { setFetching(false); setLoading(false) } })
+    return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtersKey, sort, page])
 
   useEffect(() => { fetchFinal().then(setFinal).catch(() => setFinal(null)) }, [])
 
@@ -235,39 +258,13 @@ export default function JobsPage() {
       })
   }, [matches, loadApps, setJobApplication, jobEmail])
 
-  // Reset to first page whenever any filter/sort changes.
-  useEffect(() => { setPage(1) }, [f, sort])
-
-  const sourceLabelOf = (s: string) =>
-    s === "admin" ? "CareerEzi / College" : s === "company" ? "Company careers"
-      : (jobs.find((j) => (j.source || "admin") === s)?.source_label || s)
-
-  const filtered = jobs
-    .filter((j) => passes(j, f))
-    .sort((a, b) => {
-      if (sort === "match") {
-        // known matches first (highest), unknown ones after, by recency
-        const am = matches[matchId(a)]?.percent ?? -1
-        const bm = matches[matchId(b)]?.percent ?? -1
-        if (am !== bm) return bm - am
-      }
-      if (sort === "eligible") {
-        // eligible → check → not checked → likely ineligible → not eligible, then by recency
-        const d = eligibilityRank(a) - eligibilityRank(b)
-        if (d) return d
-      }
-      if (sort === "deadline") {
-        // jobs with a real deadline first (soonest), then the rest by recency
-        const ad = a.deadline ? new Date(a.deadline).getTime() : Infinity
-        const bd = b.deadline ? new Date(b.deadline).getTime() : Infinity
-        if (ad !== bd) return ad - bd
-      }
-      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    })
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const totalPages = listing.pages
   const currentPage = Math.min(page, totalPages)
-  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+  const visible = jobs
+  const goToPage = (p: number) => {
+    setPage(p)
+    document.getElementById("job-results")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
 
   // Match badges for the jobs on screen — free: only jobs whose description has
   // already been read are scored; the rest show a "Resume match" button.
@@ -281,29 +278,9 @@ export default function JobsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [final?.finalized_at, visibleKey])
 
-  // "Best match" needs a score for every job the AI has read, not just this page.
-  // Still free: job-matches only uses stored reads. Batches of 60 (backend cap).
-  useEffect(() => {
-    if (sort !== "match" || !final) return
-    const ids = jobs.filter((j) => j.ai_read).map(matchId).filter((id) => !(id in matches))
-    if (!ids.length) return
-    let live = true
-    ;(async () => {
-      for (let i = 0; i < ids.length && live; i += 60) {
-        const chunk = ids.slice(i, i + 60)
-        try {
-          const m = await jobMatches(chunk)
-          if (live) setMatches((prev) => ({ ...prev, ...Object.fromEntries(chunk.map((id) => [id, m[id] ?? null])) }))
-        } catch { break }
-      }
-    })()
-    return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sort, final?.finalized_at, jobs.length])
-
   const nActive = activeFilterCount(f)
   const hasActiveFilters = nActive > 0
-  const hasEligibility = jobs.some((j) => j.eligibility?.status)
+  const hasEligibility = listing.hasEligibility
 
   return (
     <div className="space-y-8">
@@ -410,12 +387,12 @@ export default function JobsPage() {
             <SheetContent side="left" className="w-[300px] overflow-y-auto">
               <SheetHeader><SheetTitle>Filter jobs</SheetTitle></SheetHeader>
               <div className="px-4 pb-6">
-                <JobFilterPanel jobs={jobs} value={f} onChange={setF} sourceLabel={sourceLabelOf} showEligibility={hasEligibility} />
+                <JobFilterPanel facets={listing.facets} value={f} onChange={setF} showEligibility={hasEligibility} />
                 <JobAlertsPanel filters={f} onApply={(af) => setF({ ...EMPTY_FILTERS, ...af } as JobFilterState)} />
               </div>
             </SheetContent>
           </Sheet>
-          <Select value={sort} onValueChange={(v) => setSort(v as "newest" | "deadline" | "match" | "eligible")}>
+          <Select value={sort} onValueChange={(v) => setSort(v as JobSort)}>
             <SelectTrigger className="w-[180px] bg-secondary/50">
               <ArrowDownUp className="h-3.5 w-3.5 mr-1 text-muted-foreground" />
               <SelectValue />
@@ -433,17 +410,17 @@ export default function JobsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-[250px_minmax(0,1fr)] gap-6 lg:items-start">
       <aside className="hidden lg:block lg:sticky lg:top-4">
         <GlassCard className="max-h-[calc(100vh-2rem)] overflow-y-auto">
-          <JobFilterPanel jobs={jobs} value={f} onChange={setF} sourceLabel={sourceLabelOf} showEligibility={hasEligibility} />
+          <JobFilterPanel facets={listing.facets} value={f} onChange={setF} showEligibility={hasEligibility} />
           <JobAlertsPanel filters={f} onApply={(af) => setF({ ...EMPTY_FILTERS, ...af } as JobFilterState)} />
         </GlassCard>
       </aside>
-      <div className="space-y-5 min-w-0">
+      <div id="job-results" className="space-y-5 min-w-0 scroll-mt-4">
       {/* Results summary */}
       {!loading && (
         <div className="flex items-center justify-between gap-2 text-sm text-soft-foreground">
           <span className="flex items-center gap-2">
             <Filter className="h-4 w-4" />
-            {filtered.length} {filtered.length === 1 ? "job" : "jobs"} found
+            {listing.total} {listing.total === 1 ? "job" : "jobs"} found
             {hasActiveFilters && (
               <button
                 onClick={() => setF(EMPTY_FILTERS)}
@@ -459,7 +436,7 @@ export default function JobsPage() {
 
       {/* Job cards */}
       <motion.div
-        className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5"
+        className={cn("grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-5 transition-opacity", fetching && !loading && "opacity-60 pointer-events-none")}
         initial="hidden"
         animate="show"
         variants={{ hidden: {}, show: { transition: { staggerChildren: 0.07 } } }}
@@ -644,7 +621,7 @@ export default function JobsPage() {
       {!loading && totalPages > 1 && (
         <div className="flex items-center justify-center gap-1.5 pt-2">
           <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            onClick={() => goToPage(Math.max(1, currentPage - 1))}
             disabled={currentPage === 1}
             className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-secondary/40 text-soft-foreground hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             aria-label="Previous page"
@@ -657,7 +634,7 @@ export default function JobsPage() {
             ) : (
               <button
                 key={p}
-                onClick={() => setPage(p as number)}
+                onClick={() => goToPage(p as number)}
                 className={cn(
                   "h-9 min-w-9 px-3 flex items-center justify-center rounded-lg border text-sm font-medium transition-all",
                   currentPage === p
@@ -670,7 +647,7 @@ export default function JobsPage() {
             )
           )}
           <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            onClick={() => goToPage(Math.min(totalPages, currentPage + 1))}
             disabled={currentPage === totalPages}
             className="h-9 w-9 flex items-center justify-center rounded-lg border border-border bg-secondary/40 text-soft-foreground hover:text-foreground hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
             aria-label="Next page"
@@ -692,7 +669,7 @@ export default function JobsPage() {
         applied={!!jobs.find((x) => matchId(x) === matchJob?.id)?.application}
       />
 
-      {!loading && filtered.length === 0 && (
+      {!loading && !fetching && listing.total === 0 && (
         <div className="flex flex-col items-center justify-center py-20 text-center">
           <Briefcase className="h-12 w-12 text-muted-foreground/30 mb-4" />
           <p className="text-lg font-medium text-foreground">No jobs found</p>

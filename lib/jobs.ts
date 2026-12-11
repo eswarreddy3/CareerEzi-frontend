@@ -342,3 +342,52 @@ export function interviewLevelFor(job: { type?: string | null; exp_min?: number 
   if (job.type === "internship") return "internship"
   return (job.exp_min ?? 0) >= 1 ? "1-2" : "fresher"
 }
+
+// ── Jobs page: one server-filtered page at a time ────────────────────────────
+// GET /jobs/?page=… filters, counts and sorts on the server (backend
+// app/services/job_listing.py) — the page no longer downloads the whole feed.
+
+export type JobSort = "newest" | "deadline" | "match" | "eligible"
+
+/** Same shape as JobFilterState in components/jobs/job-filters.tsx. */
+export interface JobPageFilters {
+  q: string; categories: string[]; exp: string; types: string[]; mode: string; posted: string
+  cities: string[]; sources: string[]; eligibility: string[]; applied: string
+}
+
+/** Facet counts for the filter sidebar — each option counted with the OTHER filters applied. */
+export interface JobFacets {
+  categories: Record<string, number>
+  eligibility: Record<string, number>
+  exp: Record<string, number>
+  types: Record<string, number>
+  mode: Record<string, number>
+  posted: Record<string, number>
+  cities: { value: string; count: number }[]
+  applied: Record<string, number>
+  sources: { value: string; label: string; count: number }[]
+}
+
+export interface JobPage<J> {
+  jobs: J[]
+  total: number          // jobs matching the filters
+  all_total: number      // jobs in the feed
+  page: number           // may be lower than asked when the filters left fewer pages
+  per_page: number
+  pages: number
+  facets: JobFacets
+  has_eligibility: boolean
+}
+
+export async function fetchJobsPage<J>(f: JobPageFilters, sort: JobSort, page: number, perPage = 12,
+                                       signal?: AbortSignal): Promise<JobPage<J>> {
+  const params: Record<string, string | number> = { page, per_page: perPage, sort }
+  if (f.q.trim()) params.q = f.q.trim()
+  for (const k of ["categories", "types", "cities", "sources", "eligibility"] as const) {
+    if (f[k].length) params[k] = f[k].join(",")
+  }
+  for (const k of ["exp", "mode", "posted", "applied"] as const) {
+    if (f[k] !== "any") params[k] = f[k]
+  }
+  return (await api.get("/jobs/", { params, signal })).data
+}

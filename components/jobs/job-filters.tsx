@@ -3,32 +3,12 @@
 // Jobs page filters — a job-portal style sidebar (sheet on mobile). Every option
 // shows how many jobs it would leave, counted with all the OTHER filters applied
 // (standard faceting), so a student never picks an option that empties the list.
-// The facets come from the backend list: category (domain), exp_min/exp_max,
-// cities, type, is_remote, created_at, eligibility, application.
+// The counts come from the server with each page (GET /jobs/?page=… → `facets`,
+// backend app/services/job_listing.py, which also does the filtering).
 
 import { RotateCcw } from "lucide-react"
 import { cn } from "@/lib/utils"
-import type { Eligibility, ApplicationBrief } from "@/lib/jobs"
-
-export interface FilterableJob {
-  id: number | string
-  title: string
-  company: string
-  type: string
-  location?: string | null
-  is_remote?: boolean
-  source?: string
-  source_label?: string
-  created_at: string
-  deadline: string | null
-  category?: string | null
-  exp_min?: number | null
-  exp_max?: number | null
-  cities?: string[]
-  skills?: string[]
-  eligibility?: Eligibility
-  application?: ApplicationBrief | null
-}
+import type { JobFacets } from "@/lib/jobs"
 
 export const CATEGORIES: { value: string; label: string }[] = [
   { value: "software", label: "Software Development" },
@@ -73,11 +53,6 @@ export const ELIGIBILITY = [
   { value: "not_eligible", label: "Not eligible" },
   { value: "unknown", label: "Not checked yet" },
 ] as const
-const eligKey = (j: FilterableJob) => j.eligibility?.status ?? "unknown"
-
-/** Sort rank for "Eligible first": eligible → check → not checked → likely ineligible → not eligible. */
-export const ELIGIBILITY_RANK: Record<string, number> = { eligible: 0, check: 1, unknown: 2, likely_not_eligible: 3, not_eligible: 4 }
-export const eligibilityRank = (j: FilterableJob) => ELIGIBILITY_RANK[eligKey(j)] ?? 2
 
 export interface JobFilterState {
   q: string
@@ -102,44 +77,6 @@ export function activeFilterCount(f: JobFilterState): number {
   return (f.q ? 1 : 0) + f.categories.length + (f.exp !== "any" ? 1 : 0) + f.types.length
     + (f.mode !== "any" ? 1 : 0) + (f.posted !== "any" ? 1 : 0) + f.cities.length + f.sources.length
     + f.eligibility.length + (f.applied !== "any" ? 1 : 0)
-}
-
-const src = (j: FilterableJob) => j.source || "admin"
-
-/** Does the job pass every filter, except the one section named in `skip` (for facet counts)? */
-export function passes(j: FilterableJob, f: JobFilterState, skip?: keyof JobFilterState): boolean {
-  if (skip !== "q" && f.q) {
-    const q = f.q.toLowerCase()
-    const hay = [j.title, j.company, j.location ?? "", ...(j.skills ?? [])].join(" ").toLowerCase()
-    if (!q.split(/\s+/).every((w) => hay.includes(w))) return false
-  }
-  if (skip !== "categories" && f.categories.length && !f.categories.includes(j.category ?? "")) return false
-  if (skip !== "exp" && f.exp !== "any") {
-    if (f.exp === "intern") { if (j.type !== "internship") return false }
-    else if (j.exp_min == null) return false
-    else if (f.exp === "fresher" && j.exp_min > 0) return false
-    else if (["1", "2", "3"].includes(f.exp) && j.exp_min > Number(f.exp)) return false
-    else if (f.exp === "3plus" && j.exp_min < 3) return false
-  }
-  if (skip !== "types" && f.types.length && !f.types.includes(j.type)) return false
-  if (skip !== "mode" && f.mode !== "any") {
-    const remote = !!j.is_remote || (j.cities ?? []).includes("Remote")
-    if ((f.mode === "remote") !== remote) return false
-  }
-  if (skip !== "posted" && f.posted !== "any") {
-    if (Date.now() - new Date(j.created_at).getTime() > Number(f.posted) * 86400000) return false
-  }
-  if (skip !== "cities" && f.cities.length && !(j.cities ?? []).some((c) => f.cities.includes(c))) return false
-  if (skip !== "sources" && f.sources.length && !f.sources.includes(src(j))) return false
-  if (skip !== "eligibility" && f.eligibility.length && !f.eligibility.includes(eligKey(j))) return false
-  if (skip !== "applied" && f.applied !== "any" && (f.applied === "applied") !== !!j.application) return false
-  return true
-}
-
-function count(jobs: FilterableJob[], f: JobFilterState, skip: keyof JobFilterState, test: (j: FilterableJob) => boolean) {
-  let n = 0
-  for (const j of jobs) if (test(j) && passes(j, f, skip)) n++
-  return n
 }
 
 // ─── UI ──────────────────────────────────────────────────────────────────────
@@ -177,23 +114,19 @@ function Option({ checked, onClick, label, n, radio }: {
   )
 }
 
-export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showEligibility }: {
-  jobs: FilterableJob[]
+export function JobFilterPanel({ facets, value: f, onChange, showEligibility }: {
+  facets: JobFacets | null
   value: JobFilterState
   onChange: (f: JobFilterState) => void
-  sourceLabel: (s: string) => string
   showEligibility: boolean
 }) {
   const set = <K extends keyof JobFilterState>(k: K, v: JobFilterState[K]) => onChange({ ...f, [k]: v })
   const toggle = (k: "categories" | "types" | "cities" | "sources" | "eligibility", v: string) =>
     set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v])
 
-  // Cities: the ones present in the feed, most jobs first.
-  const cityCounts = new Map<string, number>()
-  jobs.forEach((j) => (j.cities ?? []).forEach((c) => c !== "Remote" && cityCounts.set(c, (cityCounts.get(c) ?? 0) + 1)))
-  const cities = [...cityCounts.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c).slice(0, 12)
-  const sources = Array.from(new Set(jobs.map(src)))
-  const categories = CATEGORIES.filter((c) => jobs.some((j) => j.category === c.value))
+  if (!facets) return null
+  const n = (rec: Record<string, number>, k: string) => rec[k] ?? 0
+  const categories = CATEGORIES.filter((c) => c.value in facets.categories)
 
   return (
     <div className="space-y-5">
@@ -211,7 +144,7 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
         <Section title="Domain">
           {categories.map((c) => (
             <Option key={c.value} label={c.label} checked={f.categories.includes(c.value)} onClick={() => toggle("categories", c.value)}
-              n={count(jobs, f, "categories", (j) => j.category === c.value)} />
+              n={n(facets.categories, c.value)} />
           ))}
         </Section>
       )}
@@ -219,9 +152,9 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
       {showEligibility && (
         <Section title="Eligibility">
           {ELIGIBILITY.map((e) => {
-            const n = count(jobs, f, "eligibility", (j) => eligKey(j) === e.value)
-            return (n > 0 || f.eligibility.includes(e.value)) && (
-              <Option key={e.value} label={e.label} checked={f.eligibility.includes(e.value)} onClick={() => toggle("eligibility", e.value)} n={n} />
+            const c = n(facets.eligibility, e.value)
+            return (c > 0 || f.eligibility.includes(e.value)) && (
+              <Option key={e.value} label={e.label} checked={f.eligibility.includes(e.value)} onClick={() => toggle("eligibility", e.value)} n={c} />
             )
           })}
         </Section>
@@ -230,36 +163,36 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
       <Section title="Experience">
         {EXPERIENCE.map((e) => (
           <Option key={e.value} radio label={e.label} checked={f.exp === e.value} onClick={() => set("exp", e.value)}
-            n={count(jobs, f, "exp", (j) => passes(j, { ...EMPTY_FILTERS, exp: e.value }))} />
+            n={n(facets.exp, e.value)} />
         ))}
       </Section>
 
       <Section title="Job type">
-        {TYPES.filter((t) => jobs.some((j) => j.type === t.value)).map((t) => (
+        {TYPES.filter((t) => t.value in facets.types).map((t) => (
           <Option key={t.value} label={t.label} checked={f.types.includes(t.value)} onClick={() => toggle("types", t.value)}
-            n={count(jobs, f, "types", (j) => j.type === t.value)} />
+            n={n(facets.types, t.value)} />
         ))}
       </Section>
 
       <Section title="Work mode">
         {([["any", "Any"], ["remote", "Remote"], ["onsite", "On-site / hybrid"]] as const).map(([v, label]) => (
           <Option key={v} radio label={label} checked={f.mode === v} onClick={() => set("mode", v)}
-            n={count(jobs, f, "mode", (j) => passes(j, { ...EMPTY_FILTERS, mode: v }))} />
+            n={n(facets.mode, v)} />
         ))}
       </Section>
 
       <Section title="Date posted">
         {POSTED.map((p) => (
           <Option key={p.value} radio label={p.label} checked={f.posted === p.value} onClick={() => set("posted", p.value)}
-            n={count(jobs, f, "posted", (j) => passes(j, { ...EMPTY_FILTERS, posted: p.value }))} />
+            n={n(facets.posted, p.value)} />
         ))}
       </Section>
 
-      {cities.length > 0 && (
+      {facets.cities.length > 0 && (
         <Section title="Location">
-          {cities.map((c) => (
-            <Option key={c} label={c} checked={f.cities.includes(c)} onClick={() => toggle("cities", c)}
-              n={count(jobs, f, "cities", (j) => (j.cities ?? []).includes(c))} />
+          {facets.cities.map((c) => (
+            <Option key={c.value} label={c.value} checked={f.cities.includes(c.value)} onClick={() => toggle("cities", c.value)}
+              n={c.count} />
           ))}
         </Section>
       )}
@@ -267,15 +200,15 @@ export function JobFilterPanel({ jobs, value: f, onChange, sourceLabel, showElig
       <Section title="Applications">
         {([["any", "All jobs"], ["not_applied", "Not applied yet"], ["applied", "Applied"]] as const).map(([v, label]) => (
           <Option key={v} radio label={label} checked={f.applied === v} onClick={() => set("applied", v)}
-            n={count(jobs, f, "applied", (j) => passes(j, { ...EMPTY_FILTERS, applied: v }))} />
+            n={n(facets.applied, v)} />
         ))}
       </Section>
 
-      {sources.length > 1 && (
+      {facets.sources.length > 1 && (
         <Section title="Source">
-          {sources.map((s) => (
-            <Option key={s} label={sourceLabel(s)} checked={f.sources.includes(s)} onClick={() => toggle("sources", s)}
-              n={count(jobs, f, "sources", (j) => src(j) === s)} />
+          {facets.sources.map((s) => (
+            <Option key={s.value} label={s.label} checked={f.sources.includes(s.value)} onClick={() => toggle("sources", s.value)}
+              n={s.count} />
           ))}
         </Section>
       )}
