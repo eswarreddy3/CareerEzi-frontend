@@ -64,6 +64,7 @@ interface Analytics {
   mcq_topic_stats: { topic: string; accuracy: number; total: number }[]
   assignment_module_stats: { module: string; pass_rate: number; attempts: number }[]
   inactive_count: number
+  never_logged_in_count?: number
   inactive_students: InactiveStudent[]
   top_students: { id: number; name: string; points: number; streak: number; branch: string }[]
 }
@@ -210,6 +211,7 @@ export default function AdminDashboardPage() {
 
   const inactiveCount = analytics?.inactive_count ?? data.inactive_students?.length ?? 0
   const atRiskCount = data.at_risk_count || 0
+  const neverLoggedIn = analytics?.never_logged_in_count ?? 0
 
   const engagementStatus = metricStatus(engagementRate, 70, 40)
   const mcqStatus = metricStatus(Math.round(data.avg_mcq_accuracy), 70, 50)
@@ -322,7 +324,7 @@ export default function AdminDashboardPage() {
           {
             label: "At-Risk Students",
             value: atRiskCount,
-            sub: atRiskCount === 0 ? "All students active!" : `${inactiveCount} inactive 3+ days`,
+            sub: atRiskCount === 0 && inactiveCount === 0 ? "No inactive students" : `${inactiveCount} inactive 3+ days`,
             icon: AlertTriangle,
             iconBg: atRiskCount > 0 ? "bg-danger/15" : "bg-success/15",
             iconColor: atRiskCount > 0 ? "text-danger" : "text-success",
@@ -619,8 +621,8 @@ export default function AdminDashboardPage() {
                 <div className="w-12 h-12 rounded-full bg-success/15 flex items-center justify-center">
                   <CheckCircle className="h-6 w-6 text-success" />
                 </div>
-                <p className="text-sm font-medium text-foreground">All students are active!</p>
-                <p className="text-xs text-muted-foreground">Great engagement across the cohort</p>
+                <p className="text-sm font-medium text-foreground">No inactive students</p>
+                <p className="text-xs text-muted-foreground">Everyone who has logged in was here in the last 3 days</p>
               </div>
             ) : (
               <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
@@ -654,6 +656,12 @@ export default function AdminDashboardPage() {
                   </Link>
                 )}
               </div>
+            )}
+            {neverLoggedIn > 0 && (
+              <p className="text-xs text-muted-foreground pt-3 mt-3 border-t border-border/50">
+                Not counted above: <span className="font-semibold text-foreground">{neverLoggedIn}</span> who never logged in.{" "}
+                <Link href="/admin/students" className="text-primary hover:underline">Resend their login details</Link>
+              </p>
             )}
           </GlassCard>
         </motion.div>

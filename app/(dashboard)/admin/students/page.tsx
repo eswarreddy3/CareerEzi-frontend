@@ -38,6 +38,7 @@ import { PaginationBar } from "@/components/pagination-bar"
 import { SortButton, ariaSort, nextSort, type SortState } from "@/components/sort-button"
 import Link from "next/link"
 import { cn } from "@/lib/utils"
+import { formatDuration } from "@/lib/time-spent"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { BranchSelect } from "@/components/admin/branch-select"
@@ -59,6 +60,9 @@ interface Student {
   streak: number
   last_active: string | null
   is_inactive: boolean
+  is_active: boolean
+  time_today_seconds: number
+  time_week_seconds: number
   onboarded: boolean
   last_reminded_at: string | null
   welcome_requested_at: WelcomeStatus["welcome_requested_at"]
@@ -80,7 +84,7 @@ interface FilterOptions { branches: string[]; sections: string[]; passout_years:
 
 // Columns where the first click should put the biggest / most recent values on top
 const DESC_FIRST = new Set([
-  "points", "streak", "last_active", "cgpa", "tenth_percent", "twelfth_percent",
+  "points", "streak", "last_active", "time_week", "cgpa", "tenth_percent", "twelfth_percent",
   "active_backlogs", "backlog_history", "gap_years",
 ])
 const TH_LABEL = "text-xs font-semibold text-muted-foreground uppercase tracking-wider"
@@ -102,6 +106,7 @@ const OPTIONAL_COLUMNS = [
   { key: "points",          label: "Points" },
   { key: "streak",          label: "Streak" },
   { key: "last_active",     label: "Last Active" },
+  { key: "time_week",       label: "Time (7 days)" },
 ] as const
 
 type ColKey = typeof OPTIONAL_COLUMNS[number]["key"]
@@ -123,6 +128,7 @@ const DEFAULT_VISIBLE: Record<ColKey, boolean> = {
   points: true,
   streak: true,
   last_active: true,
+  time_week: true,
 }
 
 const PLACEMENT_META: Record<string, { label: string; chip: string }> = {
@@ -743,6 +749,11 @@ export default function AdminStudentsPage() {
                         <SortButton label="Last Active" sortKey="last_active" sort={sort} onSort={toggleSort} align="right" className={TH_LABEL} />
                       </th>
                     )}
+                    {show("time_week") && (
+                      <th className="text-right py-3 px-3 whitespace-nowrap" aria-sort={ariaSort(sort, "time_week")}>
+                        <SortButton label="Time (7d)" sortKey="time_week" sort={sort} onSort={toggleSort} align="right" className={TH_LABEL} />
+                      </th>
+                    )}
                     <th className="py-3 px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wider text-right whitespace-nowrap">
                       Actions
                     </th>
@@ -877,7 +888,11 @@ export default function AdminStudentsPage() {
                         )}
                         {show("status") && (
                           <td className="py-3 px-3">
-                            {student.is_inactive ? (
+                            {!student.is_active ? (
+                              <span className="chip chip-neutral">Deactivated</span>
+                            ) : !student.onboarded ? (
+                              <span className="chip chip-neutral whitespace-nowrap">Never logged in</span>
+                            ) : student.is_inactive ? (
                               <span className="chip chip-danger">Inactive</span>
                             ) : (
                               <span className="chip chip-success">Active</span>
@@ -909,6 +924,12 @@ export default function AdminStudentsPage() {
                             )}>
                               {formatLastActive(student.last_active)}
                             </span>
+                          </td>
+                        )}
+                        {show("time_week") && (
+                          <td className="py-3 px-3 text-right whitespace-nowrap">
+                            <p className="text-sm tabular-nums text-foreground">{formatDuration(student.time_week_seconds)}</p>
+                            <p className="text-[11px] tabular-nums text-muted-foreground">{formatDuration(student.time_today_seconds)} today</p>
                           </td>
                         )}
 

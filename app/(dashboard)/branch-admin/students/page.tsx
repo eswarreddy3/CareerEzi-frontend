@@ -25,6 +25,7 @@ import {
 } from "@/lib/admin-students"
 import { useAuthStore } from "@/store/authStore"
 import { cn } from "@/lib/utils"
+import { formatDuration } from "@/lib/time-spent"
 
 interface Student {
   id: number
@@ -38,6 +39,7 @@ interface Student {
   streak: number
   last_active: string | null
   is_inactive: boolean
+  time_week_seconds: number
   last_reminded_at: string | null
   onboarded: WelcomeStatus["onboarded"]
   welcome_requested_at: WelcomeStatus["welcome_requested_at"]
@@ -65,6 +67,7 @@ const SORT_OPTIONS: [string, string, SortDir][] = [
   ["points", "Points", "desc"],
   ["streak", "Streak", "desc"],
   ["last_active", "Last active", "desc"],
+  ["time_week", "Time (7 days)", "desc"],
   ["name", "Name", "asc"],
   ["roll_number", "Roll number", "asc"],
   ["section", "Section", "asc"],
@@ -315,6 +318,7 @@ export default function BranchAdminStudentsPage() {
                       {s.roll_number && <span>· {s.roll_number}</span>}
                       {s.passout_year && <span>· {s.passout_year}</span>}
                       <span>· {formatLastActive(s.last_active)}</span>
+                      <span>· {formatDuration(s.time_week_seconds)} in 7 days</span>
                     </div>
                     {(() => {
                       const w = welcomeLabel(s)

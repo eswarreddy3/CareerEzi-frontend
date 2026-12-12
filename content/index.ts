@@ -24,6 +24,17 @@ import htmlContent from "./courses/html"
 import cssContent from "./courses/css"
 import javascript1Content from "./courses/javascript-1"
 import javascript2Content from "./courses/javascript-2"
+import agenticAILLMFoundationsContent from "./courses/agentic-ai-llm-foundations"
+import agenticAIFundamentalsContent from "./courses/agentic-ai-fundamentals"
+import agenticPromptEngineeringContent from "./courses/agentic-prompt-engineering"
+import agenticToolsFunctionCallingContent from "./courses/agentic-tools-function-calling"
+import agenticReasoningPlanningContent from "./courses/agentic-reasoning-planning"
+import agenticMemoryContextStateContent from "./courses/agentic-memory-context-state"
+import agenticRagKnowledgeAgentsContent from "./courses/agentic-rag-knowledge-agents"
+import agenticWorkflowsLanggraphContent from "./courses/agentic-workflows-langgraph"
+import agenticAdvancedArchitecturesContent from "./courses/agentic-advanced-architectures"
+import agenticMultiAgentSystemsContent from "./courses/agentic-multi-agent-systems"
+import agenticSecurityEvaluationGuardrailsContent from "./courses/agentic-security-evaluation-guardrails"
 
 const courseContent: Record<string, Record<number, string>> = {
   python: pythonContent,
@@ -48,6 +59,17 @@ const courseContent: Record<string, Record<number, string>> = {
   css: cssContent,
   "javascript-1": javascript1Content,
   "javascript-2": javascript2Content,
+  "agentic-ai-llm-foundations": agenticAILLMFoundationsContent,
+  "agentic-ai-fundamentals": agenticAIFundamentalsContent,
+  "agentic-prompt-engineering": agenticPromptEngineeringContent,
+  "agentic-tools-function-calling": agenticToolsFunctionCallingContent,
+  "agentic-reasoning-planning": agenticReasoningPlanningContent,
+  "agentic-memory-context-state": agenticMemoryContextStateContent,
+  "agentic-rag-knowledge-agents": agenticRagKnowledgeAgentsContent,
+  "agentic-workflows-langgraph": agenticWorkflowsLanggraphContent,
+  "agentic-advanced-architectures": agenticAdvancedArchitecturesContent,
+  "agentic-multi-agent-systems": agenticMultiAgentSystemsContent,
+  "agentic-security-evaluation-guardrails": agenticSecurityEvaluationGuardrailsContent,
 }
 
 export function getLessonContent(courseId: string, lessonOrder: number): string | null {

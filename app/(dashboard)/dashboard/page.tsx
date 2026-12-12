@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react"
 import { GlassCard } from "@/components/glass-card"
+import { TimeSpentCard } from "@/components/time-spent-card"
 import { cn } from "@/lib/utils"
 import { FeedbackModal } from "@/components/feedback-modal"
 import {
@@ -1117,6 +1118,9 @@ export default function DashboardPage() {
           </div>
         </motion.div>
       )}
+
+      {/* ── Time spent per day ── */}
+      {data && <TimeSpentCard endpoint="/student/time-spent" title="Your time on CareerEzi" />}
 
       {/* ── 2-col: Active Courses | Upcoming Drives ── */}
       {data && (

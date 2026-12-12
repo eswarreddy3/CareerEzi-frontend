@@ -4,16 +4,17 @@ import { useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { motion } from "framer-motion"
 import { GlassCard } from "@/components/glass-card"
+import { TimeSpentCard } from "@/components/time-spent-card"
 import { AdminStatCard } from "@/components/admin-stat-card"
 import { Button } from "@/components/ui/button"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { UserAvatar } from "@/components/user-avatar"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Bar, BarChart, XAxis, YAxis, CartesianGrid, Cell } from "recharts"
 import {
-  ArrowLeft, Star, Flame, Brain, Code2, FileText, BookOpen,
+  ArrowLeft, Star, Flame, Trophy, Brain, Code2, FileText, BookOpen,
   CheckCircle, XCircle, Clock, Github, Linkedin, Phone,
   Mail, Calendar, Activity, Loader2, TrendingUp, Target, Download, KeyRound,
 } from "lucide-react"
@@ -217,11 +218,7 @@ export default function StudentPerformancePage() {
       <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
         <GlassCard>
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <Avatar className="h-16 w-16 flex-shrink-0">
-              <AvatarFallback className="bg-primary/20 text-primary text-xl font-bold">
-                {student.name.split(" ").map(n => n[0]).join("").slice(0, 2)}
-              </AvatarFallback>
-            </Avatar>
+            <UserAvatar name={student.name} photoUrl={student.avatar} size="xl" />
             <div className="flex-1 min-w-0">
               <h1 className="text-2xl font-bold font-serif text-foreground">{student.name}</h1>
               <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
@@ -261,7 +258,10 @@ export default function StudentPerformancePage() {
                 <Star className="h-3 w-3" />{student.points.toLocaleString()} pts
               </Badge>
               <Badge className="bg-streak/20 text-streak border-streak/30 gap-1">
-                <Flame className="h-3 w-3" />{student.streak} day streak
+                <Flame className="h-3 w-3" />Current streak: {student.streak}d
+              </Badge>
+              <Badge className="bg-warning/20 text-warning border-warning/30 gap-1">
+                <Trophy className="h-3 w-3" />Best streak: {student.longest_streak}d
               </Badge>
               {student.last_active && (
                 <span className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
@@ -303,10 +303,11 @@ export default function StudentPerformancePage() {
       )}
 
       {/* Summary stat cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
         {[
           { label: "Points", value: student.points.toLocaleString(), icon: Star },
-          { label: "Streak", value: `${student.streak}d`, icon: Flame },
+          { label: "Current Streak", value: `${student.streak}d`, icon: Flame },
+          { label: "Best Streak", value: `${student.longest_streak}d`, icon: Trophy },
           { label: "MCQ Accuracy", value: `${mcq.accuracy}%`, icon: Brain },
           { label: "Lessons Done", value: lessons.completed, icon: BookOpen },
           { label: "Problems Solved", value: coding.problems_solved, icon: Code2 },
@@ -329,6 +330,7 @@ export default function StudentPerformancePage() {
 
         {/* Overview */}
         <TabsContent value="overview" className="space-y-6 mt-4">
+          <TimeSpentCard endpoint={`/admin/students/${id}/time-spent`} />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* MCQ */}
             <GlassCard className="min-w-0">

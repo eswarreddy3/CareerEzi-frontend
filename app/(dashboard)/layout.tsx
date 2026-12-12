@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Sidebar } from "@/components/sidebar"
 import { SaarthiMount } from "@/components/saarthi/saarthi-mount"
+import { TimeTracker } from "@/components/time-tracker"
 import { useUIStore } from "@/store/uiStore"
 import { useAuthStore } from "@/store/authStore"
 import { cn } from "@/lib/utils"
@@ -26,6 +27,7 @@ export default function DashboardLayout({
 
   return (
     <div className="min-h-screen mesh-bg">
+      <TimeTracker />
       <Sidebar />
 
       {/* On mobile the sidebar is a full-screen overlay — no margin needed.

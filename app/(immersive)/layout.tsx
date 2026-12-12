@@ -1,3 +1,5 @@
+import { TimeTracker } from "@/components/time-tracker"
+
 /**
  * Immersive layout — no sidebar, no top bar, no distractions.
  *
@@ -8,5 +10,11 @@
  * Still authenticated — proxy.ts protects everything outside PUBLIC_ROUTES.
  */
 export default function ImmersiveLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen bg-background">{children}</div>
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Longer idle limit: a student speaking their answers may not touch the mouse for minutes */}
+      <TimeTracker idleAfterMin={15} />
+      {children}
+    </div>
+  )
 }

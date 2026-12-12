@@ -1,4 +1,5 @@
 import { toast } from "sonner"
+import { media } from "@/lib/public-profile"
 
 // ─── Shared types ─────────────────────────────────────────────────────────────
 
@@ -6,7 +7,7 @@ export interface StudentProfile {
   id: number; name: string; email: string; roll_number: string
   branch: string; section: string; passout_year: number
   phone: string; linkedin: string; github: string
-  points: number; streak: number; last_active: string | null; created_at: string | null
+  points: number; avatar: string | null; streak: number; longest_streak: number; last_active: string | null; created_at: string | null
 }
 
 export interface MCQData {
@@ -45,8 +46,19 @@ function fmtDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
 }
 
+/** The report is written into a same-origin window, so anything a student can type must be escaped. */
+function esc<T>(value: T): T {
+  if (typeof value !== "string") return value
+  return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) as T
+}
+
 export function generateStudentPDF(perf: StudentPerformance) {
-  const { student, mcq, coding, assignments, lessons } = perf
+  const { mcq, coding, assignments, lessons } = perf
+  const student = Object.fromEntries(
+    Object.entries(perf.student).map(([k, v]) => [k, esc(v)])
+  ) as unknown as StudentProfile
+  const initials = esc(perf.student.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase())
+  const photo = perf.student.avatar ? esc(media(perf.student.avatar)) : null
   const rollNo = student.roll_number || String(student.id)
   const safeName = student.name.replace(/\s+/g, "_")
   const filename = `Student_Report_${rollNo}_${safeName}`
@@ -130,6 +142,8 @@ export function generateStudentPDF(perf: StudentPerformance) {
     .stat-val { font-size: 24px; font-weight: 700; color: #111827; }
     .stat-lbl { font-size: 11px; color: #6b7280; margin-top: 2px; }
     .header-bar { background: #18181b; color: #fff; padding: 20px 24px; border-radius: 10px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; }
+    .header-photo { position: relative; overflow: hidden; flex-shrink: 0; width: 68px; height: 68px; margin-right: 16px; border-radius: 50%; background: #3f3f46; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+    .header-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
     .header-name { font-size: 22px; font-weight: 700; }
     .header-meta { font-size: 12px; color: #9ca3af; margin-top: 4px; line-height: 1.8; }
     .header-right { text-align: right; }
@@ -146,7 +160,8 @@ export function generateStudentPDF(perf: StudentPerformance) {
 <body>
 <div class="page">
   <div class="header-bar">
-    <div>
+    <div class="header-photo">${initials}${photo ? `<img src="${photo}" alt="" onerror="this.remove()"/>` : ""}</div>
+    <div style="flex:1;min-width:0">
       <div class="header-name">${student.name}</div>
       <div class="header-meta">
         ${student.roll_number ? `Roll No: ${student.roll_number}` : ""}
@@ -158,7 +173,8 @@ export function generateStudentPDF(perf: StudentPerformance) {
     <div class="header-right">
       <div style="font-size:11px;color:#9ca3af;margin-bottom:6px">Generated on ${generatedOn}</div>
       <div><span class="badge badge-teal">★ ${student.points.toLocaleString()} pts</span></div>
-      <div><span class="badge badge-orange">🔥 ${student.streak} day streak</span></div>
+      <div><span class="badge badge-orange">🔥 Current streak: ${student.streak} ${student.streak === 1 ? "day" : "days"}</span></div>
+      <div><span class="badge badge-orange">🏆 Best streak: ${student.longest_streak ?? 0} ${student.longest_streak === 1 ? "day" : "days"}</span></div>
       ${student.last_active ? `<div style="font-size:10px;color:#9ca3af;margin-top:4px">Last active: ${fmtDate(student.last_active)}</div>` : ""}
     </div>
   </div>
