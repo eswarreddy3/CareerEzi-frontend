@@ -115,6 +115,12 @@ export function CollegeBranchesDialog({
               <p className="text-xs text-foreground">
                 Will move {preview.students} student(s) and {preview.branch_admins} branch admin(s), and update{" "}
                 {preview.drives} drive rule(s) and {preview.jobs} job rule(s).
+                {preview.access === "moved" && " Its own domains and courses move with it."}
+                {preview.access === "dropped" && (
+                  <span className="text-warning">
+                    {" "}The domains and courses set for {preview.from} are removed: its students get what {preview.to} has.
+                  </span>
+                )}
               </p>
             )}
           </div>

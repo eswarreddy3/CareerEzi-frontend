@@ -75,7 +75,7 @@ function access(side: CollegeSide | null) {
     : "No AI"
   const domains = side.domains === "all" ? "all domains" : plural(side.domains, "domain")
   const courses = side.courses === "all" ? "all courses" : plural(side.courses, "course")
-  return `${side.package ?? "No package"} · ${domains} · ${courses} · ${ai}`
+  return `${side.package ?? "No plan"} · ${domains} · ${courses} · ${ai}`
 }
 
 export function EditStudentDialog({
@@ -283,7 +283,7 @@ export function EditStudentDialog({
 
                 <ul className="list-disc pl-5 space-y-0.5 text-xs text-soft-foreground">
                   <li>Progress, points, streaks, certificates, Career Profile and resumes move with the student.</li>
-                  <li>Content the new college's package doesn't include is hidden. The student's progress in it is kept.</li>
+                  <li>Content the new college's plan doesn't include is hidden. The student's progress in it is kept.</li>
                   <li>The old college admin and branch admin lose access straight away.</li>
                   {impact.cancel_drive_registrations > 0 && (
                     <li className="text-warning">{plural(impact.cancel_drive_registrations, "upcoming drive registration")} at the old college will be removed.</li>

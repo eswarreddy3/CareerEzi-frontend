@@ -69,5 +69,5 @@ export function withCurrent(list: string[], current?: string | null): string[] {
 export async function renameBranch(collegeId: number, from: string, to: string, dryRun = false) {
   const res = await api.post("/branches/rename", { college_id: collegeId, from, to, dry_run: dryRun })
   if (!dryRun) invalidateBranches()
-  return res.data as { from: string; to: string; students: number; branch_admins: number; drives: number; jobs: number }
+  return res.data as { from: string; to: string; students: number; branch_admins: number; drives: number; jobs: number; access: "moved" | "dropped" | null }
 }

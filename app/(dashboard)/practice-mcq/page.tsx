@@ -26,6 +26,7 @@ import {
   FileCode2,
   Terminal,
   Layers,
+  Lock,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -44,6 +45,7 @@ interface Subtopic {
 }
 interface Topic {
   topic: string
+  is_locked?: boolean // its course is not in the college plan
   subtopics: Subtopic[]
 }
 interface Question {
@@ -82,6 +84,7 @@ interface AptSubtopic {
 }
 interface AptTopic {
   topic: string
+  is_locked?: boolean // not in the college plan
   total: number
   answered: number
   subtopics: AptSubtopic[]
@@ -162,10 +165,10 @@ function PracticeMCQContent() {
   useEffect(() => {
     if (view !== "programming") return
     setLoadingTopics(true)
-    api.get("/mcq/topics")
+    api.get("/mcq/topics?include_locked=1")
       .then((res) => {
         setTopics(res.data)
-        const first = res.data[0]?.topic
+        const first = res.data.find((t: Topic) => !t.is_locked)?.topic
         if (first) setExpandedTopics([first])
       })
       .catch(() => toast.error("Failed to load topics"))
@@ -180,12 +183,12 @@ function PracticeMCQContent() {
   }, [searchParams])
 
   // Auto-select from URL params. A topic alone opens its subtopic list; a
-  // topic the bank doesn't have (renamed, removed) is ignored, never selected.
+  // topic the bank doesn't have (renamed, removed) or that is locked is ignored.
   useEffect(() => {
     if (view !== "programming" || loadingTopics || topics.length === 0) return
     const topicParam = searchParams.get("topic")
     const subtopicParam = searchParams.get("subtopic")
-    if (!topicParam || !topics.some((t) => t.topic === topicParam)) return
+    if (!topicParam || !topics.some((t) => t.topic === topicParam && !t.is_locked)) return
     setSelectedTopic(topicParam)
     setExpandedTopics((prev) => (prev.includes(topicParam) ? prev : [...prev, topicParam]))
     if (subtopicParam) loadSubtopic(topicParam, subtopicParam)
@@ -194,7 +197,7 @@ function PracticeMCQContent() {
   useEffect(() => {
     if (view !== "aptitude" || loadingAptTopics || aptTopics.length === 0) return
     const topicParam = searchParams.get("topic")
-    if (topicParam && aptTopics.some((t) => t.topic === topicParam)) {
+    if (topicParam && aptTopics.some((t) => t.topic === topicParam && !t.is_locked)) {
       setSelectedAptTopic(topicParam)
       setSelectedAptSubtopic(null)
     }
@@ -277,7 +280,7 @@ function PracticeMCQContent() {
         toast.error("Incorrect — try again")
         saarthi.emit("mcq_wrong")
       }
-      api.get("/mcq/topics").then((res) => setTopics(res.data)).catch(() => {})
+      api.get("/mcq/topics?include_locked=1").then((res) => setTopics(res.data)).catch(() => {})
     } catch {
       updateProgState(qIndex, { submitting: false, selected: null })
       toast.error("Failed to submit answer")
@@ -291,7 +294,7 @@ function PracticeMCQContent() {
   // ── Aptitude helpers ───────────────────────────────────────────────────────
   const loadAptTopics = useCallback(() => {
     setLoadingAptTopics(true)
-    api.get("/mcq/aptitude/topics")
+    api.get("/mcq/aptitude/topics?include_locked=1")
       .then((res) => setAptTopics(res.data))
       .catch(() => toast.error("Failed to load aptitude topics"))
       .finally(() => setLoadingAptTopics(false))
@@ -558,18 +561,27 @@ function PracticeMCQContent() {
                         initial={{ opacity: 0, y: 16 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: i * 0.05, duration: 0.3 }}
-                        whileHover={{ y: -4, scale: 1.02 }}
-                        whileTap={{ scale: 0.97 }}
+                        whileHover={t.is_locked ? undefined : { y: -4, scale: 1.02 }}
+                        whileTap={t.is_locked ? undefined : { scale: 0.97 }}
+                        disabled={t.is_locked}
                         onClick={() => { setSelectedTopic(t.topic); setExpandedTopics([t.topic]) }}
-                        className="text-left group"
+                        className="text-left group disabled:cursor-not-allowed"
                       >
-                        <div className="glass-card rounded-2xl p-5 flex flex-col gap-4 h-full border border-border hover:border-primary/40 transition-all duration-200">
+                        <div className={cn(
+                          "glass-card rounded-2xl p-5 flex flex-col gap-4 h-full border border-border transition-all duration-200",
+                          !t.is_locked && "hover:border-primary/40"
+                        )}>
                           {/* Top row: icon + chevron */}
                           <div className="flex items-start justify-between">
-                            <div className="w-12 h-12 rounded-2xl flex items-center justify-center ring-1 ring-inset ring-white/15 shadow-sm" style={{ background: adminCardColor(i) }}>
-                              <Icon className="h-6 w-6 text-white" />
+                            <div
+                              className={cn("w-12 h-12 rounded-2xl flex items-center justify-center ring-1 ring-inset ring-white/15 shadow-sm", t.is_locked && "grayscale")}
+                              style={{ background: adminCardColor(i) }}
+                            >
+                              {t.is_locked ? <Lock className="h-6 w-6 text-white" /> : <Icon className="h-6 w-6 text-white" />}
                             </div>
-                            <ChevronRight className="h-4 w-4 mt-1 text-muted-foreground group-hover:text-primary transition-colors group-hover:translate-x-0.5" />
+                            {!t.is_locked && (
+                              <ChevronRight className="h-4 w-4 mt-1 text-muted-foreground group-hover:text-primary transition-colors group-hover:translate-x-0.5" />
+                            )}
                           </div>
 
                           {/* Topic name + subtopics */}
@@ -578,25 +590,31 @@ function PracticeMCQContent() {
                             <p className="text-xs text-muted-foreground mt-1">{t.subtopics.length} subtopics · {total} questions</p>
                           </div>
 
-                          {/* Progress */}
-                          <div className="space-y-1.5">
-                            <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
-                              <div
-                                className="h-full rounded-full transition-all duration-500"
-                                style={{ width: `${pct}%`, background: adminCardColor(i) }}
-                              />
+                          {/* Progress — a locked topic says why instead */}
+                          {t.is_locked ? (
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                              <Lock className="h-3.5 w-3.5 shrink-0" /> Not in your college plan
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5">
+                              <div className="w-full h-1.5 rounded-full bg-secondary overflow-hidden">
+                                <div
+                                  className="h-full rounded-full transition-all duration-500"
+                                  style={{ width: `${pct}%`, background: adminCardColor(i) }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-xs">
+                                {pct === 100 ? (
+                                  <span className="font-semibold text-success">✓ Complete</span>
+                                ) : attempted > 0 ? (
+                                  <span className="text-primary font-medium">In Progress</span>
+                                ) : (
+                                  <span className="text-muted-foreground">Not started</span>
+                                )}
+                                <span className="text-muted-foreground">{attempted}/{total}</span>
+                              </div>
                             </div>
-                            <div className="flex items-center justify-between text-xs">
-                              {pct === 100 ? (
-                                <span className="font-semibold text-success">✓ Complete</span>
-                              ) : attempted > 0 ? (
-                                <span className="text-primary font-medium">In Progress</span>
-                              ) : (
-                                <span className="text-muted-foreground">Not started</span>
-                              )}
-                              <span className="text-muted-foreground">{attempted}/{total}</span>
-                            </div>
-                          </div>
+                          )}
                         </div>
                       </motion.button>
                     )
@@ -945,28 +963,35 @@ function PracticeMCQContent() {
                         <div key={t.topic}>
                           {/* Topic row */}
                           <button
+                            disabled={t.is_locked}
                             onClick={() => {
                               if (isTopicSelected) { setSelectedAptTopic(null); setSelectedAptSubtopic(null) }
                               else { setSelectedAptTopic(t.topic); setSelectedAptSubtopic(null) }
                             }}
                             className={cn(
                               "w-full text-left px-3 py-2.5 rounded-lg text-sm transition-colors",
-                              isTopicSelected
+                              t.is_locked
+                                ? "text-muted-foreground cursor-not-allowed"
+                                : isTopicSelected
                                 ? "bg-primary/10 text-primary"
                                 : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
                             )}
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="font-medium truncate flex-1">{t.topic}</span>
-                              <div className="flex items-center gap-1.5 flex-shrink-0">
+                              {t.is_locked ? (
+                                <Lock className="h-3.5 w-3.5 flex-shrink-0" />
+                              ) : <div className="flex items-center gap-1.5 flex-shrink-0">
                                 <span className="text-xs opacity-60 tabular-nums">{t.answered}/{t.total}</span>
                                 <ChevronDown className={cn(
                                   "h-3.5 w-3.5 transition-transform duration-200",
                                   isTopicSelected ? "rotate-180 text-primary" : "text-muted-foreground"
                                 )} />
-                              </div>
+                              </div>}
                             </div>
-                            <Progress value={pct} className="h-0.5 mt-1.5 opacity-40" />
+                            {t.is_locked
+                              ? <span className="block text-xs opacity-80">Not in your college plan</span>
+                              : <Progress value={pct} className="h-0.5 mt-1.5 opacity-40" />}
                           </button>
 
                           {/* Subtopics (only when topic expanded) */}

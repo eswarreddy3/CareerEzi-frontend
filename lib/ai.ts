@@ -131,6 +131,8 @@ export interface PlanTarget {
   phase_label: string
   drive_id?: number | null
   company_slug?: string | null
+  /** False when the college plan has no Company Prep for this company. */
+  company_prep_open?: boolean
   tier?: "service" | "product"
   can_mock?: boolean
   readiness?: number | null

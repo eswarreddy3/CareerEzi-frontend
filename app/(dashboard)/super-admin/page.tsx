@@ -68,7 +68,7 @@ export default function SuperAdminPage() {
     { label: "Total Colleges", value: stats?.total_colleges ?? "—", icon: Building2, color: "text-primary", bg: "bg-primary/20" },
     { label: "Active Colleges", value: stats?.active_colleges ?? "—", icon: CheckCircle, color: "text-success", bg: "bg-success/20" },
     { label: "Total Students", value: stats?.total_students?.toLocaleString() ?? "—", icon: Users, color: "text-primary", bg: "bg-primary/20" },
-    { label: "Active Packages", value: stats?.total_packages ?? "—", icon: Package, color: "text-coding", bg: "bg-coding/20" },
+    { label: "Active Plans", value: stats?.total_packages ?? "—", icon: Package, color: "text-coding", bg: "bg-coding/20" },
   ]
 
   const activityItems = [

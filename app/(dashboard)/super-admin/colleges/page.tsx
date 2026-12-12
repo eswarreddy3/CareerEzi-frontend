@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, type FormEvent } from "react"
 import { useRouter } from "next/navigation"
-import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, Lock, LayoutGrid, Link2, Pencil, Upload, X, Sparkles, GitBranch, ChevronLeft, ChevronRight } from "lucide-react"
+import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, LayoutGrid, Link2, Pencil, Upload, X, Sparkles, GitBranch, ChevronLeft, ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
@@ -30,7 +30,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
-import { AI_PACKS, coursesOfDomains, hasDomainControl, type AccessDomain } from "@/lib/college-access"
+import {
+  AI_PACKS, accessSummary, planPrice, unlocksEverything,
+  type AccessColumns, type AccessDomain, type BranchAccess, type Plan,
+} from "@/lib/college-access"
 import { CollegeBranchesDialog } from "@/components/admin/college-branches-dialog"
 
 const BACKEND = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api$/, "") ?? "http://localhost:5000"
@@ -41,17 +44,14 @@ function resolveLogoUrl(url: string | null): string | null {
   return `${BACKEND}${url}`
 }
 
-interface College {
+interface College extends AccessColumns {
   id: number
   name: string
   location: string
   package: string | null
   package_id: number | null
-  plan_type: string | null
-  allowed_domain_ids: string[] | null
-  allowed_course_ids: string[] | null
-  allowed_coding_module_ids: number[] | null
-  allowed_ai_feature_keys: string[] | null
+  follows_plan: boolean
+  branch_access: BranchAccess
   student_count: number
   is_active: boolean
   activated_at: string | null
@@ -63,13 +63,6 @@ interface College {
   logo_url: string | null
   admin_email: string | null
   admin_name: string | null
-}
-
-interface Package {
-  id: number
-  name: string
-  plan_type: string
-  price: number
 }
 
 type CollegeAction = { type: "deactivate" | "activate" | "delete"; college: College }
@@ -86,46 +79,13 @@ const statusConfig = {
   inactive: { label: "Inactive", className: "chip chip-danger" },
 }
 
-function DomainCheckboxList({
-  domains,
-  selected,
-  onToggle,
-}: {
-  domains: AccessDomain[]
-  selected: string[]
-  onToggle: (id: string) => void
-}) {
+/** What a plan gives, shown under the plan pickers. */
+function PlanAccessNote({ plan }: { plan: Plan }) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Lock className="h-4 w-4 text-primary" />
-        <Label className="text-foreground">Available Domains</Label>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Ticked domains are unlocked together with their courses; everything else is locked.
-        You can fine-tune this later in Manage Access.
-      </p>
-      <div className="grid grid-cols-1 gap-2 mt-2 max-h-52 overflow-y-auto pr-1">
-        {domains.map((domain) => (
-          <label
-            key={domain.id}
-            className="flex items-center gap-3 p-2.5 rounded-lg bg-secondary/30 border border-border hover:border-primary/40 cursor-pointer transition-colors"
-          >
-            <Checkbox
-              checked={selected.includes(domain.id)}
-              onCheckedChange={() => onToggle(domain.id)}
-              className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-            />
-            <span className={cn("text-sm font-medium", domain.icon_color)}>{domain.title}</span>
-            <span className="text-xs text-muted-foreground ml-auto">{domain.course_ids.length} course(s)</span>
-          </label>
-        ))}
-      </div>
-      {selected.length > 0 && (
-        <p className="text-xs text-primary">{selected.length} of {domains.length} domains selected</p>
-      )}
-      {selected.length === 0 && (
-        <p className="text-xs text-warning">No domains selected — all domains and courses will be locked.</p>
+    <div className="space-y-1 rounded-lg border border-border bg-secondary/30 p-3 text-xs">
+      <p className="text-foreground">{accessSummary(plan)}</p>
+      {unlocksEverything(plan) && (
+        <p className="text-warning">This plan has no limits set, so all content is unlocked. Set its access in Plans.</p>
       )}
     </div>
   )
@@ -134,7 +94,7 @@ function DomainCheckboxList({
 export default function CollegesPage() {
   const router = useRouter()
   const [colleges, setColleges] = useState<College[]>([])
-  const [packages, setPackages] = useState<Package[]>([])
+  const [plans, setPlans] = useState<Plan[]>([])
   const [domains, setDomains] = useState<AccessDomain[]>([])
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
@@ -147,7 +107,6 @@ export default function CollegesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedPackageId, setSelectedPackageId] = useState("")
-  const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>([])
 
   // Social links modal
   const [socialCollege, setSocialCollege] = useState<College | null>(null)
@@ -163,6 +122,7 @@ export default function CollegesPage() {
   const [editName, setEditName] = useState("")
   const [editLocation, setEditLocation] = useState("")
   const [editPackageId, setEditPackageId] = useState("")
+  const [editFollowsPlan, setEditFollowsPlan] = useState(false)
   const [editAdminEmail, setEditAdminEmail] = useState("")
   const [editAdminName, setEditAdminName] = useState("")
   const [editLogoFile, setEditLogoFile] = useState<File | null>(null)
@@ -200,27 +160,22 @@ export default function CollegesPage() {
   useEffect(() => { fetchColleges() }, [fetchColleges])
 
   useEffect(() => {
-    api.get("/super-admin/packages").then((r) => setPackages(r.data)).catch(() => {})
+    // Hidden plans too: a college already on one must still show it
+    api.get("/super-admin/packages?include_inactive=1").then((r) => setPlans(r.data)).catch(() => {})
     api.get("/super-admin/domains").then((r) => setDomains(r.data)).catch(() => {})
   }, [])
 
   // ── Create college ──────────────────────────────────────────────────────────
 
-  const selectedPackage = packages.find((p) => String(p.id) === selectedPackageId)
-  const showDomainSelectorInCreate = hasDomainControl(selectedPackage?.plan_type ?? null)
-
-  const toggleCreateDomain = (id: string) =>
-    setSelectedDomainIds((prev) => prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id])
+  const selectedPlan = plans.find((p) => String(p.id) === selectedPackageId)
 
   const handleCreate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const form = e.currentTarget
     const data: Record<string, unknown> = Object.fromEntries(new FormData(form)) as Record<string, string>
-    if (selectedPackageId) data.package_id = Number(selectedPackageId)
-    // If the domain list failed to load there was nothing to choose from: leave access open.
-    if (showDomainSelectorInCreate && domains.length > 0) {
-      data.allowed_domain_ids = selectedDomainIds
-      data.allowed_course_ids = coursesOfDomains(domains, selectedDomainIds)
+    if (selectedPackageId) {
+      data.package_id = Number(selectedPackageId)
+      data.follows_plan = true
     }
     setIsSubmitting(true)
     try {
@@ -232,7 +187,6 @@ export default function CollegesPage() {
       }
       setIsModalOpen(false)
       setSelectedPackageId("")
-      setSelectedDomainIds([])
       form.reset()
       fetchColleges()
     } catch (err: any) {
@@ -286,6 +240,7 @@ export default function CollegesPage() {
     setEditName(college.name)
     setEditLocation(college.location || "")
     setEditPackageId(college.package_id ? String(college.package_id) : "none")
+    setEditFollowsPlan(college.follows_plan)
     setEditAdminEmail(college.admin_email || "")
     setEditAdminName(college.admin_name || "")
     setEditLogoFile(null)
@@ -298,6 +253,8 @@ export default function CollegesPage() {
     setEditLogoFile(file)
     setEditLogoPreview(URL.createObjectURL(file))
   }
+
+  const editPlan = plans.find((p) => String(p.id) === editPackageId)
 
   const handleSaveEdit = async () => {
     if (!editCollege) return
@@ -316,7 +273,8 @@ export default function CollegesPage() {
       const payload: Record<string, unknown> = {
         name: editName.trim(),
         location: editLocation.trim(),
-        package_id: editPackageId && editPackageId !== "none" ? Number(editPackageId) : null,
+        package_id: editPlan?.id ?? null,
+        follows_plan: !!editPlan && editFollowsPlan,
       }
       if (editAdminEmail.trim()) payload.admin_email = editAdminEmail.trim()
       if (editAdminName.trim()) payload.admin_name = editAdminName.trim()
@@ -460,7 +418,7 @@ export default function CollegesPage() {
           <table className="w-full">
             <thead>
               <tr className="border-b border-border">
-                {["College Name", "Location", "Package", "Domains", "Students", "Status", "Actions"].map((h) => (
+                {["College Name", "Location", "Plan", "Access", "Students", "Status", "Actions"].map((h) => (
                   <th key={h} className="text-left py-3 px-4 text-xs font-medium text-muted-foreground">
                     {h}
                   </th>
@@ -490,13 +448,6 @@ export default function CollegesPage() {
                   const statusStyle = statusConfig[status]
                   const isActioning = actionLoading === college.id
                   const isPending = !college.activated_at
-                  // Limits apply whatever the plan, so a college moved to the free
-                  // plan must still show them and offer the page that removes them.
-                  const canEditAccess = hasDomainControl(college.plan_type)
-                    || college.allowed_domain_ids != null
-                    || college.allowed_course_ids != null
-                    || college.allowed_coding_module_ids != null
-                    || !!college.allowed_ai_feature_keys?.length
                   const openDomains = domains.filter((d) => college.allowed_domain_ids?.includes(d.id)).length
 
                   return (
@@ -508,9 +459,14 @@ export default function CollegesPage() {
                       <td className="py-3 px-4 text-sm text-muted-foreground">{college.location || "—"}</td>
                       <td className="py-3 px-4">
                         {college.package ? (
-                          <Badge variant="outline" className="text-xs text-primary border-primary/30">
-                            {college.package}
-                          </Badge>
+                          <div className="flex flex-col items-start gap-1">
+                            <Badge variant="outline" className="text-xs text-primary border-primary/30">
+                              {college.package}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {college.follows_plan ? "Plan access" : "Custom access"}
+                            </span>
+                          </div>
                         ) : (
                           <span className="text-xs text-muted-foreground">None</span>
                         )}
@@ -518,13 +474,18 @@ export default function CollegesPage() {
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1">
                           {college.allowed_domain_ids == null ? (
-                            <span className="text-xs text-success">All unlocked</span>
+                            <span className="text-xs text-success">All domains</span>
                           ) : college.allowed_domain_ids.length > 0 ? (
                             <span className="text-xs text-success">
-                              {openDomains} / {domains.length} unlocked
+                              {openDomains} / {domains.length} domains
                             </span>
                           ) : (
-                            <span className="text-xs text-warning">All locked</span>
+                            <span className="text-xs text-warning">No domains</span>
+                          )}
+                          {Object.keys(college.branch_access).length > 0 && (
+                            <span className="text-xs text-muted-foreground" title={Object.keys(college.branch_access).join(", ")}>
+                              {Object.keys(college.branch_access).length} branch(es) differ
+                            </span>
                           )}
                           {/* AI is default-deny, so absence is the normal state */}
                           {college.allowed_ai_feature_keys?.length ? (
@@ -582,18 +543,16 @@ export default function CollegesPage() {
                           </Button>
 
                           {/* Manage access: its own page */}
-                          {canEditAccess && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={isActioning}
-                              className="h-7 px-2 text-muted-foreground hover:text-primary"
-                              onClick={() => router.push(`/super-admin/colleges/${college.id}/access`)}
-                              title="Manage access"
-                            >
-                              <LayoutGrid className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isActioning}
+                            className="h-7 px-2 text-muted-foreground hover:text-primary"
+                            onClick={() => router.push(`/super-admin/colleges/${college.id}/access`)}
+                            title="Manage access"
+                          >
+                            <LayoutGrid className="h-3.5 w-3.5" />
+                          </Button>
 
                           {/* Resend activation */}
                           {isPending && (
@@ -904,20 +863,51 @@ export default function CollegesPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-foreground">Package</Label>
-            <Select value={editPackageId} onValueChange={setEditPackageId}>
-              <SelectTrigger className="bg-secondary/50 border-border text-foreground">
-                <SelectValue placeholder="Select package" />
+            <Label className="text-foreground">Plan</Label>
+            <Select
+              value={editPackageId}
+              onValueChange={(v) => {
+                setEditPackageId(v)
+                // A new plan normally means its access; going back restores what the college had
+                setEditFollowsPlan(v === String(editCollege?.package_id ?? "none") ? !!editCollege?.follows_plan : true)
+              }}
+            >
+              <SelectTrigger aria-label="Plan" className="bg-secondary/50 border-border text-foreground">
+                <SelectValue placeholder="Select plan" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">None</SelectItem>
-                {packages.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name} {p.price > 0 ? `— ₹${p.price.toLocaleString()}` : "— Free"}
-                  </SelectItem>
+                {plans.filter((p) => p.is_active || p.id === editCollege?.package_id).map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>{p.name} — {planPrice(p.price)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {editPlan && (
+              <>
+                <label className="flex cursor-pointer items-start gap-3 pt-1">
+                  <Checkbox
+                    checked={editFollowsPlan}
+                    onCheckedChange={(v) => setEditFollowsPlan(v === true)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="block text-sm text-foreground">Use this plan&apos;s access</span>
+                    <span className={cn("block text-xs", editFollowsPlan && !editCollege?.follows_plan ? "text-warning" : "text-muted-foreground")}>
+                      {!editFollowsPlan ? "The college keeps its own access, set in Manage Access."
+                        : editCollege?.follows_plan ? "Plan changes reach this college too."
+                        : "Replaces the access set for this college."}
+                    </span>
+                  </span>
+                </label>
+                {editFollowsPlan && <PlanAccessNote plan={editPlan} />}
+                {editCollege && Object.keys(editCollege.branch_access).length > 0 && (
+                  <p className="text-xs text-warning">
+                    {Object.keys(editCollege.branch_access).join(", ")} keep their own domains and courses whatever the plan.
+                    Check them in Manage Access.
+                  </p>
+                )}
+              </>
+            )}
           </div>
 
           <div className="border-t border-border pt-4 space-y-1">
@@ -953,7 +943,7 @@ export default function CollegesPage() {
         title="Create College"
         description="An activation email will be sent to the admin to set their password."
         isOpen={isModalOpen}
-        onClose={() => { setIsModalOpen(false); setSelectedPackageId(""); setSelectedDomainIds([]) }}
+        onClose={() => { setIsModalOpen(false); setSelectedPackageId("") }}
         onSubmit={handleCreate}
         isLoading={isSubmitting}
         submitLabel="Create College"
@@ -976,28 +966,22 @@ export default function CollegesPage() {
             <Input name="location" placeholder="Chennai, Tamil Nadu" className="bg-secondary/50 border-border text-foreground" />
           </div>
           <div className="space-y-1.5">
-            <Label className="text-foreground">Package</Label>
-            <Select value={selectedPackageId} onValueChange={(val) => { setSelectedPackageId(val); setSelectedDomainIds([]) }}>
-              <SelectTrigger className="bg-secondary/50 border-border text-foreground">
-                <SelectValue placeholder="Select package" />
+            <Label className="text-foreground">Plan</Label>
+            <Select value={selectedPackageId} onValueChange={setSelectedPackageId}>
+              <SelectTrigger aria-label="Plan" className="bg-secondary/50 border-border text-foreground">
+                <SelectValue placeholder="Select plan" />
               </SelectTrigger>
               <SelectContent>
-                {packages.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name} {p.price > 0 ? `— ₹${p.price.toLocaleString()}` : "— Free"}
-                  </SelectItem>
+                {plans.filter((p) => p.is_active).map((p) => (
+                  <SelectItem key={p.id} value={String(p.id)}>{p.name} — {planPrice(p.price)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {selectedPlan ? <PlanAccessNote plan={selectedPlan} /> : (
+              <p className="text-xs text-muted-foreground">Without a plan, all content is unlocked and Saarthi AI is off.</p>
+            )}
+            <p className="text-xs text-muted-foreground">You can customise this college later in Manage Access.</p>
           </div>
-
-          {showDomainSelectorInCreate && domains.length > 0 && (
-            <DomainCheckboxList
-              domains={domains}
-              selected={selectedDomainIds}
-              onToggle={toggleCreateDomain}
-            />
-          )}
         </div>
       </ModalForm>
 

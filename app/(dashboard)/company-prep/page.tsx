@@ -9,7 +9,7 @@ import { GlassCard } from "@/components/glass-card"
 import { FeedbackModal } from "@/components/feedback-modal"
 import {
   Building2, FileQuestion, Code, Search,
-  ChevronRight, Shield, Lightbulb, Briefcase,
+  ChevronRight, Shield, Lightbulb, Briefcase, Lock,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -32,6 +32,7 @@ interface Company {
   tips_count: number
   rounds_count: number
   packages_count: number
+  is_locked?: boolean // not in the college plan
 }
 
 // ── Logo: local file when we have one, otherwise the company's letter ─────────
@@ -78,7 +79,7 @@ export default function CompanyPrepPage() {
   const [industry, setIndustry]   = useState("All")
 
   useEffect(() => {
-    api.get("/company-prep/companies")
+    api.get("/company-prep/companies?include_locked=1")
       .then((res) => setCompanies(res.data))
       .catch(() => toast.error("Failed to load companies"))
       .finally(() => setLoading(false))
@@ -92,9 +93,11 @@ export default function CompanyPrepPage() {
         && (industry === "All" || c.industry === industry)
   })
 
-  const totalAptitude = companies.reduce((s, c) => s + c.aptitude_count, 0)
-  const totalCoding   = companies.reduce((s, c) => s + c.coding_count, 0)
-  const totalTips     = companies.reduce((s, c) => s + c.tips_count, 0)
+  // The header counts only what this student can open
+  const open = companies.filter(c => !c.is_locked)
+  const totalAptitude = open.reduce((s, c) => s + c.aptitude_count, 0)
+  const totalCoding   = open.reduce((s, c) => s + c.coding_count, 0)
+  const totalTips     = open.reduce((s, c) => s + c.tips_count, 0)
 
   return (
     <div className="space-y-6">
@@ -126,7 +129,7 @@ export default function CompanyPrepPage() {
             {!loading && (
               <div className="flex flex-wrap gap-5 mt-4">
                 {[
-                  { icon: Building2,    label: `${companies.length} Companies`   },
+                  { icon: Building2,    label: `${open.length} Companies`   },
                   { icon: FileQuestion, label: `${totalAptitude} Aptitude Qs`    },
                   { icon: Code,         label: `${totalCoding} Coding Problems`  },
                   { icon: Lightbulb,    label: `${totalTips} Interview Tips`     },
@@ -267,19 +270,21 @@ export default function CompanyPrepPage() {
                   initial={{ opacity: 0, y: 14 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.28, delay: Math.min(i * 0.04, 0.24) }}
-                  className="group cursor-pointer h-full"
-                  onClick={() => router.push(`/company-prep/${company.slug}`)}
+                  className={cn("h-full", company.is_locked ? "cursor-not-allowed" : "group cursor-pointer")}
+                  onClick={company.is_locked ? undefined : () => router.push(`/company-prep/${company.slug}`)}
                 >
                   <div className="h-full flex flex-col rounded-2xl border border-border bg-card overflow-hidden transition-all duration-300 group-hover:border-primary/35 group-hover:shadow-lg group-hover:shadow-primary/8 group-hover:-translate-y-0.5">
 
                     {/* Top gradient accent bar */}
-                    <div className={cn("h-1 bg-gradient-to-r", companyGradient(company))} />
+                    <div className={cn("h-1 bg-gradient-to-r", companyGradient(company), company.is_locked && "grayscale")} />
 
                     <div className="flex flex-col flex-1 p-4">
 
                       {/* Logo + Name + Industry */}
                       <div className="flex items-center gap-3 mb-3">
-                        <CompanyLogoBox company={company} size={48} />
+                        <div className={cn(company.is_locked && "opacity-60 grayscale")}>
+                          <CompanyLogoBox company={company} size={48} />
+                        </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-0.5 truncate">
                             {company.industry}
@@ -323,9 +328,15 @@ export default function CompanyPrepPage() {
                             {company.tips_count} Tips
                           </span>
                         )}
-                        <span className="ml-auto text-xs text-primary font-semibold flex items-center gap-0.5 group-hover:gap-1.5 transition-all">
-                          Prep <ChevronRight className="h-3.5 w-3.5" />
-                        </span>
+                        {company.is_locked ? (
+                          <span className="ml-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                            <Lock className="h-3.5 w-3.5 shrink-0" /> Not in your college plan
+                          </span>
+                        ) : (
+                          <span className="ml-auto text-xs text-primary font-semibold flex items-center gap-0.5 group-hover:gap-1.5 transition-all">
+                            Prep <ChevronRight className="h-3.5 w-3.5" />
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

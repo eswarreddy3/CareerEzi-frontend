@@ -1,9 +1,61 @@
 // What a college's students can open: shared by the colleges list, the create
-// form and the Manage Access page.
+// form, the Plans pages and the Manage Access page.
 //
-// For domains, courses and coding modules the API uses `null` = everything
+// For everything except AI packs the API uses `null` = everything
 // unlocked (including items added later) and `[]` = everything locked. AI packs
 // are the opposite: nothing unless listed.
+
+/** The part of the access that can also differ per branch. */
+export interface LearningColumns {
+  allowed_domain_ids: string[] | null
+  allowed_course_ids: string[] | null
+}
+
+/** Branches with their own domains and courses; the others use the college's. */
+export type BranchAccess = Record<string, LearningColumns>
+
+/** The access columns, the same on a college and on a plan. */
+export interface AccessColumns extends LearningColumns {
+  allowed_coding_module_ids: number[] | null
+  allowed_company_ids: number[] | null
+  allowed_aptitude_topics: string[] | null
+  allowed_ai_feature_keys: string[] | null
+}
+
+export interface Plan extends AccessColumns {
+  id: number
+  name: string
+  price: number // per student per year; 0 = free or agreed separately
+  features: string[]
+  is_active: boolean
+  college_count: number
+  /** Colleges (and their students) whose access changes when the plan does. */
+  following_count: number
+  following_students: number
+}
+
+export const planPrice = (price: number) => (price > 0 ? `₹${price.toLocaleString()}` : "Free / custom")
+
+const scope = (list: unknown[] | null) => (list == null ? "All" : list.length === 0 ? "None" : String(list.length))
+
+export const learningSummary = (a: LearningColumns) =>
+  `Domains: ${scope(a.allowed_domain_ids)} · Courses: ${scope(a.allowed_course_ids)}`
+
+/** "Domains: All · Courses: 12 · …" */
+export function accessSummary(a: AccessColumns): string {
+  return [
+    learningSummary(a),
+    `Coding modules: ${scope(a.allowed_coding_module_ids)}`,
+    `Companies: ${scope(a.allowed_company_ids)}`,
+    `Aptitude topics: ${scope(a.allowed_aptitude_topics)}`,
+    `AI packs: ${scope(a.allowed_ai_feature_keys ?? [])}`,
+  ].join(" · ")
+}
+
+/** Nothing is limited: also what a plan looks like before its access was set. */
+export const unlocksEverything = (a: AccessColumns) =>
+  a.allowed_domain_ids == null && a.allowed_course_ids == null && a.allowed_coding_module_ids == null
+  && a.allowed_company_ids == null && a.allowed_aptitude_topics == null
 
 export interface AccessDomain {
   id: string
@@ -42,11 +94,6 @@ export const AI_PACKS: { key: string; label: string; hint: string }[] = [
     hint: "Resume match + eligibility on every job, cover letters and referral messages",
   },
 ]
-
-/** Domain choice is offered on any paid plan (base, pro, enterprise), not free. */
-export function hasDomainControl(planType: string | null) {
-  return planType === "base" || planType === "pro" || planType === "enterprise"
-}
 
 export function coursesOfDomains(domains: AccessDomain[], domainIds: string[]): string[] {
   const wanted = new Set(domainIds)

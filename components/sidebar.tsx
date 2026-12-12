@@ -40,6 +40,7 @@ import {
   IdCard,
   Gauge,
   Zap,
+  Package,
 } from "lucide-react"
 import { useState } from "react"
 import { motion } from "framer-motion"
@@ -179,6 +180,7 @@ const superAdminNav: SuperAdminNav = {
       label: "People & Colleges", icon: Users,
       items: [
         { href: "/super-admin/colleges",     label: "Colleges",     icon: Building2      },
+        { href: "/super-admin/plans",        label: "Plans",        icon: Package        },
         { href: "/super-admin/students",     label: "Students",     icon: Users          },
         { href: "/super-admin/branch-admins",label: "Branch Admins",icon: BarChart3      },
       ],

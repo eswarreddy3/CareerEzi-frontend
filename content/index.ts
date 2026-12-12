@@ -1,6 +1,12 @@
 // Central registry for course lesson content.
 // Add a new entry here when you create content/courses/<courseId>.ts
 // Content is keyed by lesson order (1-based).
+//
+// SERVER ONLY. Importing this from a client component would put every course's
+// text in the public JavaScript, readable without any access. Pages get it from
+// /api/lesson-content/<courseId>, which checks the student's access first. The
+// import below makes the build fail if that rule is broken.
+import "server-only"
 
 import pythonContent from "./courses/python"
 import sqlContent from "./courses/sql-for-all"

@@ -40,7 +40,6 @@ import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAuthStore } from "@/store/authStore"
-import { getLessonContent } from "@/content"
 import { DiceRoller } from "@/components/dice-roller"
 import { COURSE_THEMES, getCourseTheme, type ThemeVariant } from "@/lib/course-themes"
 import { CourseMascot } from "@/components/course-mascot"
@@ -737,6 +736,9 @@ export default function CourseDetailPage() {
   const [course, setCourse] = useState<Course | null>(null)
   const [loading, setLoading] = useState(true)
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null)
+  // Lesson text by lesson order, sent only after the server has checked access
+  const [lessonTexts, setLessonTexts] = useState<Record<number, string> | null>(null)
+  const [lessonTextsFailed, setLessonTextsFailed] = useState(false)
   const [completing, setCompleting] = useState(false)
   const [expandedModules, setExpandedModules] = useState<number[]>([])
   const [lessonCompleteAnim, setLessonCompleteAnim] = useState(false)
@@ -762,6 +764,22 @@ export default function CourseDetailPage() {
   const [themeFlash, setThemeFlash] = useState(false)
 
   const MCQ_LETTERS = ["A", "B", "C", "D", "E"]
+
+  const loadLessonTexts = useCallback(async () => {
+    setLessonTexts(null)
+    setLessonTextsFailed(false)
+    try {
+      // Served by this site, not the backend. Going through `api` sends the token
+      // and refreshes it when it has expired.
+      const { data } = await api.get(`/api/lesson-content/${encodeURIComponent(courseId)}`, { baseURL: "" })
+      if (!data?.lessons) throw new Error("no lessons in response")
+      setLessonTexts(data.lessons)
+    } catch {
+      setLessonTextsFailed(true)
+    }
+  }, [courseId])
+
+  useEffect(() => { loadLessonTexts() }, [loadLessonTexts])
 
   useEffect(() => {
     if (activeTab !== "practice" || !courseId) return
@@ -1327,7 +1345,18 @@ export default function CourseDetailPage() {
                 {/* Content area */}
                 <div className="px-6 py-6 max-w-none">
                   {(() => {
-                    const content = activeLesson.content || getLessonContent(courseId, activeLesson.order)
+                    const content = activeLesson.content || lessonTexts?.[activeLesson.order]
+                    if (!content && lessonTextsFailed) return (
+                      <div className="flex flex-col items-start gap-3">
+                        <p className="text-muted-foreground text-sm">Could not load this lesson. Check your connection and try again.</p>
+                        <Button variant="outline" size="sm" onClick={loadLessonTexts}>Try again</Button>
+                      </div>
+                    )
+                    if (!content && !lessonTexts) return (
+                      <div className="flex justify-center py-16">
+                        <Loader2 className="h-6 w-6 text-primary animate-spin" />
+                      </div>
+                    )
                     if (!content) return (
                       <p className="text-muted-foreground text-sm italic">Content coming soon for this lesson.</p>
                     )

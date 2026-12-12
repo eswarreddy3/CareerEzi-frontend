@@ -667,7 +667,10 @@ export default function CompanyDetailPage() {
   useEffect(() => {
     api.get(`/company-prep/companies/${slug}`)
       .then(res => setCompany(res.data))
-      .catch(() => { toast.error("Company not found"); router.push("/company-prep") })
+      .catch((err) => {
+        toast.error(err?.response?.status === 403 ? "This company is not in your college plan" : "Company not found")
+        router.push("/company-prep")
+      })
       .finally(() => setLoading(false))
   }, [slug])
 

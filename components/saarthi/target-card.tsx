@@ -204,7 +204,7 @@ export function TargetCard({
         </div>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {target.company_slug && (
+          {target.company_slug && target.company_prep_open !== false && (
             <Button asChild variant="outline" size="sm">
               <Link href={`/company-prep/${target.company_slug}`}>
                 <ExternalLink className="mr-1.5 h-3.5 w-3.5" />{target.name} questions & tips
