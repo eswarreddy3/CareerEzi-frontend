@@ -972,7 +972,7 @@ export default function AdminAnalyticsPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* At-risk */}
-          <GlassCard className="relative overflow-hidden border-danger/20">
+          <GlassCard className="relative overflow-hidden border-danger/20 flex flex-col">
             <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-danger via-warning to-transparent" />
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2">
@@ -986,7 +986,9 @@ export default function AdminAnalyticsPage() {
             </div>
 
             {a.at_risk_students.length > 0 ? (
-              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+              /* On lg the list is out of flow, so it fills the height set by the Top 10 card and scrolls past it */
+              <div className="relative flex-1" style={{ minHeight: Math.min(a.at_risk_students.length * 70 - 8, 380) }}>
+              <div className="space-y-2 max-h-[380px] lg:max-h-none lg:absolute lg:inset-0 overflow-y-auto pr-1">
                 {a.at_risk_students.map((s, i) => {
                   const d = daysSince(s.last_active)
                   const urgency = d === null || d > 30 ? "high" : d > 21 ? "med" : "low"
@@ -1038,8 +1040,9 @@ export default function AdminAnalyticsPage() {
                   )
                 })}
               </div>
+              </div>
             ) : (
-              <div className="flex flex-col items-center justify-center py-10 gap-2">
+              <div className="flex-1 flex flex-col items-center justify-center py-10 gap-2">
                 <div className="w-12 h-12 rounded-full bg-success/15 flex items-center justify-center">
                   <CheckCircle className="h-6 w-6 text-success" />
                 </div>

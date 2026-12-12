@@ -35,6 +35,7 @@ interface Course {
   lessons_completed: number; points_per_lesson: number
   assessments_total: number; assessments_done: number
   prerequisite_id: string | null; is_locked: boolean; order_index: number
+  lock_reason?: "plan" | "prerequisite" | null
 }
 
 // True completion units = lessons + assignment levels with questions (the same
@@ -307,6 +308,8 @@ function RoadmapStep({
   const isNext      = !isCompleted && !course.is_locked && units.done === 0 && idx === 0
 
   const status: "completed" | "active" | "next" | "locked" =
+    // A course outside the college plan can't be opened, even one finished earlier
+    course.lock_reason === "plan" ? "locked" :
     isCompleted ? "completed" : isActive ? "active" : course.is_locked ? "locked" : "next"
 
   const isRight = idx % 2 === 1
@@ -477,6 +480,12 @@ function CourseCard({
             />
           </div>
         </div>
+      )}
+
+      {course.lock_reason === "plan" && (
+        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Lock className="w-3 h-3" /> Not available in your college plan
+        </p>
       )}
 
       {/* CTA */}

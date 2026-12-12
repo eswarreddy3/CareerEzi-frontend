@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback, type FormEvent } from "react"
-import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, Lock, LayoutGrid, Link2, Pencil, Upload, X, Sparkles, Globe, GitBranch } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, Lock, LayoutGrid, Link2, Pencil, Upload, X, Sparkles, GitBranch, ChevronLeft, ChevronRight } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { AI_PACKS, coursesOfDomains, hasDomainControl, type AccessDomain } from "@/lib/college-access"
 import { CollegeBranchesDialog } from "@/components/admin/college-branches-dialog"
 
 const BACKEND = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api$/, "") ?? "http://localhost:5000"
@@ -63,32 +65,11 @@ interface College {
   admin_name: string | null
 }
 
-interface CodingModule {
-  id: number
-  name: string
-  slug: string
-  icon: string | null
-  is_active: boolean
-}
-
 interface Package {
   id: number
   name: string
   plan_type: string
   price: number
-}
-
-interface Domain {
-  id: string
-  title: string
-  icon_color: string
-}
-
-interface CourseOption {
-  id: string
-  title: string
-  category: string
-  icon_color: string
 }
 
 type CollegeAction = { type: "deactivate" | "activate" | "delete"; college: College }
@@ -105,75 +86,12 @@ const statusConfig = {
   inactive: { label: "Inactive", className: "chip chip-danger" },
 }
 
-// Domain selector shows for any paid plan (base, pro, enterprise) — not free
-function hasDomainControl(planType: string | null) {
-  return planType === "base" || planType === "pro" || planType === "enterprise"
-}
-
-// The licensable AI packs. Small add-ons (tutor, coding hints, resume ATS) join
-// `ai_coach` so a college already holding it picks them up with no re-licensing;
-// `job_assist` is sold on its own (backend app/models/ai.py).
-const AI_PACKS: { key: string; label: string; hint: string }[] = [
-  {
-    key: "ai_coach",
-    label: "Dashboard AI",
-    hint: "Study plan, daily nudge, weakness diagnosis, placement readiness score",
-  },
-  {
-    key: "mock_interview",
-    label: "Mock Interview",
-    hint: "Voice interviews by company, domain or skill — with a scored report",
-  },
-  {
-    key: "job_assist",
-    label: "AI Job Assist",
-    hint: "Resume match + eligibility on every job, cover letters and referral messages",
-  },
-]
-
-/**
- * Tri-state control for the default-ALLOW access lists.
- *
- * `NULL` (unrestricted) and `[]` (all locked) mean opposite things, and this
- * modal used to collapse them on open — so opening and saving it silently
- * locked a college out of everything. This makes the distinction explicit.
- */
-function AccessScopeToggle({
-  label, unrestricted, onChange, count,
-}: {
-  label: string
-  unrestricted: boolean
-  onChange: (v: boolean) => void
-  count: number
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-lg border border-border bg-secondary/20 p-2.5">
-      <Checkbox
-        checked={unrestricted}
-        onCheckedChange={(v) => onChange(!!v)}
-        className="border-border data-[state=checked]:bg-success data-[state=checked]:border-success"
-      />
-      <div className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <Globe className="h-3.5 w-3.5 text-success" />
-          All {label.toLowerCase()} unlocked
-        </span>
-        <span className="block text-xs text-muted-foreground">
-          {unrestricted
-            ? "This college gets every item, including any added later."
-            : `Restricted to the ${count} item(s) selected below.`}
-        </span>
-      </div>
-    </div>
-  )
-}
-
 function DomainCheckboxList({
   domains,
   selected,
   onToggle,
 }: {
-  domains: Domain[]
+  domains: AccessDomain[]
   selected: string[]
   onToggle: (id: string) => void
 }) {
@@ -184,7 +102,8 @@ function DomainCheckboxList({
         <Label className="text-foreground">Available Domains</Label>
       </div>
       <p className="text-xs text-muted-foreground">
-        Check the domains this college can access. Unchecked domains will be locked for all students.
+        Ticked domains are unlocked together with their courses; everything else is locked.
+        You can fine-tune this later in Manage Access.
       </p>
       <div className="grid grid-cols-1 gap-2 mt-2 max-h-52 overflow-y-auto pr-1">
         {domains.map((domain) => (
@@ -198,6 +117,7 @@ function DomainCheckboxList({
               className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
             />
             <span className={cn("text-sm font-medium", domain.icon_color)}>{domain.title}</span>
+            <span className="text-xs text-muted-foreground ml-auto">{domain.course_ids.length} course(s)</span>
           </label>
         ))}
       </div>
@@ -205,42 +125,29 @@ function DomainCheckboxList({
         <p className="text-xs text-primary">{selected.length} of {domains.length} domains selected</p>
       )}
       {selected.length === 0 && (
-        <p className="text-xs text-warning">No domains selected — all domains will be locked.</p>
+        <p className="text-xs text-warning">No domains selected — all domains and courses will be locked.</p>
       )}
     </div>
   )
 }
 
 export default function CollegesPage() {
+  const router = useRouter()
   const [colleges, setColleges] = useState<College[]>([])
   const [packages, setPackages] = useState<Package[]>([])
-  const [domains, setDomains] = useState<Domain[]>([])
-  const [courses, setCourses] = useState<CourseOption[]>([])
-  const [codingModules, setCodingModules] = useState<CodingModule[]>([])
+  const [domains, setDomains] = useState<AccessDomain[]>([])
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(1)
+  const [total, setTotal] = useState(0)
 
   // Create modal
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedPackageId, setSelectedPackageId] = useState("")
   const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>([])
-
-  // Edit domains + courses + coding modules modal
-  const [editDomainCollege, setEditDomainCollege] = useState<College | null>(null)
-  const [editDomainIds, setEditDomainIds] = useState<string[]>([])
-  const [editCourseIds, setEditCourseIds] = useState<string[]>([])
-  const [editCodingModuleIds, setEditCodingModuleIds] = useState<number[]>([])
-  const [isSavingDomains, setIsSavingDomains] = useState(false)
-  // Tri-state: NULL ("unrestricted") and [] ("all locked") mean opposite things
-  // for domains/courses/modules. Collapsing them on open — as this modal used
-  // to — silently locked every college out the first time it was saved.
-  const [unrestrictedDomains, setUnrestrictedDomains] = useState(false)
-  const [unrestrictedCourses, setUnrestrictedCourses] = useState(false)
-  const [unrestrictedModules, setUnrestrictedModules] = useState(false)
-  // AI packs are DEFAULT-DENY — no tri-state needed, absent means no access.
-  const [editAiKeys, setEditAiKeys] = useState<string[]>([])
 
   // Social links modal
   const [socialCollege, setSocialCollege] = useState<College | null>(null)
@@ -274,25 +181,27 @@ export default function CollegesPage() {
   const fetchColleges = useCallback(async () => {
     setLoading(true)
     try {
-      const params: Record<string, string> = {}
+      const params: Record<string, string | number> = { page }
       if (search) params.search = search
       if (statusFilter !== "all") params.status = statusFilter
       const res = await api.get("/super-admin/colleges", { params })
       setColleges(res.data.colleges)
+      setPages(Math.max(1, res.data.pages))
+      setTotal(res.data.total)
+      // e.g. the only college on the last page was just deleted
+      if (page > 1 && page > res.data.pages) setPage(Math.max(1, res.data.pages))
     } catch {
       toast.error("Failed to load colleges")
     } finally {
       setLoading(false)
     }
-  }, [search, statusFilter])
+  }, [search, statusFilter, page])
 
   useEffect(() => { fetchColleges() }, [fetchColleges])
 
   useEffect(() => {
     api.get("/super-admin/packages").then((r) => setPackages(r.data)).catch(() => {})
-    api.get("/domain-programs/").then((r) => setDomains(r.data)).catch(() => {})
-    api.get("/super-admin/courses").then((r) => setCourses(r.data)).catch(() => {})
-    api.get("/super-admin/coding-modules").then((r) => setCodingModules(r.data)).catch(() => {})
+    api.get("/super-admin/domains").then((r) => setDomains(r.data)).catch(() => {})
   }, [])
 
   // ── Create college ──────────────────────────────────────────────────────────
@@ -308,7 +217,11 @@ export default function CollegesPage() {
     const form = e.currentTarget
     const data: Record<string, unknown> = Object.fromEntries(new FormData(form)) as Record<string, string>
     if (selectedPackageId) data.package_id = Number(selectedPackageId)
-    if (showDomainSelectorInCreate) data.allowed_domain_ids = selectedDomainIds
+    // If the domain list failed to load there was nothing to choose from: leave access open.
+    if (showDomainSelectorInCreate && domains.length > 0) {
+      data.allowed_domain_ids = selectedDomainIds
+      data.allowed_course_ids = coursesOfDomains(domains, selectedDomainIds)
+    }
     setIsSubmitting(true)
     try {
       const res = await api.post("/super-admin/colleges", data)
@@ -326,61 +239,6 @@ export default function CollegesPage() {
       toast.error(err?.response?.data?.error || "Failed to create college")
     } finally {
       setIsSubmitting(false)
-    }
-  }
-
-  // ── Edit domains ────────────────────────────────────────────────────────────
-
-  const openEditDomains = (college: College) => {
-    setEditDomainCollege(college)
-    // Remember which lists were NULL so saving can send NULL back. Without
-    // this the `?? []` below turns "everything unlocked" into "all locked".
-    setUnrestrictedDomains(college.allowed_domain_ids == null)
-    setUnrestrictedCourses(college.allowed_course_ids == null)
-    setUnrestrictedModules(college.allowed_coding_module_ids == null)
-    setEditDomainIds(college.allowed_domain_ids ?? [])
-    setEditCourseIds(college.allowed_course_ids ?? [])
-    setEditCodingModuleIds(college.allowed_coding_module_ids ?? [])
-    setEditAiKeys(college.allowed_ai_feature_keys ?? [])
-  }
-
-  const toggleAiKey = (key: string) =>
-    setEditAiKeys((prev) => prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key])
-
-  const toggleEditDomain = (id: string) =>
-    setEditDomainIds((prev) => prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id])
-
-  const toggleEditCourse = (id: string) =>
-    setEditCourseIds((prev) => prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id])
-
-  const toggleEditCodingModule = (id: number) =>
-    setEditCodingModuleIds((prev) => prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id])
-
-  const handleSaveDomains = async () => {
-    if (!editDomainCollege) return
-    setIsSavingDomains(true)
-    try {
-      await api.patch(`/super-admin/colleges/${editDomainCollege.id}`, {
-        // null = unrestricted (all unlocked); [] = everything locked
-        allowed_domain_ids: unrestrictedDomains ? null : editDomainIds,
-        allowed_course_ids: unrestrictedCourses ? null : editCourseIds,
-        allowed_coding_module_ids: unrestrictedModules ? null : editCodingModuleIds,
-        allowed_ai_feature_keys: editAiKeys,
-      })
-      toast.success("Access updated", {
-        description: [
-          unrestrictedDomains ? "all domains" : `${editDomainIds.length} domain(s)`,
-          unrestrictedCourses ? "all courses" : `${editCourseIds.length} course(s)`,
-          unrestrictedModules ? "all modules" : `${editCodingModuleIds.length} module(s)`,
-          `${editAiKeys.length} AI pack(s)`,
-        ].join(", "),
-      })
-      setEditDomainCollege(null)
-      fetchColleges()
-    } catch {
-      toast.error("Failed to update access settings")
-    } finally {
-      setIsSavingDomains(false)
     }
   }
 
@@ -580,11 +438,11 @@ export default function CollegesPage() {
           <Input
             placeholder="Search colleges..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
             className="pl-10 bg-secondary/50 border-border text-foreground"
           />
         </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1) }}>
           <SelectTrigger className="w-full sm:w-40 bg-secondary/50 border-border text-foreground">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
@@ -632,7 +490,14 @@ export default function CollegesPage() {
                   const statusStyle = statusConfig[status]
                   const isActioning = actionLoading === college.id
                   const isPending = !college.activated_at
-                  const canEditDomains = hasDomainControl(college.plan_type)
+                  // Limits apply whatever the plan, so a college moved to the free
+                  // plan must still show them and offer the page that removes them.
+                  const canEditAccess = hasDomainControl(college.plan_type)
+                    || college.allowed_domain_ids != null
+                    || college.allowed_course_ids != null
+                    || college.allowed_coding_module_ids != null
+                    || !!college.allowed_ai_feature_keys?.length
+                  const openDomains = domains.filter((d) => college.allowed_domain_ids?.includes(d.id)).length
 
                   return (
                     <tr key={college.id} className="border-b border-border/50 hover:bg-secondary/20 transition-colors">
@@ -652,18 +517,14 @@ export default function CollegesPage() {
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1">
-                          {canEditDomains ? (
-                            college.allowed_domain_ids == null ? (
-                              <span className="text-xs text-success">All unlocked</span>
-                            ) : college.allowed_domain_ids.length > 0 ? (
-                              <span className="text-xs text-success">
-                                {college.allowed_domain_ids.length} / {domains.length} unlocked
-                              </span>
-                            ) : (
-                              <span className="text-xs text-warning">All locked</span>
-                            )
+                          {college.allowed_domain_ids == null ? (
+                            <span className="text-xs text-success">All unlocked</span>
+                          ) : college.allowed_domain_ids.length > 0 ? (
+                            <span className="text-xs text-success">
+                              {openDomains} / {domains.length} unlocked
+                            </span>
                           ) : (
-                            <span className="text-xs text-muted-foreground">All access</span>
+                            <span className="text-xs text-warning">All locked</span>
                           )}
                           {/* AI is default-deny, so absence is the normal state */}
                           {college.allowed_ai_feature_keys?.length ? (
@@ -720,15 +581,15 @@ export default function CollegesPage() {
                             <Link2 className="h-3.5 w-3.5" />
                           </Button>
 
-                          {/* Edit domains — only for paid plans */}
-                          {canEditDomains && (
+                          {/* Manage access: its own page */}
+                          {canEditAccess && (
                             <Button
                               size="sm"
                               variant="ghost"
                               disabled={isActioning}
                               className="h-7 px-2 text-muted-foreground hover:text-primary"
-                              onClick={() => openEditDomains(college)}
-                              title="Edit domain access"
+                              onClick={() => router.push(`/super-admin/colleges/${college.id}/access`)}
+                              title="Manage access"
                             >
                               <LayoutGrid className="h-3.5 w-3.5" />
                             </Button>
@@ -796,6 +657,27 @@ export default function CollegesPage() {
             </tbody>
           </table>
         </div>
+        {pages > 1 && (
+          <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3">
+            <span className="text-xs text-muted-foreground">
+              Page {page} of {pages} · {total} colleges
+            </span>
+            <div className="flex gap-2">
+              <Button
+                size="sm" variant="outline" className="border-border" aria-label="Previous page"
+                disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <Button
+                size="sm" variant="outline" className="border-border" aria-label="Next page"
+                disabled={page >= pages || loading} onClick={() => setPage(page + 1)}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </GlassCard>
 
       {/* Confirmation Dialog */}
@@ -852,154 +734,6 @@ export default function CollegesPage() {
               autoComplete="current-password"
             />
           </div>
-        </div>
-      </ModalForm>
-
-      {/* Edit Access Modal */}
-      <ModalForm
-        title={`Manage Access — ${editDomainCollege?.name}`}
-        description="Control which domains, courses, coding modules and AI packs students in this college can access."
-        isOpen={!!editDomainCollege}
-        onClose={() => setEditDomainCollege(null)}
-        onSubmit={(e) => { e.preventDefault(); handleSaveDomains() }}
-        isLoading={isSavingDomains}
-        submitLabel="Save Access Settings"
-      >
-        <div className="space-y-6">
-          {/* ── Saarthi AI packs — DEFAULT-DENY ──────────────────────────────
-              Listed first because it is the only setting here that costs money
-              and the only one that is off by default. */}
-          <div className="rounded-xl border border-coding/25 bg-coding/5 p-3 space-y-2">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-coding" />
-              <Label className="text-foreground">Saarthi AI</Label>
-              <span className="chip chip-coding ml-auto">{editAiKeys.length} / 2</span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Off unless granted. A college without a pack sees no AI anywhere — no card,
-              no menu item, nothing. Each granted pack costs tokens against the monthly budget.
-            </p>
-            <div className="grid grid-cols-1 gap-2 pt-1">
-              {AI_PACKS.map((pack) => (
-                <label
-                  key={pack.key}
-                  className="flex items-start gap-3 p-2.5 rounded-lg bg-secondary/30 border border-border hover:border-coding/40 cursor-pointer transition-colors"
-                >
-                  <Checkbox
-                    checked={editAiKeys.includes(pack.key)}
-                    onCheckedChange={() => toggleAiKey(pack.key)}
-                    className="mt-0.5 border-border data-[state=checked]:bg-coding data-[state=checked]:border-coding"
-                  />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">{pack.label}</span>
-                    <span className="block text-xs text-muted-foreground">{pack.hint}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {editAiKeys.length === 0 && (
-              <p className="text-xs text-muted-foreground">No AI for this college.</p>
-            )}
-          </div>
-
-          <AccessScopeToggle
-            label="Domains"
-            unrestricted={unrestrictedDomains}
-            onChange={setUnrestrictedDomains}
-            count={editDomainIds.length}
-          />
-          {!unrestrictedDomains && (
-            <DomainCheckboxList
-              domains={domains}
-              selected={editDomainIds}
-              onToggle={toggleEditDomain}
-            />
-          )}
-          <div className="border-t border-border pt-4 space-y-2">
-            <div className="flex items-center gap-2">
-              <Lock className="h-4 w-4 text-primary" />
-              <Label className="text-foreground">Available Courses (Learn section)</Label>
-            </div>
-            <AccessScopeToggle
-              label="Courses"
-              unrestricted={unrestrictedCourses}
-              onChange={setUnrestrictedCourses}
-              count={editCourseIds.length}
-            />
-            {!unrestrictedCourses && (
-            <>
-            <p className="text-xs text-muted-foreground">
-              Select which courses appear unlocked in the Course Library. Unchecked courses will be locked.
-            </p>
-            <div className="grid grid-cols-1 gap-2 mt-2 max-h-52 overflow-y-auto pr-1">
-              {courses.map((course) => (
-                <label
-                  key={course.id}
-                  className="flex items-center gap-3 p-2.5 rounded-lg bg-secondary/30 border border-border hover:border-primary/40 cursor-pointer transition-colors"
-                >
-                  <Checkbox
-                    checked={editCourseIds.includes(course.id)}
-                    onCheckedChange={() => toggleEditCourse(course.id)}
-                    className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                  />
-                  <span className={cn("text-sm font-medium", course.icon_color)}>{course.title}</span>
-                  <span className="text-xs text-muted-foreground ml-auto">{course.category}</span>
-                </label>
-              ))}
-            </div>
-            {editCourseIds.length > 0
-              ? <p className="text-xs text-primary">{editCourseIds.length} of {courses.length} courses selected</p>
-              : <p className="text-xs text-warning">No courses selected — all courses will be locked.</p>
-            }
-            </>
-            )}
-          </div>
-
-          {/* Coding modules access */}
-          {codingModules.length > 0 && (
-            <div className="border-t border-border pt-4 space-y-2">
-              <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-primary" />
-                <Label className="text-foreground">Available Coding Modules</Label>
-              </div>
-              <AccessScopeToggle
-                label="Coding modules"
-                unrestricted={unrestrictedModules}
-                onChange={setUnrestrictedModules}
-                count={editCodingModuleIds.length}
-              />
-              {!unrestrictedModules && (
-              <>
-              <p className="text-xs text-muted-foreground">
-                Select which coding modules students can access. Unchecked modules will be locked.
-              </p>
-              <div className="grid grid-cols-1 gap-2 mt-2 max-h-52 overflow-y-auto pr-1">
-                {codingModules.map((mod) => (
-                  <label
-                    key={mod.id}
-                    className="flex items-center gap-3 p-2.5 rounded-lg bg-secondary/30 border border-border hover:border-primary/40 cursor-pointer transition-colors"
-                  >
-                    <Checkbox
-                      checked={editCodingModuleIds.includes(mod.id)}
-                      onCheckedChange={() => toggleEditCodingModule(mod.id)}
-                      className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                    />
-                    <span className="text-sm">{mod.icon}</span>
-                    <span className="text-sm font-medium text-foreground">{mod.name}</span>
-                    {!mod.is_active && (
-                      <span className="text-xs text-muted-foreground ml-auto">(inactive)</span>
-                    )}
-                  </label>
-                ))}
-              </div>
-              {editCodingModuleIds.length > 0
-                ? <p className="text-xs text-primary">{editCodingModuleIds.length} of {codingModules.length} modules selected</p>
-                : <p className="text-xs text-warning">No modules selected — all coding modules will be locked.</p>
-              }
-              </>
-              )}
-            </div>
-          )}
         </div>
       </ModalForm>
 
