@@ -278,8 +278,10 @@ export default function CollegesPage() {
       }
       if (editAdminEmail.trim()) payload.admin_email = editAdminEmail.trim()
       if (editAdminName.trim()) payload.admin_name = editAdminName.trim()
-      await api.patch(`/super-admin/colleges/${editCollege.id}`, payload)
+      const res = await api.patch(`/super-admin/colleges/${editCollege.id}`, payload)
       toast.success("College updated successfully")
+      if (res.data.email_sent === false) toast.warning("The activation email could not be sent to the new address. Use Resend Activation.")
+      else if (res.data.email_sent) toast.info("A new activation email was sent to the new address")
       setEditCollege(null)
       fetchColleges()
     } catch (err: any) {

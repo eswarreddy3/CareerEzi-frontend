@@ -46,220 +46,180 @@ function fmtDate(iso: string | null): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
 }
 
-/** The report is written into a same-origin window, so anything a student can type must be escaped. */
-function esc<T>(value: T): T {
-  if (typeof value !== "string") return value
-  return value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`) as T
+/** Anything typed by a student or an admin must be escaped before it goes into the report's HTML. */
+function esc(value: unknown): string {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 }
 
-export function generateStudentPDF(perf: StudentPerformance) {
-  const { mcq, coding, assignments, lessons } = perf
-  const student = Object.fromEntries(
-    Object.entries(perf.student).map(([k, v]) => [k, esc(v)])
-  ) as unknown as StudentProfile
-  const initials = esc(perf.student.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase())
-  const photo = perf.student.avatar ? esc(media(perf.student.avatar)) : null
-  const rollNo = student.roll_number || String(student.id)
-  const safeName = student.name.replace(/\s+/g, "_")
-  const filename = `Student_Report_${rollNo}_${safeName}`
-  const generatedOn = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })
+const GREEN = "#059669", AMBER = "#D97706", RED = "#DC2626", BLUE = "#2563EB", PURPLE = "#7C3AED"
 
-  const bar = (pct: number, color = "#0E7070") =>
-    `<div style="background:#e5e7eb;border-radius:4px;height:8px;width:100%">
-       <div style="background:${color};border-radius:4px;height:8px;width:${Math.min(pct, 100)}%"></div>
-     </div>`
+const diffColor = (d: string) => d === "Easy" ? GREEN : d === "Medium" ? AMBER : RED
+const statusColor = (s: string) => s === "accepted" ? GREEN : s === "wrong_answer" ? RED : AMBER
+const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`
 
-  const diffColor = (d: string) => d === "Easy" ? "#10B981" : d === "Medium" ? "#F59E0B" : "#EF4444"
-  const statusColor = (s: string) => s === "accepted" ? "#10B981" : s === "wrong_answer" ? "#EF4444" : "#F59E0B"
+const CSS = `
+  .header { display: flex; align-items: center; background: #18181b; color: #fff; padding: 20px 24px; border-radius: 10px; margin-bottom: 24px; }
+  .photo { flex: 0 0 68px; width: 68px; height: 68px; margin-right: 18px; }
+  .photo img { display: block; width: 68px; height: 68px; }
+  .initials { width: 68px; height: 68px; border-radius: 34px; background: #3f3f46; text-align: center; font-size: 24px; font-weight: 700; line-height: 68px; }
+  .who { flex: 1 1 0; min-width: 0; }
+  .name { font-size: 22px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+  .name.long { font-size: 17px; }
+  .meta { font-size: 12px; color: #d4d4d8; margin-top: 4px; line-height: 1.6; overflow-wrap: anywhere; }
+  .when { flex: 0 0 150px; margin-left: 18px; text-align: right; font-size: 11px; line-height: 1.5; color: #a1a1aa; }
+  .when b { display: block; color: #fff; font-size: 12px; margin-bottom: 6px; }
+  h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #e5e7eb; }
+  h3 { font-size: 13px; font-weight: 600; color: #374151; margin: 12px 0 8px; }
+  section { margin-bottom: 28px; }
+  .grid { display: flex; flex-wrap: wrap; margin: 0 -6px -12px; width: calc(100% + 12px); }
+  .cell { flex: 0 0 33.3333%; padding: 0 6px 12px; }
+  .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 8px; text-align: center; }
+  .val { font-size: 22px; font-weight: 700; line-height: 1.3; }
+  .lbl { font-size: 11px; color: #6b7280; }
+  .facts { font-size: 12px; color: #6b7280; }
+  .facts span { margin-right: 24px; }
+  .facts b { color: #111827; font-weight: 600; }
+  .empty { font-size: 12px; color: #6b7280; }
+  table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+  th { text-align: left; padding: 8px; background: #f3f4f6; color: #374151; font-size: 11px; font-weight: 600; }
+  td { padding: 8px; border-bottom: 1px solid #f3f4f6; vertical-align: middle; overflow-wrap: anywhere; }
+  .c { text-align: center; }
+  .muted { color: #6b7280; }
+  .bar { display: flex; align-items: center; }
+  .track { flex: 1 1 0; height: 8px; border-radius: 4px; background: #e5e7eb; }
+  .fill { height: 8px; border-radius: 4px; }
+  .pct { flex: 0 0 46px; text-align: right; font-size: 11px; color: #374151; }
+`
 
-  const mcqTopicsRows = mcq.topics.slice(0, 12).map(t => `
-    <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">${t.topic}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center">${t.total}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center;color:#10B981">${t.correct}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center;color:#EF4444">${t.total - t.correct}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">
-        ${bar(t.accuracy, t.accuracy >= 70 ? "#10B981" : t.accuracy >= 40 ? "#F59E0B" : "#EF4444")}
-        <span style="font-size:11px;color:#6b7280">${t.accuracy}%</span>
-      </td>
-    </tr>`).join("")
+const box = (value: string | number, label: string, color = "#111827") =>
+  `<div class="cell"><div class="box"><div class="val" style="color:${color}">${esc(value)}</div><div class="lbl">${esc(label)}</div></div></div>`
 
-  const recentCodingRows = coding.recent.map(s => `
-    <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">${s.problem_title}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center;color:${diffColor(s.difficulty)}">${s.difficulty}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center;color:${statusColor(s.status)}">${s.status.replace("_", " ")}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center">${s.language}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center;color:#6b7280">${fmtDate(s.submitted_at)}</td>
-    </tr>`).join("")
+const bar = (pct: number, color: string) =>
+  `<div class="bar"><div class="track"><div class="fill" style="width:${Math.max(0, Math.min(pct, 100))}%;background:${color}"></div></div><div class="pct">${esc(pct)}%</div></div>`
 
-  const assignmentRows = assignments.list.map(a => `
-    <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">${a.title ?? `Level ${a.level_id}`}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center">${a.correct_count}/${a.total_questions}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">
-        ${bar(a.percentage, a.percentage >= 80 ? "#10B981" : a.percentage >= 50 ? "#F59E0B" : "#EF4444")}
-        <span style="font-size:11px;color:${a.percentage >= 80 ? "#10B981" : a.percentage >= 50 ? "#F59E0B" : "#EF4444"}">${a.percentage}%</span>
-      </td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center;color:#6b7280">${fmtDate(a.completed_at)}</td>
-    </tr>`).join("")
+const facts = (items: [string, string | number][]) =>
+  `<p class="facts">${items.map(([k, v]) => `<span>${k}: <b>${esc(v)}</b></span>`).join("")}</p>`
 
-  const courseRows = lessons.courses.map(c => `
-    <tr>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">${c.course_title}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6;text-align:center">${c.completed}/${c.total}</td>
-      <td style="padding:6px 8px;border-bottom:1px solid #f3f4f6">
-        ${bar(c.percentage, "#3B82F6")}
-        <span style="font-size:11px;color:#6b7280">${c.percentage}%</span>
-      </td>
-    </tr>`).join("")
+/** `cols`: [heading, width %, centred?]; rows hold ready-made (escaped) cell HTML. */
+function table(cols: [string, number, boolean?][], rows: string[][]) {
+  const cls = (i: number) => cols[i][2] ? ' class="c"' : ""
+  return `<table><thead><tr>${cols.map(([h, w], i) => `<th${cls(i)} style="width:${w}%">${h}</th>`).join("")}</tr></thead><tbody>${
+    rows.map((r) => `<tr>${r.map((c, i) => `<td${cls(i)}>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`
+}
 
-  const codingDiffCells = coding.difficulty_breakdown.map(d => `
-    <div style="text-align:center;padding:12px;border:1px solid #e5e7eb;border-radius:8px">
-      <div style="font-size:22px;font-weight:700;color:${diffColor(d.difficulty)}">${d.solved}</div>
-      <div style="font-size:12px;color:${diffColor(d.difficulty)};font-weight:600">${d.difficulty}</div>
-      <div style="font-size:11px;color:#9ca3af">${d.attempted} attempted</div>
-    </div>`).join("")
+const colored = (text: string, color: string) => `<span style="color:${color}">${esc(text)}</span>`
 
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <title>${filename}</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Segoe UI', Arial, sans-serif; color: #111827; background: #fff; font-size: 13px; }
-    @page { margin: 18mm 15mm; size: A4; }
-    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-    .page { max-width: 820px; margin: 0 auto; padding: 24px; }
-    h2 { font-size: 15px; font-weight: 700; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #e5e7eb; color: #111827; }
-    h3 { font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 8px; }
-    section { margin-bottom: 28px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    th { text-align: left; padding: 8px; background: #f9fafb; font-weight: 600; color: #374151; border-bottom: 2px solid #e5e7eb; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
-    .stat-box { padding: 14px; border: 1px solid #e5e7eb; border-radius: 8px; text-align: center; }
-    .stat-val { font-size: 24px; font-weight: 700; color: #111827; }
-    .stat-lbl { font-size: 11px; color: #6b7280; margin-top: 2px; }
-    .header-bar { background: #18181b; color: #fff; padding: 20px 24px; border-radius: 10px; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; }
-    .header-photo { position: relative; overflow: hidden; flex-shrink: 0; width: 68px; height: 68px; margin-right: 16px; border-radius: 50%; background: #3f3f46; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
-    .header-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .header-name { font-size: 22px; font-weight: 700; }
-    .header-meta { font-size: 12px; color: #9ca3af; margin-top: 4px; line-height: 1.8; }
-    .header-right { text-align: right; }
-    .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; margin: 2px; }
-    .badge-teal { background: #0E707020; color: #0E7070; border: 1px solid #0E707040; }
-    .badge-orange { background: #F59E0B20; color: #D97706; border: 1px solid #F59E0B40; }
-    .footer { text-align: center; font-size: 10px; color: #9ca3af; padding-top: 16px; border-top: 1px solid #f3f4f6; margin-top: 24px; }
-    .accuracy-big { font-size: 32px; font-weight: 700; color: #8B5CF6; }
-    .info-row { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
-    .info-item { font-size: 12px; color: #6b7280; }
-    .info-item span { color: #111827; font-weight: 500; }
-  </style>
-</head>
-<body>
-<div class="page">
-  <div class="header-bar">
-    <div class="header-photo">${initials}${photo ? `<img src="${photo}" alt="" onerror="this.remove()"/>` : ""}</div>
-    <div style="flex:1;min-width:0">
-      <div class="header-name">${student.name}</div>
-      <div class="header-meta">
-        ${student.roll_number ? `Roll No: ${student.roll_number}` : ""}
-        ${student.branch ? ` &nbsp;·&nbsp; ${student.branch}${student.section ? " / " + student.section : ""}` : ""}
-        ${student.passout_year ? ` &nbsp;·&nbsp; Batch ${student.passout_year}` : ""}
-        <br/>${student.email}${student.phone ? ` &nbsp;·&nbsp; ${student.phone}` : ""}
-      </div>
-    </div>
-    <div class="header-right">
-      <div style="font-size:11px;color:#9ca3af;margin-bottom:6px">Generated on ${generatedOn}</div>
-      <div><span class="badge badge-teal">★ ${student.points.toLocaleString()} pts</span></div>
-      <div><span class="badge badge-orange">🔥 Current streak: ${student.streak} ${student.streak === 1 ? "day" : "days"}</span></div>
-      <div><span class="badge badge-orange">🏆 Best streak: ${student.longest_streak ?? 0} ${student.longest_streak === 1 ? "day" : "days"}</span></div>
-      ${student.last_active ? `<div style="font-size:10px;color:#9ca3af;margin-top:4px">Last active: ${fmtDate(student.last_active)}</div>` : ""}
-    </div>
-  </div>
+/** Builds the report and downloads it as a PDF file. Never rejects: problems are shown as a toast. */
+export async function generateStudentPDF(perf: StudentPerformance): Promise<void> {
+  const toastId = toast.loading("Preparing the PDF…")
+  try {
+    const { student, mcq, coding, assignments, lessons } = perf
+    const { downloadHtmlPdf, roundPhoto } = await import("@/lib/html-pdf")
+    const photo = await roundPhoto(media(student.avatar))
 
-  <section>
-    <h2>Performance Summary</h2>
-    <div class="stat-grid">
-      <div class="stat-box"><div class="stat-val" style="color:#8B5CF6">${mcq.accuracy}%</div><div class="stat-lbl">MCQ Accuracy</div></div>
-      <div class="stat-box"><div class="stat-val" style="color:#10B981">${coding.problems_solved}</div><div class="stat-lbl">Problems Solved</div></div>
-      <div class="stat-box"><div class="stat-val" style="color:#EC4899">${assignments.total}</div><div class="stat-lbl">Assignments Done</div></div>
-      <div class="stat-box"><div class="stat-val" style="color:#3B82F6">${lessons.completed}</div><div class="stat-lbl">Lessons Completed</div></div>
-      <div class="stat-box"><div class="stat-val" style="color:#F59E0B">${mcq.total}</div><div class="stat-lbl">MCQ Attempts</div></div>
-      <div class="stat-box"><div class="stat-val" style="color:#06B6D4">${assignments.avg_percentage}%</div><div class="stat-lbl">Avg Assignment Score</div></div>
-    </div>
-  </section>
+    const generatedOn = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+    const initials = student.name.trim().split(/\s+/).map((n) => Array.from(n)[0] ?? "").slice(0, 2).join("").toUpperCase()
+    const meta = [
+      student.roll_number && `Roll No: ${student.roll_number}`,
+      student.branch && `${student.branch}${student.section ? ` / ${student.section}` : ""}`,
+      student.passout_year && `Batch ${student.passout_year}`,
+    ].filter(Boolean).map(esc).join(" · ")
 
-  <section>
-    <h2>MCQ Performance</h2>
-    <div style="display:flex;gap:24px;align-items:center;margin-bottom:14px">
-      <div style="text-align:center">
-        <div class="accuracy-big">${mcq.accuracy}%</div>
-        <div style="font-size:11px;color:#6b7280">Overall Accuracy</div>
-      </div>
-      <div style="flex:1">
-        <div class="info-row">
-          <div class="info-item">Total Attempts: <span>${mcq.total}</span></div>
-          <div class="info-item">Correct: <span style="color:#10B981">${mcq.correct}</span></div>
-          <div class="info-item">Wrong: <span style="color:#EF4444">${mcq.total - mcq.correct}</span></div>
+    const body = `
+      <div class="header keep">
+        <div class="photo">${photo ? `<img src="${photo}" alt="">` : `<div class="initials">${esc(initials)}</div>`}</div>
+        <div class="who">
+          <div class="name${student.name.length > 30 ? " long" : ""}">${esc(student.name)}</div>
+          <div class="meta">${meta ? `${meta}<br>` : ""}${esc(student.email)}${student.phone ? `<br>${esc(student.phone)}` : ""}</div>
         </div>
+        <div class="when">Generated on<b>${esc(generatedOn)}</b>${student.last_active ? `Last active<b>${esc(fmtDate(student.last_active))}</b>` : ""}</div>
       </div>
-    </div>
-    ${mcq.topics.length > 0 ? `
-    <h3>Topic-wise Breakdown</h3>
-    <table>
-      <thead><tr><th>Topic</th><th style="text-align:center">Attempts</th><th style="text-align:center">Correct</th><th style="text-align:center">Wrong</th><th>Accuracy</th></tr></thead>
-      <tbody>${mcqTopicsRows}</tbody>
-    </table>` : "<p style='color:#6b7280;font-size:12px'>No MCQ attempts yet.</p>"}
-  </section>
 
-  <section>
-    <h2>Coding Performance</h2>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px">${codingDiffCells}</div>
-    <div class="info-row" style="margin-bottom:12px">
-      <div class="info-item">Total Submissions: <span>${coding.total_submissions}</span></div>
-      <div class="info-item">Problems Solved: <span style="color:#10B981">${coding.problems_solved}</span></div>
-    </div>
-    ${coding.recent.length > 0 ? `
-    <h3>Recent Submissions</h3>
-    <table>
-      <thead><tr><th>Problem</th><th style="text-align:center">Difficulty</th><th style="text-align:center">Status</th><th style="text-align:center">Language</th><th style="text-align:center">Date</th></tr></thead>
-      <tbody>${recentCodingRows}</tbody>
-    </table>` : "<p style='color:#6b7280;font-size:12px'>No submissions yet.</p>"}
-  </section>
+      <section class="keep">
+        <h2>Performance Summary</h2>
+        <div class="grid">
+          ${box(student.points.toLocaleString("en-IN"), "Points")}
+          ${box(days(student.streak), "Current Streak", AMBER)}
+          ${box(days(student.longest_streak ?? 0), "Best Streak", AMBER)}
+          ${box(`${mcq.accuracy}%`, "MCQ Accuracy", PURPLE)}
+          ${box(mcq.total, "MCQ Attempts", PURPLE)}
+          ${box(coding.problems_solved, "Problems Solved", GREEN)}
+          ${box(lessons.completed, "Lessons Completed", BLUE)}
+          ${box(assignments.total, "Assignments Done", BLUE)}
+          ${box(`${assignments.avg_percentage}%`, "Avg Assignment Score", BLUE)}
+        </div>
+      </section>
 
-  <section>
-    <h2>Assignments</h2>
-    ${assignments.list.length > 0 ? `
-    <div class="info-row" style="margin-bottom:12px">
-      <div class="info-item">Total Attempted: <span>${assignments.total}</span></div>
-      <div class="info-item">Average Score: <span>${assignments.avg_percentage}%</span></div>
-    </div>
-    <table>
-      <thead><tr><th>Module</th><th style="text-align:center">Score</th><th>Progress</th><th style="text-align:center">Date</th></tr></thead>
-      <tbody>${assignmentRows}</tbody>
-    </table>` : "<p style='color:#6b7280;font-size:12px'>No assignments attempted.</p>"}
-  </section>
+      <section>
+        <div class="lead">
+          <h2>MCQ Performance</h2>
+          ${mcq.total ? facts([["Total attempts", mcq.total], ["Correct", mcq.correct], ["Wrong", mcq.total - mcq.correct]]) : `<p class="empty">No MCQ attempts yet.</p>`}
+          ${mcq.topics.length ? "<h3>Topic-wise breakdown</h3>" : ""}
+        </div>
+        ${mcq.topics.length ? table(
+          [["Topic", 34], ["Attempts", 12, true], ["Correct", 12, true], ["Wrong", 12, true], ["Accuracy", 30]],
+          mcq.topics.slice(0, 12).map((t) => [
+            esc(t.topic), esc(t.total), colored(String(t.correct), GREEN), colored(String(t.total - t.correct), RED),
+            bar(t.accuracy, t.accuracy >= 70 ? GREEN : t.accuracy >= 40 ? AMBER : RED),
+          ])) : ""}
+      </section>
 
-  <section>
-    <h2>Course Progress</h2>
-    ${lessons.courses.length > 0 ? `
-    <div class="info-item" style="margin-bottom:12px">Total Lessons Completed: <span>${lessons.completed}</span></div>
-    <table>
-      <thead><tr><th>Course</th><th style="text-align:center">Lessons</th><th>Progress</th></tr></thead>
-      <tbody>${courseRows}</tbody>
-    </table>` : "<p style='color:#6b7280;font-size:12px'>No courses started.</p>"}
-  </section>
+      <section>
+        <div class="keep">
+          <h2>Coding Performance</h2>
+          <div class="grid">${coding.difficulty_breakdown.map((d) => `<div class="cell"><div class="box">
+            <div class="val" style="color:${diffColor(d.difficulty)}">${esc(d.solved)}</div>
+            <div class="lbl">${esc(d.difficulty)} solved · ${esc(d.attempted)} attempted</div></div></div>`).join("")}</div>
+        </div>
+        <div class="lead" style="padding-top:12px">
+          ${coding.recent.length
+            ? `${facts([["Total submissions", coding.total_submissions], ["Problems solved", coding.problems_solved]])}<h3>Recent submissions</h3>`
+            : `<p class="empty">No submissions yet.</p>`}
+        </div>
+        ${coding.recent.length ? table(
+          [["Problem", 40], ["Difficulty", 14, true], ["Status", 18, true], ["Language", 13, true], ["Date", 15, true]],
+          coding.recent.map((s) => [
+            esc(s.problem_title), colored(s.difficulty, diffColor(s.difficulty)),
+            colored(s.status.replace(/_/g, " "), statusColor(s.status)), esc(s.language),
+            `<span class="muted">${esc(fmtDate(s.submitted_at))}</span>`,
+          ])) : ""}
+      </section>
 
-  <div class="footer">CareerEzi · Student Performance Report · ${generatedOn} · ${student.email} · Developed by Finity Innovations</div>
-</div>
-<script>window.onload = function(){ window.print(); window.onafterprint = function(){ window.close(); } }</script>
-</body>
-</html>`
+      <section>
+        <div class="lead">
+          <h2>Assignments</h2>
+          ${assignments.list.length
+            ? `${facts([["Total attempted", assignments.total], ["Average score", `${assignments.avg_percentage}%`]])}<div style="height:10px"></div>`
+            : `<p class="empty">No assignments attempted.</p>`}
+        </div>
+        ${assignments.list.length ? table(
+          [["Module", 41], ["Score", 14, true], ["Progress", 30], ["Date", 15, true]],
+          assignments.list.map((a) => [
+            esc(a.title ?? `Level ${a.level_id}`), `${esc(a.correct_count)}/${esc(a.total_questions)}`,
+            bar(a.percentage, a.percentage >= 80 ? GREEN : a.percentage >= 50 ? AMBER : RED),
+            `<span class="muted">${esc(fmtDate(a.completed_at))}</span>`,
+          ])) : ""}
+      </section>
 
-  const w = window.open("", "_blank", "width=900,height=700")
-  if (!w) { toast.error("Allow popups to download the report"); return }
-  w.document.write(html)
-  w.document.close()
+      <section>
+        <div class="lead">
+          <h2>Course Progress</h2>
+          ${lessons.courses.length
+            ? `${facts([["Lessons completed", lessons.completed]])}<div style="height:10px"></div>`
+            : `<p class="empty">No courses started.</p>`}
+        </div>
+        ${lessons.courses.length ? table(
+          [["Course", 56], ["Lessons", 14, true], ["Progress", 30]],
+          lessons.courses.map((c) => [esc(c.course_title), `${esc(c.completed)}/${esc(c.total)}`, bar(c.percentage, BLUE)])) : ""}
+      </section>`
+
+    // Letters and digits of any script; everything else is unsafe in some file systems
+    const filename = `Student_Report_${student.roll_number || student.id}_${student.name}`
+      .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "_").slice(0, 120)
+    await downloadHtmlPdf(filename, CSS, body, "CareerEzi · Student Performance Report · Developed by Finity Innovations")
+    toast.success("Report downloaded", { id: toastId })
+  } catch (e) {
+    console.error(e)
+    toast.error("Couldn't create the PDF. Please try again.", { id: toastId })
+  }
 }

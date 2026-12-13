@@ -162,6 +162,13 @@ export function EditStudentDialog({
           ? { description: `${plural(res.data.transfer.cancel_drive_registrations, "upcoming drive registration")} removed` }
           : undefined,
       )
+      if (res.data.email_sent === false) {
+        toast.warning("The login email could not be sent to the new address", {
+          description: "Use the resend button (key icon) on the student to send it again.",
+        })
+      } else if (res.data.email_sent) {
+        toast.info("New login details are on the way to the new email")
+      }
       invalidateBranches()   // a new branch or a transfer changes the lists
       onSaved()
       onClose()

@@ -136,7 +136,7 @@ export function BulkUploadDialog({ url, college, onClose, onUploaded }: {
             <input
               ref={inputRef}
               type="file"
-              accept=".csv,.xlsx,.xls"
+              accept=".csv,.xlsx"
               className="hidden"
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => pick(e.target.files?.[0] ?? null)}

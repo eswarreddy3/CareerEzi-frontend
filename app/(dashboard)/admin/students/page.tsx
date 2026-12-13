@@ -348,7 +348,7 @@ export default function AdminStudentsPage() {
     setDownloadingId(student.id)
     try {
       const res = await api.get(`/admin/students/${student.id}/performance`)
-      generateStudentPDF(res.data as StudentPerformance)
+      await generateStudentPDF(res.data as StudentPerformance)
     } catch {
       toast.error("Failed to load report")
     } finally {
