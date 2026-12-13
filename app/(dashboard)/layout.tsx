@@ -9,7 +9,7 @@ import { useUIStore } from "@/store/uiStore"
 import { useAuthStore } from "@/store/authStore"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
-import { homeFor, staffCanOpen } from "@/lib/permissions"
+import { homeFor, outsideOwnPages } from "@/lib/permissions"
 
 export default function DashboardLayout({
   children,
@@ -25,12 +25,12 @@ export default function DashboardLayout({
     if (needsOnboarding) router.replace("/onboarding")
   }, [needsOnboarding, router])
 
-  // Staff open only the pages ticked for them. Their saved login may hold old
-  // permissions, so read the current ones whenever the app is opened.
+  // Staff open only the pages ticked for them, vendors only /vendor. A staff
+  // member's saved login may hold old permissions, so read the current ones
+  // whenever the app is opened.
   const pathname = usePathname()
   const isStaff = useAuthStore((s) => s.user?.role === "staff")
-  const staffHome = useAuthStore((s) =>
-    s.user?.role === "staff" && !staffCanOpen(s.user, pathname) ? homeFor(s.user) : null)
+  const ownHome = useAuthStore((s) => (outsideOwnPages(s.user, pathname) ? homeFor(s.user) : null))
 
   useEffect(() => {
     if (!isStaff) return
@@ -40,10 +40,10 @@ export default function DashboardLayout({
   }, [isStaff])
 
   useEffect(() => {
-    if (staffHome) router.replace(staffHome)
-  }, [staffHome, router])
+    if (ownHome) router.replace(ownHome)
+  }, [ownHome, router])
 
-  if (needsOnboarding || staffHome) return null
+  if (needsOnboarding || ownHome) return null
 
   return (
     <div className="min-h-screen mesh-bg">

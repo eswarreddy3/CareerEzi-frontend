@@ -1,15 +1,14 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { Controller, useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import { GlassCard } from "@/components/glass-card"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
-} from "@/components/ui/dialog"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
   AlertDialogContent, AlertDialogDescription,
@@ -17,10 +16,13 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { DataTable, type Column } from "@/components/data-table"
-import { Plus, Pencil, Trash2, UserX, UserCheck, Loader2, Copy, RefreshCw } from "lucide-react"
+import { Plus, Pencil, Trash2, UserX, UserCheck } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { ModalForm } from "@/components/modal-form"
+import { TextField } from "@/components/admin/text-field"
+import { LoginDetailsDialog, PasswordField, loginFields } from "@/components/admin/login-fields"
 import { CONTENT_AREAS, CONTENT_DELETE } from "@/lib/permissions"
 
 interface Staff {
@@ -30,20 +32,6 @@ interface Staff {
   permissions: string[]
   is_active: boolean
   created_at: string | null
-}
-
-const MIN_PASSWORD = 8
-
-// No look-alike characters (0/O, 1/l/I): these get read out or typed from a message.
-function generatePassword(): string {
-  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
-  const limit = 256 - (256 % chars.length)   // drop the rest so every character is equally likely
-  let out = ""
-  while (out.length < 12) {
-    const [n] = crypto.getRandomValues(new Uint8Array(1))
-    if (n < limit) out += chars[n % chars.length]
-  }
-  return out
 }
 
 const errorText = (err: any, fallback: string) => err?.response?.data?.error || fallback
@@ -62,142 +50,78 @@ function PermissionRow({ id, label, hint, checked, onChange }: {
   )
 }
 
+const staffSchema = (editing: boolean) => z.object({
+  ...loginFields(editing),
+  permissions: z.array(z.string()).refine((p) => CONTENT_AREAS.some((a) => p.includes(a.key)), "Choose at least one area"),
+})
+type StaffValues = z.infer<ReturnType<typeof staffSchema>>
+
 /** Create when `staff` is null, otherwise edit. Mounted only while open. */
 function StaffDialog({ staff, onClose, onSaved }: {
   staff: Staff | null
   onClose: () => void
   onSaved: (s: Staff) => void
 }) {
-  const [name, setName] = useState(staff?.name ?? "")
-  const [email, setEmail] = useState(staff?.email ?? "")
-  const [permissions, setPermissions] = useState<string[]>(
-    staff?.permissions ?? CONTENT_AREAS.map((a) => a.key),
-  )
-  const [password, setPassword] = useState("")
-  const [saving, setSaving] = useState(false)
+  const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<StaffValues>({
+    resolver: zodResolver(staffSchema(!!staff)),
+    defaultValues: {
+      name: staff?.name ?? "", email: staff?.email ?? "", password: "",
+      permissions: staff?.permissions ?? CONTENT_AREAS.map((a) => a.key),
+    },
+  })
   // Set once a password was saved: the login to hand over (it can't be shown again later)
-  const [login, setLogin] = useState<{ email: string; password: string } | null>(null)
+  const [login, setLogin] = useState<{ name: string; email: string; password: string } | null>(null)
 
-  const toggle = (key: string, on: boolean) =>
-    setPermissions((prev) => (on ? [...prev, key] : prev.filter((p) => p !== key)))
-
-  const hasArea = CONTENT_AREAS.some((a) => permissions.includes(a.key))
-  const passwordOk = password.length >= MIN_PASSWORD || (!!staff && !password)
-  const ready = name.trim() && email.trim() && passwordOk && hasArea
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSaving(true)
+  const save = handleSubmit(async ({ name, email, password, permissions }) => {
     try {
       const res = staff
         ? await api.patch(`/super-admin/staff/${staff.id}`, { name, permissions, ...(password && { password }) })
         : await api.post("/super-admin/staff", { name, email, password, permissions })
       onSaved(res.data)
       toast.success(staff ? "Changes saved" : "Account created")
-      if (password) setLogin({ email: res.data.email, password })
+      if (password) setLogin({ name, email: res.data.email, password })
       else onClose()
     } catch (err) {
       toast.error(errorText(err, "Could not save"))
-    } finally {
-      setSaving(false)
     }
-  }
+  })
 
-  const copyLogin = async () => {
-    if (!login) return
-    try {
-      await navigator.clipboard.writeText(
-        `CareerEzi login\n${window.location.origin}/login\nEmail: ${login.email}\nPassword: ${login.password}`)
-      toast.success("Login details copied")
-    } catch {
-      toast.error("Could not copy. Select the text and copy it yourself.")
-    }
-  }
-
-  if (login) {
-    return (
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="bg-popover border-border text-foreground max-w-md">
-          <DialogHeader>
-            <DialogTitle className="font-serif">Login details</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Share these with {name}. The password won&apos;t be shown again, but you can set a new one any time.
-          </p>
-          <dl className="rounded-lg border border-border bg-secondary/40 p-3 space-y-2 text-sm">
-            <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="font-mono break-all">{login.email}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Password</dt><dd className="font-mono break-all">{login.password}</dd></div>
-          </dl>
-          <DialogFooter className="gap-2 flex-row justify-end pt-2">
-            <Button type="button" variant="outline" onClick={onClose} className="border-border">Done</Button>
-            <Button type="button" onClick={copyLogin} className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              <Copy className="h-4 w-4 mr-2" />Copy login details
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    )
-  }
+  if (login) return <LoginDetailsDialog {...login} onClose={onClose} />
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="bg-popover border-border text-foreground max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="font-serif">{staff ? "Edit Content Creator" : "Add Content Creator"}</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={save} className="space-y-4 mt-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-name">Full Name</Label>
-            <Input id="staff-name" value={name} onChange={(e) => setName(e.target.value)} className="bg-secondary/50" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-email">Email</Label>
-            <Input id="staff-email" type="email" value={email} disabled={!!staff}
-              onChange={(e) => setEmail(e.target.value)} className="bg-secondary/50" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="staff-password">{staff ? "New password" : "Password"}</Label>
-            <div className="flex gap-2">
-              <Input id="staff-password" value={password} onChange={(e) => setPassword(e.target.value)}
-                autoComplete="off" spellCheck={false} maxLength={72}
-                placeholder={staff ? "Leave empty to keep the current one" : `At least ${MIN_PASSWORD} characters`}
-                className="bg-secondary/50 font-mono" />
-              <Button type="button" variant="outline" onClick={() => setPassword(generatePassword())} className="border-border">
-                <RefreshCw className="h-4 w-4 mr-2" />Generate
-              </Button>
+    <ModalForm title={staff ? "Edit Content Creator" : "Add Content Creator"} isOpen onClose={onClose} onSubmit={save}
+      isLoading={isSubmitting} submitLabel={staff ? "Save" : "Create account"}>
+      <TextField id="staff-name" label="Full Name" error={errors.name?.message} {...register("name")} />
+      <TextField id="staff-email" label="Email" type="email" error={errors.email?.message}
+        {...(staff ? { value: staff.email, disabled: true } : register("email"))} />
+      <Controller control={control} name="password" render={({ field }) => (
+        <PasswordField id="staff-password" value={field.value} onChange={field.onChange} editing={!!staff} error={errors.password?.message} />
+      )} />
+
+      <Controller control={control} name="permissions" render={({ field }) => {
+        const toggle = (key: string) => (on: boolean) =>
+          field.onChange(on ? [...field.value, key] : field.value.filter((p) => p !== key))
+        return (
+          <>
+            <div className="space-y-1.5">
+              <Label>Can manage</Label>
+              <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
+                {CONTENT_AREAS.map((a) => (
+                  <PermissionRow key={a.key} id={a.key} label={a.label} hint={a.hint}
+                    checked={field.value.includes(a.key)} onChange={toggle(a.key)} />
+                ))}
+              </div>
+              {errors.permissions && <p className="text-xs text-destructive">{errors.permissions.message}</p>}
             </div>
-            {password && !passwordOk && (
-              <p className="text-xs text-destructive">Use at least {MIN_PASSWORD} characters.</p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Can manage</Label>
-            <div className="rounded-lg border border-border divide-y divide-border overflow-hidden">
-              {CONTENT_AREAS.map((a) => (
-                <PermissionRow key={a.key} id={a.key} label={a.label} hint={a.hint}
-                  checked={permissions.includes(a.key)} onChange={(on) => toggle(a.key, on)} />
-              ))}
+            <div className="rounded-lg border border-danger/30 overflow-hidden">
+              <PermissionRow id={CONTENT_DELETE} label="Can delete content"
+                hint="Delete whole courses, levels, lessons, topics, modules, problems and domains. This can erase student progress. Single questions can be deleted without it."
+                checked={field.value.includes(CONTENT_DELETE)} onChange={toggle(CONTENT_DELETE)} />
             </div>
-            {!hasArea && <p className="text-xs text-destructive">Choose at least one area.</p>}
-          </div>
-
-          <div className="rounded-lg border border-danger/30 overflow-hidden">
-            <PermissionRow id={CONTENT_DELETE} label="Can delete content"
-              hint="Delete whole courses, levels, lessons, topics, modules, problems and domains. This can erase student progress. Single questions can be deleted without it."
-              checked={permissions.includes(CONTENT_DELETE)} onChange={(on) => toggle(CONTENT_DELETE, on)} />
-          </div>
-
-          <DialogFooter className="gap-2 flex-row justify-end pt-2">
-            <Button type="button" variant="outline" onClick={onClose} className="border-border">Cancel</Button>
-            <Button type="submit" disabled={saving || !ready} className="bg-primary hover:bg-primary/90 text-primary-foreground">
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              {staff ? "Save" : "Create account"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </>
+        )
+      }} />
+    </ModalForm>
   )
 }
 

@@ -1736,8 +1736,8 @@ export default function CoursesPage() {
               Delete Course
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Delete <strong>{deleteCourse?.title}</strong>? This will also delete all its levels and lessons,
-              and remove student progress for this course. This cannot be undone.
+              Delete <strong>{deleteCourse?.title}</strong>? This also deletes its levels, lessons, questions and assignments,
+              and all student progress in it. Certificates already issued stay valid. This cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1760,7 +1760,7 @@ export default function CoursesPage() {
             <AlertDialogTitle>Delete Level</AlertDialogTitle>
             <AlertDialogDescription>
               Delete level <strong>{deleteLevel?.level.name}</strong>?
-              Its lessons will remain in the course but become unassigned.
+              Its lessons stay in the course but become unassigned. Its assignment and the students&apos; results in it are deleted.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1783,7 +1783,7 @@ export default function CoursesPage() {
             <AlertDialogTitle>Delete Lesson</AlertDialogTitle>
             <AlertDialogDescription>
               Delete lesson <strong>{deleteLesson?.lesson.title}</strong>?
-              Student progress for this lesson will also be removed.
+              Its questions and all student progress in it are deleted too.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

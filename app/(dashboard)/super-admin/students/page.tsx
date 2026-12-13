@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, useRef, type FormEvent } from "react"
-import { Plus, Upload, UserCheck, UserX, Trash2, FileText, X, Download, KeyRound, Pencil } from "lucide-react"
+import { useState, useEffect, useCallback, type FormEvent } from "react"
+import { Plus, Upload, UserCheck, UserX, Trash2, Download, KeyRound, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
@@ -32,9 +32,7 @@ import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 import { EditStudentDialog } from "@/components/admin/edit-student-dialog"
 import { BranchSelect } from "@/components/admin/branch-select"
-import {
-  NewBranchesReview, branchMapFor, newBranchKey, KEEP_NEW, type NewBranch,
-} from "@/components/admin/new-branches-review"
+import { BulkUploadDialog, downloadSampleCsv } from "@/components/admin/bulk-upload-dialog"
 import { invalidateBranches } from "@/lib/branches"
 import { apiMessage, welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus } from "@/lib/admin-students"
 
@@ -55,6 +53,8 @@ interface Student {
   is_inactive: boolean
   streak: number
   points: number
+  /** Vendor who uploaded the student; only the super admin ever sees this. */
+  added_by_vendor: string | null
   welcome_requested_at?: WelcomeStatus["welcome_requested_at"]
   welcome_sent_at?: WelcomeStatus["welcome_sent_at"]
   welcome_error?: WelcomeStatus["welcome_error"]
@@ -99,16 +99,10 @@ export default function SuperAdminStudentsPage() {
   const [selectedBranch, setSelectedBranch] = useState("")
   const [selectedSection, setSelectedSection] = useState("")
   const [selectedPassoutYear, setSelectedPassoutYear] = useState("")
-  const [bulkFile, setBulkFile] = useState<File | null>(null)
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false)
-  const [isBulkUploading, setIsBulkUploading] = useState(false)
-  // Branches the file would add (backend 409 `new_branches`) and what to do with each
-  const [newBranches, setNewBranches] = useState<NewBranch[] | null>(null)
-  const [branchChoice, setBranchChoice] = useState<Record<string, string>>({})
   const [actionLoading, setActionLoading] = useState<number | null>(null)
   const [confirm, setConfirm] = useState<StudentAction | null>(null)
   const [editing, setEditing] = useState<Student | null>(null)
-  const csvRef = useRef<HTMLInputElement>(null)
 
   // Debounce typing; any filter change goes back to page 1
   useEffect(() => {
@@ -180,68 +174,6 @@ export default function SuperAdminStudentsPage() {
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  const handleBulkUpload = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    if (!bulkFile) { toast.error("Please select a CSV or XLSX file"); return }
-    const formData = new FormData()
-    formData.append("file", bulkFile)
-    if (newBranches) {
-      // Second submit, after the new branches were reviewed
-      formData.append("confirm_branches", "1")
-      formData.append("branch_map", JSON.stringify(branchMapFor(newBranches, branchChoice)))
-    }
-    setIsBulkUploading(true)
-    try {
-      const res = await api.post("/super-admin/students/bulk-upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      })
-      const skippedCount = res.data.skipped?.length ?? 0
-      const emailFailed: string[] = res.data.email_failed ?? []
-      const rowErrors: string[] = res.data.parse_errors ?? []
-      toast.success(`${res.data.created} student${res.data.created !== 1 ? "s" : ""} created`, {
-        description: skippedCount ? `${skippedCount} skipped (already registered, or a problem in the row)` : undefined,
-      })
-      if (rowErrors.length) {
-        toast.warning(`${rowErrors.length} row${rowErrors.length !== 1 ? "s" : ""} not imported`, {
-          description: rowErrors.slice(0, 3).join(" · ") + (rowErrors.length > 3 ? ` · and ${rowErrors.length - 3} more` : ""),
-          duration: 15000,
-        })
-      }
-      invalidateBranches()
-      if (emailFailed.length) {
-        // Usually the mail provider's daily limit — the accounts exist, only the email is missing
-        toast.warning(`Login email failed for ${emailFailed.length} student${emailFailed.length !== 1 ? "s" : ""}`, {
-          description: "They show “Login email failed”. College admins can resend from their student list, or use the key icon here.",
-          duration: 15000,
-        })
-      }
-      closeBulk()
-      fetchStudents()
-    } catch (err: any) {
-      if (err?.response?.status === 409 && err.response.data?.error === "new_branches") {
-        // Nothing was created: show the new branches and let them be mapped or confirmed
-        const rows: NewBranch[] = err.response.data.new_branches ?? []
-        setNewBranches(rows)
-        setBranchChoice(Object.fromEntries(rows.map((r) => [newBranchKey(r), KEEP_NEW])))
-        return
-      }
-      const detail = err?.response?.data?.details
-      toast.error(err?.response?.data?.error || "Failed to upload file", {
-        description: detail ? (Array.isArray(detail) ? detail[0] : detail) : undefined,
-      })
-    } finally {
-      setIsBulkUploading(false)
-    }
-  }
-
-  const closeBulk = () => {
-    setIsBulkModalOpen(false)
-    setBulkFile(null)
-    setNewBranches(null)
-    setBranchChoice({})
-    if (csvRef.current) csvRef.current.value = ""
   }
 
   const handleResendLogin = async (student: Student) => {
@@ -321,7 +253,12 @@ export default function SuperAdminStudentsPage() {
       key: "college_name",
       header: "College",
       sortable: true,
-      render: (row) => <span className="text-sm text-muted-foreground">{row.college_name || "—"}</span>,
+      render: (row) => (
+        <div>
+          <p className="text-sm text-muted-foreground">{row.college_name || "—"}</p>
+          {row.added_by_vendor && <p className="text-xs text-muted-foreground">Added by {row.added_by_vendor}</p>}
+        </div>
+      ),
     },
     {
       key: "branch",
@@ -407,23 +344,6 @@ export default function SuperAdminStudentsPage() {
     },
   ]
 
-  const downloadSampleCsv = () => {
-    const rows = [
-      ["name", "email", "roll_number", "branch", "section", "passout_year", "college"],
-      ["Arjun Sharma", "arjun@example.com", "21CS001", "CSE", "A", "2025", "Sri Venkateswara Engineering College"],
-      ["Priya Menon", "priya@example.com", "21EC042", "ECE", "B", "2026", "Sri Venkateswara Engineering College"],
-      ["Rahul Kumar", "rahul@example.com", "21ME015", "MECH", "A", "2025", "Sri Venkateswara Engineering College"],
-    ]
-    const csv = rows.map((r) => r.map((v) => `"${v}"`).join(",")).join("\n")
-    const blob = new Blob([csv], { type: "text/csv" })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement("a")
-    a.href = url
-    a.download = "students_sample.csv"
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -435,7 +355,7 @@ export default function SuperAdminStudentsPage() {
           <Button
             variant="outline"
             className="border-border text-muted-foreground hover:text-foreground hover:bg-secondary/80"
-            onClick={downloadSampleCsv}
+            onClick={() => downloadSampleCsv(true)}
             title="Download sample CSV template"
           >
             <Download className="h-4 w-4 mr-2" />
@@ -680,71 +600,13 @@ export default function SuperAdminStudentsPage() {
         </div>
       </ModalForm>
 
-      {/* Bulk Upload Modal */}
-      <ModalForm
-        title="Bulk Upload Students"
-        description="Upload a CSV or XLSX file with student data."
-        isOpen={isBulkModalOpen}
-        onClose={closeBulk}
-        onSubmit={handleBulkUpload}
-        isLoading={isBulkUploading}
-        submitLabel={newBranches ? "Confirm branches & upload" : "Upload"}
-      >
-        <div className="space-y-4">
-          {/* File picker */}
-          <div className="space-y-1.5">
-            <Label className="text-foreground">File <span className="text-destructive">*</span></Label>
-            <div
-              className="rounded-lg border border-dashed border-border p-5 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
-              onClick={() => csvRef.current?.click()}
-            >
-              <input
-                ref={csvRef}
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                className="hidden"
-                onChange={(e) => { setBulkFile(e.target.files?.[0] ?? null); setNewBranches(null) }}
-              />
-              {bulkFile ? (
-                <div className="flex items-center justify-center gap-2">
-                  <FileText className="h-5 w-5 text-primary flex-shrink-0" />
-                  <span className="text-sm text-foreground font-medium truncate max-w-[220px]">{bulkFile.name}</span>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-destructive transition-colors"
-                    onClick={(e) => { e.stopPropagation(); setBulkFile(null); setNewBranches(null); if (csvRef.current) csvRef.current.value = "" }}
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <Upload className="h-7 w-7 mx-auto mb-2 text-muted-foreground" />
-                  <p className="text-sm text-muted-foreground">Click to select a <span className="text-foreground font-medium">CSV</span> or <span className="text-foreground font-medium">XLSX</span> file</p>
-                </>
-              )}
-            </div>
-          </div>
-
-          {newBranches && newBranches.length > 0 && (
-            <NewBranchesReview
-              rows={newBranches}
-              choice={branchChoice}
-              onChoice={(k, v) => setBranchChoice((c) => ({ ...c, [k]: v }))}
-            />
-          )}
-
-          {/* Required columns info */}
-          <div className="rounded-lg bg-secondary/40 border border-border px-3 py-2.5 text-xs text-muted-foreground space-y-1">
-            <p className="font-medium text-foreground">Required columns:</p>
-            <p>
-              <code className="text-primary">name</code>, <code className="text-primary">email</code>, <code className="text-primary">roll_number</code>, <code className="text-primary">branch</code>, <code className="text-primary">section</code>, <code className="text-primary">passout_year</code>, <code className="text-primary">college</code>
-            </p>
-            <p className="mt-1">Each college's branch list is built from its students, so write branches the same way every time (e.g. <code className="text-primary">CSE</code>). Spelling is tidied automatically (<code className="text-primary">cse</code>, <code className="text-primary">C.S.E</code> → <code className="text-primary">CSE</code>); a branch the college doesn't have yet is shown for confirmation before anything is saved. Rows without a branch are skipped.</p>
-            <p className="mt-1">College must match the exact name in the system. Profile photo, DOB, phone, LinkedIn and GitHub are filled by the student during onboarding. Existing emails are skipped.</p>
-          </div>
-        </div>
-      </ModalForm>
+      {isBulkModalOpen && (
+        <BulkUploadDialog
+          url="/super-admin/students/bulk-upload"
+          onClose={() => setIsBulkModalOpen(false)}
+          onUploaded={fetchStudents}
+        />
+      )}
     </div>
   )
 }

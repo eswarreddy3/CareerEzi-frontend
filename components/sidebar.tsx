@@ -42,6 +42,7 @@ import {
   Zap,
   Package,
   UserCog,
+  Handshake,
 } from "lucide-react"
 import { staffCanOpen } from "@/lib/permissions"
 import { useState } from "react"
@@ -171,6 +172,10 @@ const branchAdminNavItems: NavItem[] = [
   { href: "/feed",                  label: "College Feed", icon: Newspaper        },
 ]
 
+const vendorNavItems: NavItem[] = [
+  { href: "/vendor", label: "My Colleges", icon: Building2 },
+]
+
 const superAdminNav: SuperAdminNav = {
   standalone: [
     { href: "/super-admin",        label: "Overview",     icon: Globe     },
@@ -186,6 +191,7 @@ const superAdminNav: SuperAdminNav = {
         { href: "/super-admin/students",     label: "Students",     icon: Users          },
         { href: "/super-admin/branch-admins",label: "Branch Admins",icon: BarChart3      },
         { href: "/super-admin/staff",        label: "Content Team", icon: UserCog        },
+        { href: "/super-admin/vendors",      label: "Vendors",      icon: Handshake      },
       ],
     },
     {
@@ -222,6 +228,7 @@ const roleBadgeConfig: Record<string, { label: string; className: string }> = {
   branch_admin: { label: "Branch Admin", className: "bg-blue-500/20 text-blue-400 border-blue-500/30"          },
   super_admin:  { label: "Super Admin",  className: "bg-purple-500/20 text-purple-400 border-purple-500/30"    },
   staff:        { label: "Content Creator", className: "bg-teal-500/20 text-teal-400 border-teal-500/30"       },
+  vendor:       { label: "Vendor",       className: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30"          },
 }
 
 /* Ã¢â€â‚¬Ã¢â€â‚¬ Shared nav link class builder Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
@@ -254,6 +261,7 @@ export function Sidebar() {
   const navItems =
     role === "branch_admin" ? branchAdminNavItems
     : role === "staff" ? superAdminNav.groups.flatMap((g) => g.items).filter((i) => staffCanOpen(user, i.href))
+    : role === "vendor" ? vendorNavItems
     : studentNavItems
 
   // AI-gated nav. Capabilities are fetched once per session and cost nothing.
