@@ -24,6 +24,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { can, CONTENT_DELETE } from "@/lib/permissions"
+import { useAuthStore } from "@/store/authStore"
 import { RichText } from "@/components/rich-text"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -940,7 +942,7 @@ function ProblemRow({
   problem: CodingProblem
   modules: CodingModule[]
   onEdit: () => void
-  onDelete: () => void
+  onDelete?: () => void   // absent = no permission to delete
   onToggleActive: () => void
 }) {
   const assignedModule = modules.find(m => m.id === problem.module_id)
@@ -1009,9 +1011,11 @@ function ProblemRow({
         <Button variant="ghost" size="sm" onClick={onEdit} className="h-8 w-8 p-0">
           <Pencil className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="sm" onClick={onDelete} className="h-8 w-8 p-0 hover:text-danger">
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        {onDelete && (
+          <Button variant="ghost" size="sm" onClick={onDelete} className="h-8 w-8 p-0 hover:text-danger">
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
     </motion.div>
   )
@@ -1175,7 +1179,7 @@ function ModuleRow({
 }: {
   module: CodingModule
   onEdit: () => void
-  onDelete: () => void
+  onDelete?: () => void   // absent = no permission to delete
   onToggleActive: () => void
 }) {
   return (
@@ -1209,9 +1213,11 @@ function ModuleRow({
         <Button variant="ghost" size="sm" onClick={onEdit} className="h-8 w-8 p-0">
           <Pencil className="h-3.5 w-3.5" />
         </Button>
-        <Button variant="ghost" size="sm" onClick={onDelete} className="h-8 w-8 p-0 hover:text-danger">
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        {onDelete && (
+          <Button variant="ghost" size="sm" onClick={onDelete} className="h-8 w-8 p-0 hover:text-danger">
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
     </motion.div>
   )
@@ -1220,6 +1226,7 @@ function ModuleRow({
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function CodingProblemsAdminPage() {
+  const canDelete = can(useAuthStore((s) => s.user), CONTENT_DELETE)
   const [activeTab, setActiveTab] = useState<"problems" | "modules">("problems")
 
   // ── Problems state ──────────────────────────────────────────────────────────
@@ -1510,7 +1517,7 @@ export default function CodingProblemsAdminPage() {
                 problem={p}
                 modules={modules}
                 onEdit={() => setEditTarget(p)}
-                onDelete={() => setDeleteTarget(p)}
+                onDelete={canDelete ? () => setDeleteTarget(p) : undefined}
                 onToggleActive={() => handleToggleActive(p)}
               />
             ))}
@@ -1587,7 +1594,7 @@ export default function CodingProblemsAdminPage() {
                   key={m.id}
                   module={m}
                   onEdit={() => setEditModule(m)}
-                  onDelete={() => setDeleteModule(m)}
+                  onDelete={canDelete ? () => setDeleteModule(m) : undefined}
                   onToggleActive={() => handleToggleModule(m)}
                 />
               ))}

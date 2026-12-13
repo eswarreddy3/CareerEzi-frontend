@@ -1,13 +1,15 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
-export type UserRole = "student" | "college_admin" | "branch_admin" | "super_admin"
+export type UserRole = "student" | "college_admin" | "branch_admin" | "super_admin" | "staff"
 
 export interface User {
   id: string | number
   name: string
   email: string
   role: UserRole
+  /** staff only — see lib/permissions.ts */
+  permissions?: string[]
   college_id?: string | number
   college_name?: string
   college_logo_url?: string | null

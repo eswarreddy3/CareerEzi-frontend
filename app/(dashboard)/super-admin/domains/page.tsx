@@ -28,6 +28,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { can, CONTENT_DELETE } from "@/lib/permissions"
+import { useAuthStore } from "@/store/authStore"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -516,6 +518,7 @@ function CourseMappingModal({ domain, onClose }: {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function DomainsPage() {
+  const canDelete = can(useAuthStore((s) => s.user), CONTENT_DELETE)
   const [domains, setDomains] = useState<DomainRow[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -740,14 +743,16 @@ export default function DomainsPage() {
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button
-                            variant="ghost" size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-danger"
-                            title="Delete Domain"
-                            onClick={() => setDeleteTarget(domain)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          {canDelete && (
+                            <Button
+                              variant="ghost" size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-danger"
+                              title="Delete Domain"
+                              onClick={() => setDeleteTarget(domain)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
                         </div>
                       </td>
                     </motion.tr>

@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { can, CONTENT_DELETE } from "@/lib/permissions"
+import { useAuthStore } from "@/store/authStore"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -226,6 +228,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function AptitudeAdminPage() {
+  const canDelete = can(useAuthStore((s) => s.user), CONTENT_DELETE)
   const [topics, setTopics] = useState<TopicSummary[]>([])
   const [questions, setQuestions] = useState<AptitudeQuestion[]>([])
   const [loading, setLoading] = useState(true)
@@ -401,17 +404,19 @@ export default function AptitudeAdminPage() {
                       {topicQuestions.length} question{topicQuestions.length !== 1 ? "s" : ""}
                     </Badge>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-danger hover:text-danger/80 hover:bg-danger/10"
-                    onClick={e => {
-                      e.stopPropagation()
-                      setDeleteTarget({ type: "topic", topic: topicSummary.topic })
-                    }}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  {canDelete && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-danger hover:text-danger/80 hover:bg-danger/10"
+                      onClick={e => {
+                        e.stopPropagation()
+                        setDeleteTarget({ type: "topic", topic: topicSummary.topic })
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
                 </div>
 
                 {/* Questions table */}

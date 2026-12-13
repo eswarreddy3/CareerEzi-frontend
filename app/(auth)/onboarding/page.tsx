@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuthStore } from "@/store/authStore"
 import api from "@/lib/api"
+import { homeFor } from "@/lib/permissions"
 import { cn } from "@/lib/utils"
 import { TERMS_VERSION } from "@/lib/legal"
 import Link from "next/link"
@@ -273,12 +274,7 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     if (!token || !user) { router.replace("/login"); return }
-    if (!user.first_login) router.replace(
-      user.role === "super_admin" ? "/super-admin"
-      : user.role === "college_admin" ? "/admin"
-      : user.role === "branch_admin" ? "/branch-admin"
-      : "/dashboard"
-    )
+    if (!user.first_login) router.replace(homeFor(user))
   }, [token, user, router])
 
   const form1 = useForm<Step1>({
@@ -315,9 +311,7 @@ export default function OnboardingPage() {
       toast.success("Setup complete! Welcome to CareerEzi 🎉")
       setDone(true)
       fireSchoolPride()
-      const dest = user?.role === "branch_admin" ? "/branch-admin"
-        : user?.role === "college_admin" ? "/admin" : "/dashboard"
-      setTimeout(() => router.replace(dest), 2500)
+      setTimeout(() => router.replace(homeFor(user)), 2500)
     } catch (err: any) {
       toast.error("Setup failed", {
         description: err?.response?.data?.error || err?.response?.data?.message || "Please try again",

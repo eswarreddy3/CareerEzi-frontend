@@ -105,10 +105,11 @@ frontend/
 | /admin/leaderboard, /branch-admin/leaderboard | college_admin, branch_admin | ✅ College leaderboard (`components/admin/college-leaderboard.tsx`) |
 | /admin/placements/*, /branch-admin/placements/* (overview, drives, [id], corrections, off-campus, analytics) | college_admin, branch_admin | ✅ One set of pages: the branch-admin routes re-export the admin ones, which read `useAdminScope()` (`lib/admin-scope.ts`) for link base + HOD mode (drives read-only, no branch filter). Academic Records stays college-admin only |
 | /super-admin/* | super_admin | ✅ |
-| /super-admin/courses | super_admin | ✅ Course management (CRUD: courses, levels, lessons) |
-| /super-admin/domains | super_admin | ✅ Domain CRUD + course mapping with ordering |
-| /super-admin/aptitude | super_admin | ✅ Aptitude MCQ upload (CSV bulk import) |
-| /super-admin/coding | super_admin | ✅ Coding problems (CRUD + JSON bulk import) |
+| /super-admin/staff | super_admin | ✅ Content Team: create content creators (role `staff`) and tick what each may manage |
+| /super-admin/courses | super_admin, staff with that permission | ✅ Course management (CRUD: courses, levels, lessons) |
+| /super-admin/domains | super_admin, staff with that permission | ✅ Domain CRUD + course mapping with ordering |
+| /super-admin/aptitude | super_admin, staff with that permission | ✅ Aptitude MCQ upload (CSV bulk import) |
+| /super-admin/coding | super_admin, staff with that permission | ✅ Coding problems (CRUD + JSON bulk import) |
 | /super-admin/jobs | super_admin | ✅ Job management |
 
 ## State Management
@@ -139,12 +140,15 @@ frontend/
 | `student` | Dashboard, Learn, Practice MCQ, Assignments, Coding, Code Lab, Company Prep, Domain Programs, Jobs, College Feed, Leaderboard, Resume Builder, Profile |
 | `college_admin` | Dashboard, Students, Analytics, College Feed |
 | `super_admin` | Overview *(standalone)* + 3 collapsible groups — see below |
+| `staff` | Only the content pages ticked for them (filtered from `superAdminNav`) |
+
+**Staff permissions** live in `lib/permissions.ts` (same keys as the backend, which enforces them): `can(user, key)` to show or hide a control, `staffCanOpen` for the page guard in `app/(dashboard)/layout.tsx`, `homeFor(user)` for every "where does this user land" redirect. Hide whole-item delete buttons behind `can(user, CONTENT_DELETE)`.
 
 **Super Admin nav groups** (`components/sidebar.tsx` — `superAdminNav`):
 
 | Group | Items |
 |-------|-------|
-| People & Colleges | Colleges, Students, Branch Admins |
+| People & Colleges | Colleges, Plans, Students, Branch Admins, Content Team |
 | Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems |
 | Jobs & Feedback | Job Postings, Feedback |
 

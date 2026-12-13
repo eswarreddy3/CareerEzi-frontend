@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label"
 import { useAuthStore, type User } from "@/store/authStore"
 import Link from "next/link"
 import api from "@/lib/api"
+import { homeFor } from "@/lib/permissions"
 
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -62,10 +63,7 @@ export default function LoginPage() {
 
   const redirectByUser = (user: User) => {
     if (user.first_login)              return router.replace("/onboarding")
-    if (user.role === "super_admin")   return router.replace("/super-admin")
-    if (user.role === "college_admin") return router.replace("/admin")
-    if (user.role === "branch_admin")  return router.replace("/branch-admin")
-    router.replace("/dashboard")
+    router.replace(homeFor(user))
   }
 
   return (

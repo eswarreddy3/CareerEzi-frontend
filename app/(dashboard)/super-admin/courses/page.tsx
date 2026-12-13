@@ -26,6 +26,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { can, CONTENT_DELETE } from "@/lib/permissions"
+import { useAuthStore } from "@/store/authStore"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -858,6 +860,7 @@ function MCQManagePanel({ lesson, onClose, onUploadClick, onChanged }: {
   const [loading, setLoading]       = useState(true)
   const [search, setSearch]         = useState("")
   const [deleteTarget, setDeleteTarget] = useState<MCQQuestionRow | null>(null)
+  const canDelete = can(useAuthStore((s) => s.user), CONTENT_DELETE)
   const [clearConfirm, setClearConfirm] = useState(false)
   const [deleting, setDeleting]     = useState(false)
   const [expandedId, setExpandedId] = useState<number | null>(null)
@@ -957,7 +960,7 @@ function MCQManagePanel({ lesson, onClose, onUploadClick, onChanged }: {
             >
               <Upload className="h-3.5 w-3.5" />Upload More
             </Button>
-            {questions.length > 0 && (
+            {canDelete && questions.length > 0 && (
               <Button
                 size="sm"
                 variant="outline"
@@ -1142,6 +1145,7 @@ function MCQManagePanel({ lesson, onClose, onUploadClick, onChanged }: {
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
 export default function CoursesPage() {
+  const canDelete = can(useAuthStore((s) => s.user), CONTENT_DELETE)
   const [courses, setCourses]             = useState<CourseRow[]>([])
   const [loading, setLoading]             = useState(true)
   const [selectedId, setSelectedId]       = useState<string | null>(null)
@@ -1418,11 +1422,13 @@ export default function CoursesPage() {
                           onClick={() => setCourseModal(selected)}>
                           <Pencil className="h-3.5 w-3.5 mr-1.5" />Edit
                         </Button>
-                        <Button size="sm" variant="outline"
-                          className="border-danger/30 text-danger hover:bg-danger/10 h-8"
-                          onClick={() => setDeleteCourse(selected)}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        {canDelete && (
+                          <Button size="sm" variant="outline"
+                            className="border-danger/30 text-danger hover:bg-danger/10 h-8"
+                            onClick={() => setDeleteCourse(selected)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                       </div>
                     </div>
 
@@ -1510,11 +1516,13 @@ export default function CoursesPage() {
                                 onClick={() => setLevelModal({ courseId: selected.id, level })}>
                                 <Pencil className="h-3 w-3" />
                               </Button>
-                              <Button size="sm" variant="ghost"
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-danger"
-                                onClick={() => setDeleteLevel({ courseId: selected.id, level })}>
-                                <Trash2 className="h-3 w-3" />
-                              </Button>
+                              {canDelete && (
+                                <Button size="sm" variant="ghost"
+                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-danger"
+                                  onClick={() => setDeleteLevel({ courseId: selected.id, level })}>
+                                  <Trash2 className="h-3 w-3" />
+                                </Button>
+                              )}
                             </div>
                           </div>
 
@@ -1580,11 +1588,13 @@ export default function CoursesPage() {
                                           })}>
                                           <Pencil className="h-3 w-3" />
                                         </Button>
-                                        <Button size="sm" variant="ghost"
-                                          className="h-6 w-6 p-0 text-muted-foreground hover:text-danger"
-                                          onClick={() => setDeleteLesson({ courseId: selected.id, lesson })}>
-                                          <Trash2 className="h-3 w-3" />
-                                        </Button>
+                                        {canDelete && (
+                                          <Button size="sm" variant="ghost"
+                                            className="h-6 w-6 p-0 text-muted-foreground hover:text-danger"
+                                            onClick={() => setDeleteLesson({ courseId: selected.id, lesson })}>
+                                            <Trash2 className="h-3 w-3" />
+                                          </Button>
+                                        )}
                                       </div>
                                     </div>
                                   ))

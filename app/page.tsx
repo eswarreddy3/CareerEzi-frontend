@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useAuthStore } from "@/store/authStore"
+import { homeFor } from "@/lib/permissions"
 import {
   motion, useInView, useScroll, useTransform,
   AnimatePresence, useMotionValue, useSpring,
@@ -709,12 +710,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (!token || !user) return
     if (user.first_login) { router.replace("/onboarding"); return }
-    router.replace(
-      user.role === "super_admin" ? "/super-admin"
-      : user.role === "college_admin" ? "/admin"
-      : user.role === "branch_admin" ? "/branch-admin"
-      : "/dashboard"
-    )
+    router.replace(homeFor(user))
   }, [token, user, router])
 
   const scrollTo = (id: string) => {
