@@ -99,6 +99,7 @@ const studentNavBlocks: StudentNavBlock[] = [
       { href: "/assignments",  label: "Assignments",  icon: ClipboardList },
     ],
   },
+  { type: "item", item: { href: "/exams",           label: "Exams",           icon: FileCheck2     }, color: "indigo", highlight: true },
   {
     type: "section", id: "coding", label: "Coding", icon: Code2, color: "violet",
     items: [
@@ -143,6 +144,7 @@ const collegeAdminTop: NavItem[] = [
   { href: "/admin/students",  label: "Students",  icon: Users            },
   { href: "/admin/analytics", label: "Analytics", icon: BarChart3        },
   { href: "/admin/readiness", label: "Placement Readiness", icon: Gauge  },
+  { href: "/admin/exams",     label: "Exams",     icon: FileCheck2       },
   { href: "/admin/leaderboard", label: "Leaderboard", icon: Trophy       },
 ]
 const collegeAdminGroups: NavGroup[] = [
@@ -166,6 +168,7 @@ const branchAdminNavItems: NavItem[] = [
   { href: "/branch-admin",          label: "Dashboard",    icon: LayoutDashboard, exact: true },
   { href: "/branch-admin/students", label: "Students",     icon: Users            },
   { href: "/branch-admin/readiness", label: "Placement Readiness", icon: Gauge   },
+  { href: "/branch-admin/exams",    label: "Exams",        icon: FileCheck2       },
   { href: "/branch-admin/leaderboard", label: "Leaderboard", icon: Trophy        },
   { href: "/branch-admin/placements", label: "Placement Cell", icon: GraduationCap, exact: true },
   { href: "/branch-admin/placements/analytics", label: "Placement Reports", icon: BarChart3 },
@@ -202,7 +205,7 @@ const superAdminNav: SuperAdminNav = {
         { href: "/super-admin/domains",  label: "Domain Programs",    icon: Layers    },
         { href: "/super-admin/aptitude", label: "Aptitude Questions", icon: Calculator },
         { href: "/super-admin/coding",   label: "Coding Problems",    icon: Code2     },
-        { href: "/super-admin/exams",    label: "Exam Papers",        icon: FileCheck2 },
+        { href: "/super-admin/exams",    label: "Exams",              icon: FileCheck2 },
       ],
     },
     {

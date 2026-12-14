@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { ImageField } from "@/components/exams/image-field"
 import { PassageDialog } from "@/components/exams/passage-dialog"
-import { DIFFICULTIES, errorText, type ExamMeta, type ExamQuestion, type Passage } from "@/lib/exams"
+import { DIFFICULTIES, errorText, type ExamMeta, type ExamQuestion, type Passage, type QuestionFields } from "@/lib/exams"
 import api from "@/lib/api"
 
 const MAX_OPTIONS = 6
@@ -41,12 +41,16 @@ type Values = z.infer<typeof schema>
 
 const NO_PASSAGE = "none"
 
-/** Create when `question` is null, otherwise edit. Mounted only while open. */
-export function QuestionDialog({ question, meta, onClose, onSaved }: {
+/**
+ * Create when `question` is null, otherwise edit. Mounted only while open.
+ * Saves to the bank, unless `onKeep` takes the fields (an exam's own copy of the question).
+ */
+export function QuestionDialog({ question, meta, onClose, onSaved, onKeep }: {
   question: ExamQuestion | null
   meta: ExamMeta | null
   onClose: () => void
-  onSaved: (q: ExamQuestion) => void
+  onSaved?: (q: ExamQuestion) => void
+  onKeep?: (fields: QuestionFields) => void
 }) {
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isSubmitting, isSubmitted } } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -63,7 +67,9 @@ export function QuestionDialog({ question, meta, onClose, onSaved }: {
   const [addingPassage, setAddingPassage] = useState(false)
 
   useEffect(() => {
+    if (onKeep) return       // the passage can't be changed there
     api.get("/exam-bank/sets").then((r) => setPassages(r.data)).catch(() => {})
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const options = watch("options")
@@ -82,12 +88,17 @@ export function QuestionDialog({ question, meta, onClose, onSaved }: {
     setOptions(options.filter((_, n) => n !== i), correct === i ? -1 : correct > i ? correct - 1 : correct)
 
   const save = handleSubmit(async (values) => {
+    if (onKeep) {
+      onKeep(values)
+      onClose()
+      return
+    }
     try {
       const { data } = question
         ? await api.patch(`/exam-bank/questions/${question.id}`, values)
         : await api.post("/exam-bank/questions", values)
       toast.success(question ? "Question saved" : "Question added")
-      onSaved(data)
+      onSaved?.(data)
       onClose()
     } catch (err) {
       toast.error(errorText(err, "Could not save the question"))
@@ -102,8 +113,8 @@ export function QuestionDialog({ question, meta, onClose, onSaved }: {
   return (
     <>
       <ModalForm title={question ? "Edit Question" : "Add Question"} isOpen onClose={onClose} onSubmit={save}
-        description={question?.papers ? `Used in ${question.papers} paper${question.papers === 1 ? "" : "s"}. They will all get this change.` : undefined}
-        isLoading={isSubmitting || uploading} submitLabel="Save question">
+        description={onKeep ? "Changes only this exam. The question bank stays as it is." : question?.papers ? `Used in ${question.papers} paper${question.papers === 1 ? "" : "s"}. They will all get this change.` : undefined}
+        isLoading={isSubmitting || uploading} submitLabel={onKeep ? "Keep changes" : "Save question"}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
             <Label htmlFor="q-category">Category</Label>
@@ -132,7 +143,7 @@ export function QuestionDialog({ question, meta, onClose, onSaved }: {
           <TextField id="q-subtopic" label="Sub-topic (optional)" error={errors.sub_topic?.message} {...register("sub_topic")} />
         </div>
 
-        <div className="space-y-1.5">
+        {!onKeep && <div className="space-y-1.5">
           <Label htmlFor="q-passage">Shared passage</Label>
           <div className="flex gap-2">
             <Controller control={control} name="set_id" render={({ field }) => (
@@ -150,7 +161,7 @@ export function QuestionDialog({ question, meta, onClose, onSaved }: {
               <Plus className="h-4 w-4 mr-1" />New
             </Button>
           </div>
-        </div>
+        </div>}
 
         <div className="space-y-1.5">
           <Label htmlFor="q-question">Question</Label>

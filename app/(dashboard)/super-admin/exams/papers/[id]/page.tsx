@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { AlertTriangle, ArrowLeft as Left, ArrowRight as Right, CheckCircle2, Eye, Plus, Trash2, XCircle } from "lucide-react"
+import { Eye } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ConfirmDialog, type Confirmation } from "@/components/admin/confirm-dialog"
@@ -13,17 +13,15 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { CheckList } from "@/components/exams/check-list"
 import { NumberInput } from "@/components/exams/number-input"
-import { QuestionDialog } from "@/components/exams/question-dialog"
-import { QuestionPicker } from "@/components/exams/question-picker"
-import { SectionEditor } from "@/components/exams/section-editor"
+import { SectionsPanel } from "@/components/exams/sections-panel"
 import {
   errorText, paperTotals, STATUS_CHIP, useExamMeta,
-  type ExamQuestion, type PaperDetail, type PaperSection, type PaperStatus,
+  type ExamQuestion, type PaperDetail, type PaperStatus,
 } from "@/lib/exams"
 import { can, CONTENT_DELETE, EXAMS_PUBLISH } from "@/lib/permissions"
 import { useAuthStore } from "@/store/authStore"
-import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 
 const LIST = "/super-admin/exams"
@@ -39,27 +37,6 @@ const toBody = (p: PaperDetail) => ({
   })),
 })
 
-const newSection = (n: number): PaperSection => ({
-  name: `Section ${n}`, duration_mins: null, marks: 1, negative_marks: 0,
-  shuffle_questions: true, shuffle_options: true, pick_count: null, questions: [],
-})
-
-function CheckList({ check }: { check: PaperDetail["check"] }) {
-  return (
-    <ul className="space-y-1.5 text-sm">
-      {check.errors.map((e) => (
-        <li key={e} className="flex gap-2 text-foreground"><XCircle className="h-4 w-4 mt-0.5 flex-shrink-0 text-danger" />{e}</li>
-      ))}
-      {check.warnings.map((w) => (
-        <li key={w} className="flex gap-2 text-foreground"><AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0 text-warning" />{w}</li>
-      ))}
-      {!check.errors.length && (
-        <li className="flex gap-2 text-foreground"><CheckCircle2 className="h-4 w-4 mt-0.5 flex-shrink-0 text-success" />Nothing is missing</li>
-      )}
-    </ul>
-  )
-}
-
 export default function PaperPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
@@ -71,8 +48,6 @@ export default function PaperPage() {
   const [paper, setPaper] = useState<PaperDetail | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [open, setOpen] = useState(0)                    // index of the section being edited
-  const [dialog, setDialog] = useState<"picker" | ExamQuestion | null>(null)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
 
   const show = (p: PaperDetail) => { setSaved(p); setPaper(p) }
@@ -92,11 +67,7 @@ export default function PaperPage() {
 
   const editable = paper.status === "draft"
   const totals = paperTotals(paper)
-  const current = Math.min(open, paper.sections.length - 1)
-  const section = paper.sections[current]
   const set = (patch: Partial<PaperDetail>) => setPaper((p) => p && { ...p, ...patch })
-  const setSection = (index: number, patch: Partial<PaperSection>) =>
-    setPaper((p) => p && { ...p, sections: p.sections.map((s, i) => (i === index ? { ...s, ...patch } : s)) })
 
   const failed = (err: any, fallback: string) => {
     if (err?.response?.data?.code === "stale") {
@@ -143,25 +114,6 @@ export default function PaperPage() {
     }
   }
 
-  const moveSection = (by: 1 | -1) => {
-    const sections = [...paper.sections]
-    ;[sections[current], sections[current + by]] = [sections[current + by], sections[current]]
-    set({ sections })
-    setOpen(current + by)
-  }
-  const removeSection = () => {
-    setConfirm(null)
-    set({ sections: paper.sections.filter((_, i) => i !== current) })
-    setOpen(Math.max(0, current - 1))
-  }
-  const moveQuestions = (ids: Set<number>, target: number) => {
-    const moving = section.questions.filter((q) => ids.has(q.question.id))
-    set({
-      sections: paper.sections.map((s, i) =>
-        i === current ? { ...s, questions: s.questions.filter((q) => !ids.has(q.question.id)) }
-          : i === target ? { ...s, questions: [...s.questions, ...moving] } : s),
-    })
-  }
   // A question is saved straight to the bank: refresh it in both copies, so it isn't an unsaved change
   const questionSaved = (q: ExamQuestion) => {
     const refresh = (p: PaperDetail | null) => p && {
@@ -275,47 +227,8 @@ export default function PaperPage() {
           </GlassCard>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {paper.sections.map((s, i) => (
-            // Not a form control, so a paper that can't be edited can still be read section by section
-            <a key={i} role="button" tabIndex={0} aria-pressed={i === current} onClick={() => setOpen(i)}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(i) } }}
-              className={cn("cursor-pointer rounded-lg border px-3 py-1.5 text-sm transition-colors",
-                i === current ? "border-primary bg-primary/10 text-primary font-medium" : "border-border text-muted-foreground hover:text-foreground")}>
-              {s.name || "Unnamed section"} ({s.questions.length})
-            </a>
-          ))}
-          {editable && (
-            <>
-              <Button type="button" variant="outline" size="sm" className="border-border"
-                onClick={() => { setOpen(paper.sections.length); set({ sections: [...paper.sections, newSection(paper.sections.length + 1)] }) }}>
-                <Plus className="h-4 w-4 mr-1" />Add section
-              </Button>
-              {section && (
-                <div className="ml-auto flex gap-1">
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Move section earlier" title="Move section earlier"
-                    disabled={current === 0} onClick={() => moveSection(-1)}><Left className="h-4 w-4" /></Button>
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Move section later" title="Move section later"
-                    disabled={current === paper.sections.length - 1} onClick={() => moveSection(1)}><Right className="h-4 w-4" /></Button>
-                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8 hover:text-danger" aria-label="Remove section" title="Remove section"
-                    onClick={() => (section.questions.length ? setConfirm({
-                      title: "Remove section?", text: `"${section.name}" and its ${section.questions.length} questions leave this paper. The questions stay in the bank.`,
-                      label: "Remove", tone: "danger", run: removeSection,
-                    }) : removeSection())}><Trash2 className="h-4 w-4" /></Button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {section ? (
-          <SectionEditor key={current} section={section} ownTimer={paper.timer_mode === "section"} editable={editable}
-            otherSections={paper.sections.map((s, index) => ({ index, name: s.name })).filter((s) => s.index !== current)}
-            onChange={(patch) => setSection(current, patch)} onMoveTo={moveQuestions}
-            onAddQuestions={() => setDialog("picker")} onEditQuestion={setDialog} />
-        ) : (
-          <GlassCard className="py-12 text-center text-sm text-muted-foreground">Add a section such as Aptitude or Technical to start.</GlassCard>
-        )}
+        <SectionsPanel sections={paper.sections} ownTimer={paper.timer_mode === "section"} editable={editable} meta={meta}
+          onChange={(sections) => set({ sections })} onQuestionSaved={questionSaved} />
       </fieldset>
 
       {editable && (
@@ -323,16 +236,6 @@ export default function PaperPage() {
           onDiscard={() => setPaper(saved)} onSave={save} />
       )}
 
-      {dialog === "picker" && section && (
-        <QuestionPicker sectionName={section.name} meta={meta} onClose={() => setDialog(null)}
-          inPaper={new Set(paper.sections.flatMap((s) => s.questions.map((q) => q.question.id)))}
-          onAdd={(questions) => setSection(current, {
-            questions: [...section.questions, ...questions.map((question) => ({ question, marks: null, negative_marks: null, is_fixed: false }))],
-          })} />
-      )}
-      {dialog && dialog !== "picker" && (
-        <QuestionDialog question={dialog} meta={meta} onClose={() => setDialog(null)} onSaved={questionSaved} />
-      )}
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
       {guard.dialog}
     </div>

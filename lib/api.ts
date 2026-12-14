@@ -86,7 +86,8 @@ export function onApiMutation(listener: MutationListener): () => void {
 const WRITE_METHODS = new Set(["post", "put", "patch", "delete"])
 
 let isRefreshing = false
-let refreshQueue: ((token: string) => void)[] = []
+// Requests waiting for the new token; null = it could not be renewed
+let refreshQueue: ((token: string | null) => void)[] = []
 
 api.interceptors.response.use(
   (res) => {
@@ -123,8 +124,9 @@ api.interceptors.response.use(
 
       // If a refresh is already in flight, queue this request
       if (isRefreshing) {
-        return new Promise((resolve) => {
-          refreshQueue.push((newToken: string) => {
+        return new Promise((resolve, reject) => {
+          refreshQueue.push((newToken) => {
+            if (!newToken) return reject(error)
             error.config.headers.Authorization = `Bearer ${newToken}`
             resolve(api(error.config))
           })
@@ -138,6 +140,7 @@ api.interceptors.response.use(
         const { token: newAccess, refreshToken: newRefresh } = res.data
         // User logged out while the refresh was in flight — don't resurrect the session
         if (!getRefreshToken()) {
+          refreshQueue.forEach((cb) => cb(null))
           refreshQueue = []
           return Promise.reject(error)
         }
@@ -150,8 +153,12 @@ api.interceptors.response.use(
         // Retry the original request with the new token
         error.config.headers.Authorization = `Bearer ${newAccess}`
         return api(error.config)
-      } catch {
+      } catch (refreshError) {
+        refreshQueue.forEach((cb) => cb(null))
         refreshQueue = []
+        // No answer at all means the internet dropped, not that the session ended:
+        // signing out here would throw a student out of a running exam
+        if (axios.isAxiosError(refreshError) && !refreshError.response) return Promise.reject(refreshError)
         clearAuth()
         return Promise.reject(error)
       } finally {

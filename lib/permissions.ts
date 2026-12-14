@@ -13,7 +13,9 @@ export const CONTENT_AREAS = [
 export const CONTENT_DELETE = "content.delete"
 /** Make exam papers ready, reopen and archive them. Super admin and exam managers; can't be ticked for staff. */
 export const EXAMS_PUBLISH = "exams.publish"
-const EXAM_MANAGER_PERMISSIONS = ["content.exams", EXAMS_PUBLISH]
+/** Give a paper to students. Super admin and exam managers. It never opens results. */
+export const EXAMS_CONDUCT = "exams.conduct"
+const EXAM_MANAGER_PERMISSIONS = ["content.exams", EXAMS_PUBLISH, EXAMS_CONDUCT]
 
 type Viewer = Pick<User, "role" | "permissions"> | null | undefined
 

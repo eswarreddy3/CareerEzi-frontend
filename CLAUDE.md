@@ -107,6 +107,10 @@ frontend/
 | /super-admin/* | super_admin | ✅ |
 | /super-admin/staff | super_admin | ✅ Team: create content creators (role `staff`, tick what each may manage) and exam managers (role `exam_manager`, fixed access) |
 | /super-admin/exams, /super-admin/exams/papers/[id], …/preview | super_admin, exam_manager, staff with that permission | ✅ Exam bank: questions, shared passages, paper builder, student preview (`components/exams/`, `lib/exams.ts`). `paperTotals` mirrors the backend's `totals` |
+| /super-admin/exams/conduct/[id] (+ /preview, /results) | super_admin, exam_manager (results: exam_manager only) | ✅ One exam: details, students, settings, its own copy of the questions, and what can change after it starts |
+| /admin/exams, /branch-admin/exams (+ /[id]) | college_admin, branch_admin | ✅ Exam results (`components/exams/exam-results*.tsx`), CSV download |
+| /exams, /exams/[id], /exams/[id]/result | student | ✅ Own exams, rules and camera/mic check, result with answer review |
+| /exam/[id] (immersive) | student | ✅ Exam room. `hooks/use-exam-room.ts` saves answers (browser first, then server, retried) and shows the server's clock; `hooks/use-exam-media.ts` only keeps camera and mic on, nothing is recorded or sent |
 | /super-admin/vendors, /super-admin/vendors/[id] | super_admin | ✅ Vendors: their logins, colleges, and per-college upload permission + student limit |
 | /vendor, /vendor/colleges/[id] | vendor | ✅ The vendor's colleges, students + progress, student upload (where allowed), and an Access tab (what the college's students can open, never the plan or price). No placements; college admins are never told a vendor exists |
 | /super-admin/courses | super_admin, staff with that permission | ✅ Course management (CRUD: courses, levels, lessons) |
@@ -144,7 +148,7 @@ frontend/
 | `college_admin` | Dashboard, Students, Analytics, College Feed |
 | `super_admin` | Overview *(standalone)* + 3 collapsible groups — see below |
 | `staff` | Only the content pages ticked for them (filtered from `superAdminNav`) |
-| `exam_manager` | Exam Papers |
+| `exam_manager` | Exams |
 | `vendor` | My Colleges |
 
 **Staff permissions** live in `lib/permissions.ts` (same keys as the backend, which enforces them): `can(user, key)` to show or hide a control, `outsideOwnPages` for the page guard in `app/(dashboard)/layout.tsx` (staff: ticked pages, vendor: `/vendor/*`), `homeFor(user)` for every "where does this user land" redirect. Hide whole-item delete buttons behind `can(user, CONTENT_DELETE)`.
@@ -156,7 +160,7 @@ frontend/
 | Group | Items |
 |-------|-------|
 | People & Colleges | Colleges, Plans, Students, Branch Admins, Team, Vendors |
-| Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems, Exam Papers |
+| Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems, Exams |
 | Jobs & Feedback | Job Postings, Feedback |
 
 - Groups default open when the active route is inside them; chevron rotates on expand/collapse.

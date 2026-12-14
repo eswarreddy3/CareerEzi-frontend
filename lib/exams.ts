@@ -36,6 +36,9 @@ export interface ExamQuestion {
   papers?: number
 }
 
+/** What the question form sends. */
+export type QuestionFields = Omit<ExamQuestion, "id" | "set" | "is_active" | "papers"> & { set_id: number | null }
+
 export interface ExamMeta {
   categories: string[]
   topics: { category: string; topic: string; questions: number }[]
@@ -67,6 +70,8 @@ export interface PaperItem {
   marks: number | null
   negative_marks: number | null
   is_fixed: boolean
+  /** In an exam: the wording was changed here and isn't saved yet. */
+  edit?: QuestionFields
 }
 
 export interface PaperSection {
@@ -105,26 +110,151 @@ export function paperTotals(p: Pick<PaperDetail, "timer_mode" | "duration_mins" 
   return { questions, marks: Math.round(marks * 100) / 100, minutes }
 }
 
-/** The paper as one student sees it: no answers. */
+/** A question as a student sees it: no answer. */
+export interface StudentQuestion {
+  id: number
+  passage: Passage | null
+  question: string
+  image_url: string | null
+  /** `id` is the option's place in the stored question, whatever order it is shown in */
+  options: { id: number; text: string }[]
+  marks: number
+  negative_marks: number
+}
+
+export interface StudentSection<Q = StudentQuestion> {
+  name: string
+  duration_mins: number | null
+  questions: Q[]
+}
+
 export interface StudentPaper {
   title: string
   instructions: string | null
   timer_mode: "whole" | "section"
   totals: Totals
-  sections: {
-    name: string
-    duration_mins: number | null
-    questions: {
-      id: number
-      passage: Passage | null
-      question: string
-      image_url: string | null
-      /** `id` is the option's place in the stored question, whatever order it is shown in */
-      options: { id: number; text: string }[]
-      marks: number
-      negative_marks: number
-    }[]
-  }[]
+  sections: StudentSection[]
+}
+
+// ── Exams: a paper given to students ─────────────────────────────────────────
+
+/** Same keys and choices as SETTINGS in the backend's services/exams.py. */
+export interface ExamSettings {
+  camera: boolean
+  mic: boolean
+  no_device: "allow" | "block"
+  device_lost: "hide" | "note"
+  block_copy: boolean
+  full_screen: boolean
+  tab_switch: "ignore" | "count" | "submit"
+  tab_limit: number
+  results_open: "after_end" | "on_submit" | "manual"
+  show_answers: boolean
+}
+
+export interface ExamType { id: number; name: string }
+
+export interface ConductMeta {
+  colleges: { id: number; name: string }[]
+  types: ExamType[]
+  presets: { key: string; name: string; settings: ExamSettings }[]
+}
+
+export type ExamPhase = "draft" | "upcoming" | "live" | "ended" | "cancelled"
+export const PHASE_CHIP: Record<ExamPhase, { label: string; className: string }> = {
+  draft: { label: "Draft", className: "chip chip-warning" },
+  upcoming: { label: "Upcoming", className: "chip chip-primary" },
+  live: { label: "Open now", className: "chip chip-success" },
+  ended: { label: "Closed", className: "chip chip-neutral" },
+  cancelled: { label: "Cancelled", className: "chip chip-danger" },
+}
+
+/** {} / [] = no limit; null = every section of the branch. */
+export interface ExamTargets { branches: Record<string, string[] | null>; passout_years: number[] }
+
+export interface ExamSummary {
+  id: number
+  title: string
+  type: ExamType | null
+  college: { id: number; name: string }
+  phase: ExamPhase
+  starts_at: string | null
+  ends_at: string | null
+  totals: Totals
+  targets: ExamTargets
+  started: number
+  finished: number
+}
+
+export interface ExamDetail extends ExamSummary {
+  invited: number
+  instructions: string | null
+  timer_mode: "whole" | "section"
+  duration_mins: number | null
+  settings: ExamSettings
+  sections: PaperSection[]
+  check: PaperDetail["check"]
+  paper: { id: number; title: string; status: PaperStatus } | null
+  is_modified: boolean
+  adjustments: Record<string, "cancel" | "full">
+  results_released: boolean
+  results_open: boolean
+  log: { at: string; by: string; text: string }[]
+  version: number
+}
+
+export type StudentExamState = "upcoming" | "open" | "in_progress" | "submitted" | "missed"
+
+export interface StudentExam {
+  id: number
+  title: string
+  type: ExamType | null
+  totals: Totals
+  starts_at: string
+  ends_at: string
+  state: StudentExamState
+  results_open: boolean
+}
+
+export const STATE_CHIP: Record<StudentExamState, { label: string; className: string }> = {
+  upcoming: { label: "Upcoming", className: "chip chip-primary" },
+  open: { label: "Not started", className: "chip chip-success" },
+  in_progress: { label: "In progress", className: "chip chip-warning" },
+  submitted: { label: "Submitted", className: "chip chip-neutral" },
+  missed: { label: "Missed", className: "chip chip-danger" },
+}
+
+export const examHref = (e: StudentExam) => (e.state === "submitted" ? `/exams/${e.id}/result` : `/exams/${e.id}`)
+
+export interface StudentExamDetail extends StudentExam {
+  instructions: string | null
+  timer_mode: "whole" | "section"
+  sections: { name: string; minutes: number | null; questions: number }[]
+  settings: ExamSettings
+  now: string
+}
+
+export const formatWhen = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "Not set"
+
+/** A date and time for <input type="datetime-local">, in this computer's time zone. */
+export function toLocalInput(iso: string | null): string {
+  if (!iso) return ""
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+}
+
+/** The same shape the server sends, so an unchanged value isn't an unsaved change. */
+export const fromLocalInput = (value: string): string | null =>
+  value ? new Date(value).toISOString().replace(/\.\d{3}Z$/, "Z") : null
+
+export function useConductMeta() {
+  const [meta, setMeta] = useState<ConductMeta | null>(null)
+  const reload = useCallback(() => {
+    api.get("/exam-manage/meta").then((r) => setMeta(r.data)).catch(() => {})
+  }, [])
+  useEffect(reload, [reload])
+  return { meta, reload }
 }
 
 const BACKEND = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/api$/, "")
@@ -154,6 +284,7 @@ export function usePagedList<T>(url: string, key: string, params: Record<string,
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(startSize)
   const [total, setTotal] = useState(0)
+  const [answer, setAnswer] = useState<any>(null)
   const [pages, setPages] = useState(0)
   const latest = useRef(0)
 
@@ -171,6 +302,7 @@ export function usePagedList<T>(url: string, key: string, params: Record<string,
       const { data } = await api.get(url, { params: { ...JSON.parse(query), page, per_page: pageSize } })
       if (request !== latest.current) return
       setRows(data[key])
+      setAnswer(data)
       setTotal(data.total)
       setPages(data.pages)
       setFailed(false)
@@ -186,6 +318,8 @@ export function usePagedList<T>(url: string, key: string, params: Record<string,
 
   return {
     rows, loading, failed, reload: load,
+    /** The whole last answer, for anything sent next to the rows. */
+    data: answer,
     paging: {
       page, pages, total, pageSize, onPageChange: setPage,
       onPageSizeChange: (n: number) => { setPageSize(n); setPage(1) },
