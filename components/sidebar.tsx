@@ -43,6 +43,7 @@ import {
   Package,
   UserCog,
   Handshake,
+  FileCheck2,
 } from "lucide-react"
 import { staffCanOpen } from "@/lib/permissions"
 import { useState } from "react"
@@ -190,7 +191,7 @@ const superAdminNav: SuperAdminNav = {
         { href: "/super-admin/plans",        label: "Plans",        icon: Package        },
         { href: "/super-admin/students",     label: "Students",     icon: Users          },
         { href: "/super-admin/branch-admins",label: "Branch Admins",icon: BarChart3      },
-        { href: "/super-admin/staff",        label: "Content Team", icon: UserCog        },
+        { href: "/super-admin/staff",        label: "Team",         icon: UserCog        },
         { href: "/super-admin/vendors",      label: "Vendors",      icon: Handshake      },
       ],
     },
@@ -201,6 +202,7 @@ const superAdminNav: SuperAdminNav = {
         { href: "/super-admin/domains",  label: "Domain Programs",    icon: Layers    },
         { href: "/super-admin/aptitude", label: "Aptitude Questions", icon: Calculator },
         { href: "/super-admin/coding",   label: "Coding Problems",    icon: Code2     },
+        { href: "/super-admin/exams",    label: "Exam Papers",        icon: FileCheck2 },
       ],
     },
     {
@@ -228,6 +230,7 @@ const roleBadgeConfig: Record<string, { label: string; className: string }> = {
   branch_admin: { label: "Branch Admin", className: "bg-blue-500/20 text-blue-400 border-blue-500/30"          },
   super_admin:  { label: "Super Admin",  className: "bg-purple-500/20 text-purple-400 border-purple-500/30"    },
   staff:        { label: "Content Creator", className: "bg-teal-500/20 text-teal-400 border-teal-500/30"       },
+  exam_manager: { label: "Exam Manager", className: "bg-rose-500/20 text-rose-400 border-rose-500/30"          },
   vendor:       { label: "Vendor",       className: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30"          },
 }
 
@@ -260,7 +263,7 @@ export function Sidebar() {
   const role = user?.role ?? "student"
   const navItems =
     role === "branch_admin" ? branchAdminNavItems
-    : role === "staff" ? superAdminNav.groups.flatMap((g) => g.items).filter((i) => staffCanOpen(user, i.href))
+    : role === "staff" || role === "exam_manager" ? superAdminNav.groups.flatMap((g) => g.items).filter((i) => staffCanOpen(user, i.href))
     : role === "vendor" ? vendorNavItems
     : studentNavItems
 

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
   AlertDialogContent, AlertDialogDescription,
@@ -25,10 +26,18 @@ import { TextField } from "@/components/admin/text-field"
 import { LoginDetailsDialog, PasswordField, loginFields } from "@/components/admin/login-fields"
 import { CONTENT_AREAS, CONTENT_DELETE } from "@/lib/permissions"
 
+type TeamRole = "staff" | "exam_manager"
+
+const ROLES: Record<TeamRole, { label: string; hint: string }> = {
+  staff: { label: "Content Creator", hint: "Adds content in the areas you tick" },
+  exam_manager: { label: "Exam Manager", hint: "Creates exam questions and papers, and makes papers ready" },
+}
+
 interface Staff {
   id: number
   name: string
   email: string
+  role: TeamRole
   permissions: string[]
   is_active: boolean
   created_at: string | null
@@ -52,8 +61,10 @@ function PermissionRow({ id, label, hint, checked, onChange }: {
 
 const staffSchema = (editing: boolean) => z.object({
   ...loginFields(editing),
-  permissions: z.array(z.string()).refine((p) => CONTENT_AREAS.some((a) => p.includes(a.key)), "Choose at least one area"),
-})
+  role: z.enum(["staff", "exam_manager"]),
+  permissions: z.array(z.string()),
+}).refine((v) => v.role !== "staff" || CONTENT_AREAS.some((a) => v.permissions.includes(a.key)),
+  { path: ["permissions"], message: "Choose at least one area" })
 type StaffValues = z.infer<ReturnType<typeof staffSchema>>
 
 /** Create when `staff` is null, otherwise edit. Mounted only while open. */
@@ -62,21 +73,22 @@ function StaffDialog({ staff, onClose, onSaved }: {
   onClose: () => void
   onSaved: (s: Staff) => void
 }) {
-  const { register, control, handleSubmit, formState: { errors, isSubmitting } } = useForm<StaffValues>({
+  const { register, control, handleSubmit, watch, formState: { errors, isSubmitting } } = useForm<StaffValues>({
     resolver: zodResolver(staffSchema(!!staff)),
     defaultValues: {
-      name: staff?.name ?? "", email: staff?.email ?? "", password: "",
+      name: staff?.name ?? "", email: staff?.email ?? "", password: "", role: staff?.role ?? "staff",
       permissions: staff?.permissions ?? CONTENT_AREAS.map((a) => a.key),
     },
   })
+  const role = watch("role")
   // Set once a password was saved: the login to hand over (it can't be shown again later)
   const [login, setLogin] = useState<{ name: string; email: string; password: string } | null>(null)
 
-  const save = handleSubmit(async ({ name, email, password, permissions }) => {
+  const save = handleSubmit(async ({ name, email, password, role, permissions }) => {
     try {
       const res = staff
         ? await api.patch(`/super-admin/staff/${staff.id}`, { name, permissions, ...(password && { password }) })
-        : await api.post("/super-admin/staff", { name, email, password, permissions })
+        : await api.post("/super-admin/staff", { name, email, password, role, permissions })
       onSaved(res.data)
       toast.success(staff ? "Changes saved" : "Account created")
       if (password) setLogin({ name, email: res.data.email, password })
@@ -89,8 +101,24 @@ function StaffDialog({ staff, onClose, onSaved }: {
   if (login) return <LoginDetailsDialog {...login} onClose={onClose} />
 
   return (
-    <ModalForm title={staff ? "Edit Content Creator" : "Add Content Creator"} isOpen onClose={onClose} onSubmit={save}
+    <ModalForm title={staff ? `Edit ${ROLES[staff.role].label}` : "Add Team Member"} isOpen onClose={onClose} onSubmit={save}
       isLoading={isSubmitting} submitLabel={staff ? "Save" : "Create account"}>
+      {!staff && (
+        <Controller control={control} name="role" render={({ field }) => (
+          <RadioGroup value={field.value} onValueChange={field.onChange} aria-label="Role" className="gap-2">
+            {(Object.keys(ROLES) as TeamRole[]).map((r) => (
+              <label key={r} htmlFor={`role-${r}`}
+                className="flex items-start gap-3 rounded-lg border border-border px-3 py-2.5 cursor-pointer hover:bg-secondary/40 transition-colors">
+                <RadioGroupItem value={r} id={`role-${r}`} className="mt-0.5" />
+                <span>
+                  <span className="block text-sm font-medium text-foreground">{ROLES[r].label}</span>
+                  <span className="block text-xs text-muted-foreground">{ROLES[r].hint}</span>
+                </span>
+              </label>
+            ))}
+          </RadioGroup>
+        )} />
+      )}
       <TextField id="staff-name" label="Full Name" error={errors.name?.message} {...register("name")} />
       <TextField id="staff-email" label="Email" type="email" error={errors.email?.message}
         {...(staff ? { value: staff.email, disabled: true } : register("email"))} />
@@ -98,7 +126,7 @@ function StaffDialog({ staff, onClose, onSaved }: {
         <PasswordField id="staff-password" value={field.value} onChange={field.onChange} editing={!!staff} error={errors.password?.message} />
       )} />
 
-      <Controller control={control} name="permissions" render={({ field }) => {
+      {role === "staff" && <Controller control={control} name="permissions" render={({ field }) => {
         const toggle = (key: string) => (on: boolean) =>
           field.onChange(on ? [...field.value, key] : field.value.filter((p) => p !== key))
         return (
@@ -120,7 +148,7 @@ function StaffDialog({ staff, onClose, onSaved }: {
             </div>
           </>
         )
-      }} />
+      }} />}
     </ModalForm>
   )
 }
@@ -152,7 +180,7 @@ export default function StaffPage() {
   useEffect(() => {
     api.get("/super-admin/staff")
       .then((r) => setStaff(r.data))
-      .catch(() => toast.error("Failed to load the content team"))
+      .catch(() => toast.error("Failed to load the team"))
       .finally(() => setLoading(false))
   }, [])
 
@@ -200,9 +228,16 @@ export default function StaffPage() {
       ),
     },
     {
+      key: "role",
+      header: "Role",
+      render: (row) => <span className="text-sm text-foreground">{ROLES[row.role].label}</span>,
+    },
+    {
       key: "permissions",
       header: "Can manage",
-      render: (row) => (
+      render: (row) => row.role === "exam_manager" ? (
+        <Badge variant="outline" className="text-xs border-primary/30 text-primary bg-primary/10">Exam papers</Badge>
+      ) : (
         <div className="flex flex-wrap gap-1">
           {CONTENT_AREAS.filter((a) => row.permissions.includes(a.key)).map((a) => (
             <Badge key={a.key} variant="outline" className="text-xs border-primary/30 text-primary bg-primary/10">{a.label}</Badge>
@@ -231,14 +266,14 @@ export default function StaffPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-serif text-foreground">Content Team</h1>
+          <h1 className="text-3xl font-bold font-serif text-foreground">Team</h1>
           <p className="text-muted-foreground mt-1">
-            People who manage content. They can&apos;t see colleges, students, plans or backups.
+            Content creators and exam managers. They can&apos;t see colleges, students, plans or backups.
           </p>
         </div>
         <Button className="bg-primary hover:brightness-110 text-primary-foreground" onClick={() => setDialog("new")}>
           <Plus className="h-4 w-4 mr-2" />
-          Add Content Creator
+          Add Team Member
         </Button>
       </div>
 
@@ -251,7 +286,7 @@ export default function StaffPage() {
           searchKeys={["name", "email"]}
           pageSize={10}
           isLoading={loading}
-          emptyMessage="No content creators yet"
+          emptyMessage="No team members yet"
           actions={(row) => {
             const button = (title: string, icon: React.ReactNode, hover: string, onClick: () => void) => (
               <Button size="sm" variant="ghost" title={title} aria-label={`${title}: ${row.name}`}

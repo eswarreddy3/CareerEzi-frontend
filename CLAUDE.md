@@ -105,7 +105,8 @@ frontend/
 | /admin/leaderboard, /branch-admin/leaderboard | college_admin, branch_admin | ✅ College leaderboard (`components/admin/college-leaderboard.tsx`) |
 | /admin/placements/*, /branch-admin/placements/* (overview, drives, [id], corrections, off-campus, analytics) | college_admin, branch_admin | ✅ One set of pages: the branch-admin routes re-export the admin ones, which read `useAdminScope()` (`lib/admin-scope.ts`) for link base + HOD mode (drives read-only, no branch filter). Academic Records stays college-admin only |
 | /super-admin/* | super_admin | ✅ |
-| /super-admin/staff | super_admin | ✅ Content Team: create content creators (role `staff`) and tick what each may manage |
+| /super-admin/staff | super_admin | ✅ Team: create content creators (role `staff`, tick what each may manage) and exam managers (role `exam_manager`, fixed access) |
+| /super-admin/exams, /super-admin/exams/papers/[id], …/preview | super_admin, exam_manager, staff with that permission | ✅ Exam bank: questions, shared passages, paper builder, student preview (`components/exams/`, `lib/exams.ts`). `paperTotals` mirrors the backend's `totals` |
 | /super-admin/vendors, /super-admin/vendors/[id] | super_admin | ✅ Vendors: their logins, colleges, and per-college upload permission + student limit |
 | /vendor, /vendor/colleges/[id] | vendor | ✅ The vendor's colleges, students + progress, student upload (where allowed), and an Access tab (what the college's students can open, never the plan or price). No placements; college admins are never told a vendor exists |
 | /super-admin/courses | super_admin, staff with that permission | ✅ Course management (CRUD: courses, levels, lessons) |
@@ -143,6 +144,7 @@ frontend/
 | `college_admin` | Dashboard, Students, Analytics, College Feed |
 | `super_admin` | Overview *(standalone)* + 3 collapsible groups — see below |
 | `staff` | Only the content pages ticked for them (filtered from `superAdminNav`) |
+| `exam_manager` | Exam Papers |
 | `vendor` | My Colleges |
 
 **Staff permissions** live in `lib/permissions.ts` (same keys as the backend, which enforces them): `can(user, key)` to show or hide a control, `outsideOwnPages` for the page guard in `app/(dashboard)/layout.tsx` (staff: ticked pages, vendor: `/vendor/*`), `homeFor(user)` for every "where does this user land" redirect. Hide whole-item delete buttons behind `can(user, CONTENT_DELETE)`.
@@ -153,8 +155,8 @@ frontend/
 
 | Group | Items |
 |-------|-------|
-| People & Colleges | Colleges, Plans, Students, Branch Admins, Content Team, Vendors |
-| Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems |
+| People & Colleges | Colleges, Plans, Students, Branch Admins, Team, Vendors |
+| Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems, Exam Papers |
 | Jobs & Feedback | Job Postings, Feedback |
 
 - Groups default open when the active route is inside them; chevron rotates on expand/collapse.

@@ -25,7 +25,7 @@ export default function DashboardLayout({
     if (needsOnboarding) router.replace("/onboarding")
   }, [needsOnboarding, router])
 
-  // Staff open only the pages ticked for them, vendors only /vendor. A staff
+  // Staff open only the pages ticked for them, exam managers the exam ones, vendors only /vendor. A staff
   // member's saved login may hold old permissions, so read the current ones
   // whenever the app is opened.
   const pathname = usePathname()

@@ -7,27 +7,32 @@ export const CONTENT_AREAS = [
   { key: "content.domains",  label: "Domain Programs",    href: "/super-admin/domains",  hint: "Domains and which courses they contain" },
   { key: "content.aptitude", label: "Aptitude Questions", href: "/super-admin/aptitude", hint: "Aptitude question uploads" },
   { key: "content.coding",   label: "Coding Problems",    href: "/super-admin/coding",   hint: "Coding modules, problems and test cases" },
+  { key: "content.exams",    label: "Exam Papers",        href: "/super-admin/exams",    hint: "Exam questions and draft papers, with their answers. An exam manager makes papers ready" },
 ] as const
 
 export const CONTENT_DELETE = "content.delete"
+/** Make exam papers ready, reopen and archive them. Super admin and exam managers; can't be ticked for staff. */
+export const EXAMS_PUBLISH = "exams.publish"
+const EXAM_MANAGER_PERMISSIONS = ["content.exams", EXAMS_PUBLISH]
 
 type Viewer = Pick<User, "role" | "permissions"> | null | undefined
 
 export function can(user: Viewer, permission: string): boolean {
   if (user?.role === "super_admin") return true
+  if (user?.role === "exam_manager") return EXAM_MANAGER_PERMISSIONS.includes(permission)
   return user?.role === "staff" && (user.permissions ?? []).includes(permission)
 }
 
 const isUnder = (pathname: string, href: string) => pathname === href || pathname.startsWith(href + "/")
 
-/** May this staff member open this dashboard page? */
+/** May this staff member or exam manager open this dashboard page? */
 export function staffCanOpen(user: Viewer, pathname: string): boolean {
   return CONTENT_AREAS.some((a) => can(user, a.key) && isUnder(pathname, a.href))
 }
 
-/** Page guard for the roles that only have a few pages of their own (staff, vendor). */
+/** Page guard for the roles that only have a few pages of their own (staff, exam manager, vendor). */
 export function outsideOwnPages(user: Viewer, pathname: string): boolean {
-  if (user?.role === "staff") return !staffCanOpen(user, pathname)
+  if (user?.role === "staff" || user?.role === "exam_manager") return !staffCanOpen(user, pathname)
   if (user?.role === "vendor") return !isUnder(pathname, "/vendor")
   return false
 }
@@ -38,6 +43,7 @@ export function homeFor(user: Viewer): string {
     case "super_admin":   return "/super-admin"
     case "college_admin": return "/admin"
     case "branch_admin":  return "/branch-admin"
+    case "exam_manager":
     case "staff":         return CONTENT_AREAS.find((a) => can(user, a.key))?.href ?? "/"
     case "vendor":        return "/vendor"
     default:              return "/dashboard"
