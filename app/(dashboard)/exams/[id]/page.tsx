@@ -20,7 +20,7 @@ function rules(exam: StudentExamDetail): string[] {
   const s: ExamSettings = exam.settings
   const negative = "Check the marks shown on each question: some may take marks away for a wrong answer."
   return [
-    `You have ${exam.totals.minutes} minutes from the moment you start. The timer doesn't stop if you close the page or lose internet.`,
+    `You have ${(exam.totals.minutes ?? 0) + exam.extra_mins} minutes${exam.extra_mins ? `, including ${exam.extra_mins} extra for you,` : ""} from the moment you start. The timer doesn't stop if you close the page or lose internet.`,
     exam.timer_mode === "section" ? "Each section has its own time. You can't go back to a section you have left." : "You can move between questions and sections freely.",
     "Every answer is saved as you choose it. If something goes wrong, open the exam again and continue.",
     negative,
@@ -28,7 +28,7 @@ function rules(exam: StudentExamDetail): string[] {
     ...(s.tab_switch === "count" ? ["Opening another tab or app is noted."] : []),
     ...(s.tab_switch === "submit" ? [`You may leave the exam tab ${s.tab_limit} time${s.tab_limit === 1 ? "" : "s"}. If you leave once more, your exam is submitted.`] : []),
     ...(s.block_copy ? ["Copying the questions is blocked."] : []),
-    "You get one attempt.",
+    exam.can_retake ? "This is a new attempt. Once you start it, only this one counts, and your earlier marks no longer do." : "You get one attempt.",
   ]
 }
 
@@ -42,7 +42,7 @@ export default function ExamStartPage() {
   const load = useCallback(() => {
     setFailed(null)
     api.get(`/exams/${id}`)
-      .then((r) => (r.data.state === "submitted" ? router.replace(`/exams/${id}/result`) : setExam(r.data)))
+      .then((r) => (r.data.state === "submitted" && !r.data.can_retake ? router.replace(`/exams/${id}/result`) : setExam(r.data)))
       .catch((err) => setFailed(err?.response?.status === 404 ? "This exam isn't available to you." : "Could not load the exam."))
   }, [id, router])
   useEffect(load, [load])
@@ -93,7 +93,7 @@ export default function ExamStartPage() {
 
       <GlassCard className="space-y-4">
         <dl className="grid grid-cols-3 gap-2 text-center">
-          {[["Questions", exam.totals.questions], ["Marks", exam.totals.marks], ["Minutes", exam.totals.minutes]].map(([label, value]) => (
+          {[["Questions", exam.totals.questions], ["Marks", exam.totals.marks], ["Minutes", (exam.totals.minutes ?? 0) + exam.extra_mins]].map(([label, value]) => (
             <div key={label}>
               <dd className="text-2xl font-bold tabular-nums text-foreground">{value}</dd>
               <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -157,7 +157,7 @@ export default function ExamStartPage() {
             <>
               <Button size="lg" className="w-full sm:w-72" disabled={starting || blocked} onClick={start}>
                 {starting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                {resuming ? "Continue exam" : missing.length ? `Start without ${missing.map((d) => DEVICE[d].name).join(" and ")}` : "Start exam"}
+                {resuming ? "Continue exam" : missing.length ? `Start without ${missing.map((d) => DEVICE[d].name).join(" and ")}` : exam.can_retake ? "Start again" : "Start exam"}
               </Button>
               {blocked && <p className="text-sm text-muted-foreground">Turn on your {missing.map((d) => DEVICE[d].name).join(" and ")} to start.</p>}
               {resuming && <p className="text-sm text-muted-foreground">You have started. The timer is running.</p>}

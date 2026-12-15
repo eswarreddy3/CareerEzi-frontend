@@ -1,25 +1,31 @@
 "use client"
 
 import { useState } from "react"
-import { Lock } from "lucide-react"
+import { Clock, Lock, Megaphone } from "lucide-react"
 import { GlassCard } from "@/components/glass-card"
 import { TextField } from "@/components/admin/text-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { NumberInput } from "@/components/exams/number-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { formatWhen, fromLocalInput, toLocalInput, type ExamDetail } from "@/lib/exams"
 import api from "@/lib/api"
 
 const NORMAL = "normal"
 
-/** What can still change once a student has started: closing time, single questions, opening results. */
+/** What can still be done once a student has started: closing time, extra time, announcements, single questions, opening results. */
 export function StartedPanel({ exam, busy, run }: {
   exam: ExamDetail
   busy: boolean
-  run: (request: Promise<{ data: ExamDetail }>, done: string) => void
+  run: (request: Promise<{ data: ExamDetail }>, done: string) => Promise<boolean>
 }) {
   const [closes, setCloses] = useState(toLocalInput(exam.ends_at))
   const [question, setQuestion] = useState("")
+  const [text, setText] = useState("")
+  const [minutes, setMinutes] = useState<number | null>(10)
+  const writing = exam.started > exam.finished || exam.phase === "live"
   const url = `/exam-manage/exams/${exam.id}`
   const all = exam.sections.flatMap((s) => s.questions.map((q, n) => ({ id: String(q.question.id), name: `${s.name}, question ${n + 1}`, text: q.question.question, pick: !!s.pick_count })))
   const chosen = all.find((q) => q.id === question)
@@ -55,7 +61,7 @@ export function StartedPanel({ exam, busy, run }: {
               <SelectContent className="max-w-[90vw]">{all.map((q) => <SelectItem key={q.id} value={q.id}>{q.name}: {q.text.slice(0, 60)}</SelectItem>)}</SelectContent>
             </Select>
             <Select value={chosen ? exam.adjustments[chosen.id] ?? NORMAL : NORMAL} disabled={busy || !chosen}
-              onValueChange={(v) => chosen && run(api.post(`${url}/questions/${chosen.id}/adjust`, { change: v === NORMAL ? null : v }), "Question changed and papers marked again")}>
+              onValueChange={(v) => chosen && run(api.post(`${url}/questions/${chosen.id}/adjust`, { change: v === NORMAL ? null : v }), "Question changed")}>
               <SelectTrigger className="w-full sm:w-56" aria-label="What to do"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NORMAL}>Mark normally</SelectItem>
@@ -65,6 +71,9 @@ export function StartedPanel({ exam, busy, run }: {
             </Select>
           </div>
           {chosen?.pick && <p className="text-xs text-muted-foreground">This section uses random pick, so a question can&apos;t be cancelled: totals would differ between students.</p>}
+          {exam.left_to_mark > 0 && (
+            <p role="status" className="text-sm text-warning">{exam.left_to_mark} {exam.left_to_mark === 1 ? "paper is" : "papers are"} still being marked again. This finishes by itself in a few minutes.</p>
+          )}
           {changed.length > 0 && (
             <ul className="space-y-1 text-sm text-foreground">
               {changed.map((q) => (
@@ -74,6 +83,34 @@ export function StartedPanel({ exam, busy, run }: {
           )}
         </div>
       </div>
+      {writing && (
+        <div className="grid grid-cols-1 gap-6 border-t border-border pt-5 lg:grid-cols-2">
+          <div className="space-y-2">
+            <Label htmlFor="announcement">Tell everyone who is writing</Label>
+            <Textarea id="announcement" rows={2} maxLength={500} className="bg-secondary/50" placeholder="Question 4 of Aptitude: read 250 instead of 25." value={text} onChange={(e) => setText(e.target.value)} />
+            <Button size="sm" variant="outline" className="border-border" disabled={busy || !text.trim()}
+              onClick={async () => { if (await run(api.post(`${url}/announcements`, { text }), "Sent. Students see it within half a minute")) setText("") }}>
+              <Megaphone className="h-4 w-4 mr-2" />Send
+            </Button>
+            {exam.announcements.length > 0 && (
+              <ul className="space-y-1 text-sm text-muted-foreground">
+                {exam.announcements.map((a, i) => <li key={i}>{formatWhen(a.at)}: <span className="text-foreground">{a.text}</span></li>)}
+              </ul>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="all-minutes">Extra minutes for everyone writing now</Label>
+            <div className="flex gap-2">
+              <NumberInput id="all-minutes" className="w-24 bg-secondary/50" value={minutes} onChange={setMinutes} />
+              <Button variant="outline" className="border-border" disabled={busy || !minutes || minutes > 120}
+                onClick={() => run(api.post(`${url}/extra-time`, { minutes }), `${minutes} extra minutes given`)}><Clock className="h-4 w-4 mr-2" />Give</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              For example after a power cut. Students who start later don&apos;t get it.{exam.can.see_results && " For one student, use Live and results."}
+            </p>
+          </div>
+        </div>
+      )}
       {exam.log.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">Changes since it started ({exam.log.length})</summary>

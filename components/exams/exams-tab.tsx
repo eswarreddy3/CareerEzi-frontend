@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { BarChart3, Copy, Plus, Tags } from "lucide-react"
@@ -16,21 +16,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ExamTypesDialog, TypeSelect } from "@/components/exams/exam-types"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
 import {
-  errorText, formatWhen, PHASE_CHIP, useConductMeta, usePagedList, useSettled,
+  errorText, formatWhen, PHASE_CHIP, useConductMeta, useExamBase, usePagedList, useSettled,
   type ConductMeta, type ExamSummary, type ExamType, type PaperSummary,
 } from "@/lib/exams"
 import { useAuthStore } from "@/store/authStore"
 import api from "@/lib/api"
 
-const href = (e: { id: number }) => `/super-admin/exams/conduct/${e.id}`
-
-const columns: Column<ExamSummary>[] = [
+const columns = (base: string): Column<ExamSummary>[] => [
   {
     key: "title", header: "Exam", className: "whitespace-normal min-w-56",
     render: (e) => (
       <div>
-        <Link href={href(e)} className="text-sm font-medium text-foreground hover:text-primary">{e.title}</Link>
-        <p className="text-xs text-muted-foreground">{[e.type?.name, e.college.name].filter(Boolean).join(" · ")}</p>
+        <Link href={`${base}/conduct/${e.id}`} className="text-sm font-medium text-foreground hover:text-primary">{e.title}</Link>
+        <p className="text-xs text-muted-foreground">{[e.type?.name, e.college.name, e.owner_name && `Conducted by ${e.owner_name}`].filter(Boolean).join(" · ")}</p>
       </div>
     ),
   },
@@ -55,12 +53,28 @@ function CollegeSelect({ meta, value, onChange }: { meta: ConductMeta | null; va
 /** A new exam from a ready paper, or from an earlier exam when `from` is given. */
 function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from: ExamSummary | null; onClose: () => void }) {
   const router = useRouter()
+  const base = useExamBase()
   const [search, setSearch] = useState("")
-  const papers = usePagedList<PaperSummary>("/exam-bank/papers", "papers", { status: "ready", search: useSettled(search) }, 10)
+  const [papers, setPapers] = useState<PaperSummary[] | "loading" | "failed">("loading")
   const [paper, setPaper] = useState("")
-  const [college, setCollege] = useState(from ? String(from.college.id) : "")
+  const only = meta?.colleges.length === 1 ? String(meta.colleges[0].id) : ""
+  const [college, setCollege] = useState(from && meta?.colleges.some((c) => c.id === from.college.id) ? String(from.college.id) : only)
   const [type, setType] = useState<ExamType | null>(null)
   const [saving, setSaving] = useState(false)
+
+  // Which papers they may use can differ from college to college
+  useEffect(() => {
+    if (from || !college) return
+    let stop = false
+    setPapers("loading")
+    setPaper("")
+    api.get("/exam-manage/papers", { params: { college_id: college } })
+      .then((r) => { if (!stop) setPapers(r.data) })
+      .catch(() => { if (!stop) setPapers("failed") })
+    return () => { stop = true }
+  }, [from, college])
+  const word = search.trim().toLowerCase()
+  const found = Array.isArray(papers) ? papers.filter((p) => `${p.title} ${p.company?.name ?? ""}`.toLowerCase().includes(word)) : []
 
   const create = async (e: FormEvent) => {
     e.preventDefault()
@@ -70,7 +84,7 @@ function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from
       const { data } = from
         ? await api.post(`/exam-manage/exams/${from.id}/copy`, { college_id: Number(college) })
         : await api.post("/exam-manage/exams", { paper_id: Number(paper), college_id: Number(college), type_id: type?.id ?? null })
-      router.push(href(data))
+      router.push(`${base}/conduct/${data.id}`)
     } catch (err) {
       toast.error(errorText(err, "Could not create the exam"))
       setSaving(false)
@@ -79,28 +93,29 @@ function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from
   return (
     <ModalForm title={from ? "Conduct Again" : "New Exam"} isOpen onClose={onClose} onSubmit={create} isLoading={saving} submitLabel="Create draft"
       description={from ? `A new draft with the same questions and settings as "${from.title}".` : "You choose the students, time and settings next. Students see nothing until you schedule it."}>
-      {!from && (
+      <CollegeSelect meta={meta} value={college} onChange={setCollege} />
+      {!from && college && (
         <div className="space-y-2">
           <Label>Paper</Label>
           <SearchBox value={search} onChange={setSearch} placeholder="Search ready papers..." />
           <RadioGroup value={paper} onValueChange={setPaper} aria-label="Paper" className="max-h-56 gap-0 overflow-y-auto rounded-lg border border-border">
-            {papers.rows.map((p) => (
+            {found.map((p) => (
               <label key={p.id} className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 last:border-0 hover:bg-secondary/40">
                 <RadioGroupItem value={String(p.id)} />
                 <span className="min-w-0">
                   <span className="block truncate text-sm text-foreground">{p.title}</span>
-                  <span className="block text-xs text-muted-foreground">{p.totals.questions} questions · {p.totals.marks} marks · {p.totals.minutes} min</span>
+                  <span className="block text-xs text-muted-foreground">{p.own && "My paper · "}{p.totals.questions} questions · {p.totals.marks} marks · {p.totals.minutes} min</span>
                 </span>
               </label>
             ))}
-            {!papers.loading && papers.rows.length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">{papers.failed ? "Could not load the papers" : "No ready papers found"}</p>
+            {found.length === 0 && (
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
+                {papers === "loading" ? "Loading papers..." : papers === "failed" ? "Could not load the papers" : "No ready papers found"}
+              </p>
             )}
           </RadioGroup>
-          {papers.paging.total > papers.rows.length && <p className="text-xs text-muted-foreground">Showing {papers.rows.length} of {papers.paging.total}. Search to find others.</p>}
         </div>
       )}
-      <CollegeSelect meta={meta} value={college} onChange={setCollege} />
       {!from && <TypeSelect id="new-exam-type" types={meta?.types ?? []} value={type} onChange={setType} />}
     </ModalForm>
   )
@@ -108,13 +123,16 @@ function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from
 
 export function ExamsTab() {
   const { meta, reload: reloadMeta } = useConductMeta()
+  const base = useExamBase()
   // The super admin conducts exams but never sees results
-  const seesResults = useAuthStore((s) => s.user?.role === "exam_manager")
+  const isSuperAdmin = useAuthStore((s) => s.user?.role === "super_admin")
+  const [others, setOthers] = useState("")
+  const canConduct = !!meta?.colleges.length && !others
   const [search, setSearch] = useState("")
   const [phase, setPhase] = useState("")
   const [college, setCollege] = useState("")
   const [type, setType] = useState("")
-  const list = usePagedList<ExamSummary>("/exam-manage/exams", "exams", { search: useSettled(search), phase, college_id: college, type_id: type })
+  const list = usePagedList<ExamSummary>("/exam-manage/exams", "exams", { search: useSettled(search), phase, college_id: college, type_id: type, others })
   const [dialog, setDialog] = useState<"new" | "types" | ExamSummary | null>(null)
 
   return (
@@ -123,25 +141,26 @@ export function ExamsTab() {
         <div className="flex flex-wrap gap-2">
           <SearchBox value={search} onChange={setSearch} placeholder="Search exams..." />
           <FilterSelect label="Test type" all="All types" value={type} onChange={setType} options={(meta?.types ?? []).map((t) => ({ value: String(t.id), label: t.name }))} />
-          <FilterSelect label="College" all="All colleges" value={college} onChange={setCollege} options={(meta?.colleges ?? []).map((c) => ({ value: String(c.id), label: c.name }))} />
+          {(meta?.colleges.length ?? 0) > 1 && <FilterSelect label="College" all="All colleges" value={college} onChange={setCollege} options={(meta?.colleges ?? []).map((c) => ({ value: String(c.id), label: c.name }))} />}
           <FilterSelect label="Status" all="Any status" value={phase} onChange={setPhase} options={Object.entries(PHASE_CHIP).map(([value, p]) => ({ value, label: p.label }))} />
+          {isSuperAdmin && <FilterSelect label="Conducted by" all="By CareerEzi" value={others} onChange={setOthers} options={[{ value: "1", label: "By vendors and colleges" }]} />}
         </div>
-        <div className="flex gap-2">
+        {canConduct && <div className="flex gap-2">
           <Button variant="outline" className="border-border" onClick={() => setDialog("types")}><Tags className="h-4 w-4 mr-2" />Test types</Button>
           <Button onClick={() => setDialog("new")}><Plus className="h-4 w-4 mr-2" />New exam</Button>
-        </div>
+        </div>}
       </div>
-      <DataTable columns={columns} data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="exams"
+      <DataTable columns={columns(base)} data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="exams"
         emptyMessage={list.failed ? "Could not load the exams. Please try again." : "No exams found"}
         actions={(e) => (
           <div className="flex justify-end gap-1">
-            {seesResults && e.started > 0 && (
+            {!isSuperAdmin && e.started > 0 && (
               <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" title="Results">
-                <Link href={`${href(e)}/results`} aria-label={`Results: ${e.title}`}><BarChart3 className="h-3.5 w-3.5" /></Link>
+                <Link href={`${base}/conduct/${e.id}/results`} aria-label={`Results: ${e.title}`}><BarChart3 className="h-3.5 w-3.5" /></Link>
               </Button>
             )}
-            <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" title="Conduct again" aria-label={`Conduct again: ${e.title}`}
-              onClick={() => setDialog(e)}><Copy className="h-3.5 w-3.5" /></Button>
+            {canConduct && <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" title="Conduct again" aria-label={`Conduct again: ${e.title}`}
+              onClick={() => setDialog(e)}><Copy className="h-3.5 w-3.5" /></Button>}
           </div>
         )} />
       {dialog === "types" ? (

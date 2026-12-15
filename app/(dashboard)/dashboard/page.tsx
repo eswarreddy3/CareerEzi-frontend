@@ -24,6 +24,7 @@ import { getLevelProgress } from "@/lib/levels"
 import { getShield } from "@/lib/shields"
 import { UserAvatar } from "@/components/user-avatar"
 import { AdminStatCard, SectionHeading, SurfaceTexture, adminCardColor } from "@/components/admin-stat-card"
+import { UpcomingExams } from "@/components/exams/upcoming-exams"
 import { CodingProfileStats } from "@/components/coding-profile-stats"
 import type { LucideIcon } from "lucide-react"
 
@@ -1041,6 +1042,9 @@ export default function DashboardPage() {
           </div>
         </motion.div>
       )}
+
+      {/* ── Exams to write now or soon (only renders when there are any) ── */}
+      <UpcomingExams />
 
       {/* ── Academic details missing ──
           Drives that filter on CGPA / backlogs stay closed without them (same rule as

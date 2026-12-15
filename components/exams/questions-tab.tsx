@@ -59,7 +59,7 @@ export function QuestionsTab() {
     }
   }
   const setActive = (q: ExamQuestion, is_active: boolean) =>
-    run(api.patch(`/exam-bank/questions/${q.id}`, { is_active }), is_active ? "Question is back in the bank" : "Question retired")
+    run(api.patch(`/exam-bank/questions/${q.id}`, { is_active }), is_active ? "Question is back in use" : "Question retired")
 
   return (
     <GlassCard className="space-y-4">

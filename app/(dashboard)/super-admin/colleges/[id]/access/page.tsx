@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { GitBranch, Package } from "lucide-react"
+import { FileCheck2, GitBranch, Package } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { Button } from "@/components/ui/button"
@@ -11,6 +11,7 @@ import {
   AccessEditor, LearningEditor, learningPayload, loadCatalog, toAccess, toLearning, toPayload,
   type Access, type Catalog, type LearningAccess,
 } from "@/components/admin/access-editor"
+import { ExamAccessForm, examAccessPayload, examAccessProblem, toExamAccess, type ExamAccess } from "@/components/exams/exam-access-form"
 import { EditorLoading, EditorLoadError, SaveBar, useLeaveGuard } from "@/components/admin/editor-page"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
@@ -26,6 +27,7 @@ interface CollegeAccess extends AccessColumns {
   student_count: number
   follows_plan: boolean
   branch_access: BranchAccess
+  exam_access: ExamAccess | null
 }
 
 interface Settings {
@@ -33,6 +35,7 @@ interface Settings {
   access: Access
   /** Only the branches with their own domains and courses. */
   branches: Record<string, LearningAccess>
+  exams: ExamAccess
 }
 
 const BACK = "/super-admin/colleges"
@@ -42,6 +45,7 @@ const toSettings = (college: CollegeAccess, catalog: Catalog): Settings => ({
   access: toAccess(college, catalog),
   branches: Object.fromEntries(
     Object.entries(college.branch_access).map(([name, own]) => [name, toLearning(own, catalog)])),
+  exams: toExamAccess(college.exam_access),
 })
 
 const toBranchAccess = (branches: Settings["branches"]): BranchAccess =>
@@ -49,6 +53,7 @@ const toBranchAccess = (branches: Settings["branches"]): BranchAccess =>
 
 // While following, the college's own ticks are not used, so they don't count as a change.
 const collegeKey = (s: Settings) => (s.followsPlan ? "plan" : JSON.stringify(toPayload(s.access)))
+const examKey = (s: Settings) => JSON.stringify(examAccessPayload(s.exams))
 const branchKey = (s: Settings) => JSON.stringify(toBranchAccess(s.branches))
 
 /** One entry per branch, plus any that has settings but no students right now. */
@@ -97,7 +102,8 @@ export default function CollegeAccessPage() {
 
   useEffect(() => { load() }, [load])
 
-  const dirty = !!settings && !!saved && (collegeKey(settings) !== collegeKey(saved) || branchKey(settings) !== branchKey(saved))
+  const dirty = !!settings && !!saved && (collegeKey(settings) !== collegeKey(saved) || branchKey(settings) !== branchKey(saved)
+    || examKey(settings) !== examKey(saved))
   const { leave, dialog } = useLeaveGuard(dirty, () => router.push(BACK))
 
   if (failed) {
@@ -116,12 +122,15 @@ export default function CollegeAccessPage() {
   }
 
   const save = async () => {
+    const problem = examAccessProblem(settings.exams)
+    if (problem) { toast.error(problem); return }
     setSaving(true)
     try {
       const res = await api.patch(`/super-admin/colleges/${college.id}`,
         {
           ...(followsPlan ? { follows_plan: true } : { follows_plan: false, ...toPayload(access) }),
           ...(branchKey(settings) !== branchKey(saved!) ? { branch_access: toBranchAccess(settings.branches) } : {}),
+          ...(examKey(settings) !== examKey(saved!) ? { exam_access: examAccessPayload(settings.exams) } : {}),
         })
       // Read back: following a plan fills in the plan's access
       const now = toSettings(res.data.college, catalog)
@@ -239,6 +248,19 @@ export default function CollegeAccessPage() {
 
       {!tab && !followsPlan && (
         <AccessEditor catalog={catalog} access={access} onChange={(a) => setSettings({ ...settings, access: a })} />
+      )}
+
+      {!tab && (
+        <GlassCard className="space-y-4 p-4 sm:p-6">
+          <div className="flex items-start gap-3">
+            <FileCheck2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+            <div className="min-w-0">
+              <h2 className="text-lg font-semibold text-foreground">Exams by the college admin</h2>
+              <p className="text-sm text-muted-foreground">The college admin always sees the results of exams given to this college. Here you decide whether they can also conduct their own. Plans don&apos;t change this.</p>
+            </div>
+          </div>
+          <div className="max-w-2xl"><ExamAccessForm value={settings.exams} onChange={(exams) => setSettings({ ...settings, exams })} /></div>
+        </GlassCard>
       )}
 
       <SaveBar

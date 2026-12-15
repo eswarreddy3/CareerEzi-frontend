@@ -26,6 +26,8 @@ export interface Room {
   tab_switches: number
 }
 
+export interface Announcement { at: string; text: string }
+
 interface Clock { state: "in_progress" | "submitted"; section_index: number; seconds_left: number; submitted_by: "student" | "time" | "tabs" | null }
 
 interface Unsent { key: string; answers: Answers; events: { id: string; kind: string }[] }
@@ -34,7 +36,8 @@ export type Stage = "loading" | "writing" | "moved" | "failed" | "finished"
 
 const SAVE_AFTER_MS = 300
 const RETRY_MS = 3_000
-const CHECK_IN_MS = 45_000
+/** Also how the server knows the student is still connected, and how extra time and announcements arrive. */
+const CHECK_IN_MS = 30_000
 const TIMEOUT = { timeout: 15_000 }
 
 export function useExamRoom(examId: string, userId: number | string | undefined) {
@@ -46,11 +49,13 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
   const [answers, setAnswers] = useState<Answers>({})
   const [left, setLeft] = useState<number | null>(null)
   const [link, setLink] = useState<"saved" | "saving" | "offline">("saved")
+  const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [submittedBy, setSubmittedBy] = useState<Clock["submitted_by"]>(null)
 
   const unsent = useRef<Unsent>({ key: "", answers: {}, events: [] })
   const current = useRef<Answers>({})            // what `answers` shows
   const syncNo = useRef(0)
+  const heard = useRef(0)                        // announcements this page has
   const section = useRef(0)
   const last = useRef(true)                      // no section after this one
   const deadline = useRef<number | null>(null)   // on this computer's own steady clock, which nobody can set back
@@ -94,6 +99,8 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     current.current = { ...data.answers, ...kept }
     setAnswers(current.current)
     setRoom(data)
+    heard.current = data.announcements.length
+    setAnnouncements(data.announcements)
     setClock(data)
     live.current = true
     setStage("writing")
@@ -109,7 +116,8 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     let again: number | null = null
     setLink("saving")
     try {
-      const { data } = await api.post<Clock>(`${url}/sync`, {
+      const { data } = await api.post<Clock & { announcements?: Announcement[] }>(`${url}/sync`, {
+        seen: heard.current,
         key: unsent.current.key, sync_no: ++syncNo.current, section_index: section.current, action: now.action, events: now.events,
         answers: Object.entries(now.answers).map(([q, a]) => ({ question_id: Number(q), ...a })),
       }, TIMEOUT)
@@ -118,6 +126,10 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
       unsent.current.events = unsent.current.events.filter((e) => !sent.has(e.id))
       store()
       if (wanted.current === now.action) wanted.current = null
+      if (data.announcements?.length) {
+        heard.current += data.announcements.length
+        setAnnouncements((a) => [...a, ...data.announcements!])
+      }
       if (data.state === "submitted") finish(data.submitted_by)
       else if (data.section_index !== section.current) await open()
       else setClock(data)
@@ -192,5 +204,5 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     return () => { document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake) }
   }, [send])
 
-  return { stage, room, answers, left, timeUp, link, submittedBy, answer, note, send, start, isLast: last.current }
+  return { stage, room, announcements, answers, left, timeUp, link, submittedBy, answer, note, send, start, isLast: last.current }
 }

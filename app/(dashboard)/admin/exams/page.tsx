@@ -1,5 +1,6 @@
-import { ExamResultsList } from "@/components/exams/exam-results-list"
+import { ExamResultsTable } from "@/components/exams/exam-results-list"
+import { OwnExams } from "@/components/exams/own-exams"
 
 export default function ExamsPage() {
-  return <ExamResultsList base="/admin/exams" subtitle="Every exam given to your college's students." />
+  return <OwnExams subtitle="Every exam given to your college's students." results={<ExamResultsTable base="/admin/exams" />} />
 }

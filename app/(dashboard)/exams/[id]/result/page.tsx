@@ -21,6 +21,7 @@ type ReviewQuestion = StudentQuestion & {
 interface Result {
   title: string; type: ExamType | null; totals: Totals; ends_at: string
   results_open: boolean
+  can_retake: boolean
   waiting_for?: "after_end" | "manual"
   submitted_at: string; submitted_by: "student" | "time" | "tabs"
   // Only when results are open:
@@ -104,6 +105,13 @@ export default function ExamResultPage() {
           {result.submitted_by === "tabs" && ", because you left the exam tab too many times"}
         </p>
       </div>
+
+      {result.can_retake && (
+        <GlassCard className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-foreground">You may take this exam again. Start before {formatWhen(result.ends_at)}.</p>
+          <Button onClick={() => router.push(`/exams/${id}`)}>Take it again</Button>
+        </GlassCard>
+      )}
 
       {!result.results_open ? (
         <GlassCard className="space-y-2 py-14 text-center">

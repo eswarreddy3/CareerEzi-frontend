@@ -20,11 +20,13 @@ const newSection = (n: number): PaperSection => ({
  * The sections of a paper or of an exam's copy, and the questions in them.
  * `ownCopy`: questions are changed only here, not in the bank.
  */
-export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, meta, onChange, onQuestionSaved }: {
+export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, canAdd = true, meta, onChange, onQuestionSaved }: {
   sections: PaperSection[]
   ownTimer: boolean
   editable: boolean
   ownCopy?: boolean
+  /** May add questions from their own list (bank questions, for the CareerEzi team) */
+  canAdd?: boolean
   meta: ExamMeta | null
   onChange: (sections: PaperSection[]) => void
   /** A question was saved to the bank (not with `ownCopy`). */
@@ -82,7 +84,7 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, m
                   disabled={current === sections.length - 1} onClick={() => moveSection(1)}><Right className="h-4 w-4" /></Button>
                 <Button type="button" size="icon" variant="ghost" className="h-8 w-8 hover:text-danger" aria-label="Remove section" title="Remove section"
                   onClick={() => (section.questions.length ? setConfirm({
-                    title: "Remove section?", text: `"${section.name}" and its ${section.questions.length} questions leave this paper. The questions stay in the bank.`,
+                    title: "Remove section?", text: `"${section.name}" and its ${section.questions.length} questions leave this paper. The questions are kept.`,
                     label: "Remove", tone: "danger", run: removeSection,
                   }) : removeSection())}><Trash2 className="h-4 w-4" /></Button>
               </div>
@@ -95,7 +97,7 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, m
         <SectionEditor key={current} section={section} ownTimer={ownTimer} editable={editable}
           otherSections={sections.map((s, index) => ({ index, name: s.name })).filter((s) => s.index !== current)}
           onChange={(patch) => setSection(current, patch)} onMoveTo={moveQuestions}
-          onAddQuestions={() => setDialog("picker")} onEditQuestion={setDialog} />
+          onAddQuestions={canAdd ? () => setDialog("picker") : undefined} onEditQuestion={setDialog} />
       ) : (
         <GlassCard className="py-12 text-center text-sm text-muted-foreground">Add a section such as Aptitude or Technical to start.</GlassCard>
       )}

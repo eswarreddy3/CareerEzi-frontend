@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { Camera, CheckCircle2, CloudOff, Expand, Flag, LayoutGrid, Loader2, Mic, MonitorSmartphone, Timer } from "lucide-react"
+import { Camera, CheckCircle2, CloudOff, Expand, Flag, LayoutGrid, Loader2, Megaphone, Mic, MonitorSmartphone, Timer } from "lucide-react"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
@@ -83,7 +83,7 @@ export default function ExamRoomPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const exam = useExamRoom(id, useAuthStore((s) => s.user?.id))
-  const { stage, room, answers, left, timeUp, link, note, send } = exam
+  const { stage, room, announcements, answers, left, timeUp, link, note, send } = exam
   const settings = room?.settings
 
   const [at, setAt] = useState(0)
@@ -91,6 +91,8 @@ export default function ExamRoomPage() {
   const [asking, setAsking] = useState<"submit" | "next" | null>(null)
   const [leaving, setLeaving] = useState(false)         // submit or next section was pressed
   const [warning, setWarning] = useState<string | null>(null)
+  const [read, setRead] = useState(0)                   // announcements already closed
+  const unread = announcements.slice(read)
   const writing = stage === "writing"
   useEffect(() => { setAt(0); setLeaving(false); setAsking(null) }, [room?.section_index])
 
@@ -235,6 +237,9 @@ export default function ExamRoomPage() {
               left <= 60 ? "border-danger/40 bg-danger/10 text-danger" : left <= 300 ? "border-warning/40 bg-warning/10 text-warning" : "border-border text-foreground")}>
             <Timer className="h-4 w-4" />{clock(left)}
           </div>
+          {announcements.length > 0 && unread.length === 0 && (
+            <Button variant="outline" size="icon" className="border-border" aria-label="Read the announcements again" title="Announcements" onClick={() => setRead(0)}><Megaphone className="h-4 w-4" /></Button>
+          )}
           <Button variant="outline" size="icon" className="border-border lg:hidden" aria-label="All questions" onClick={() => setPalette(true)}><LayoutGrid className="h-4 w-4" /></Button>
           <Button disabled={waiting} onClick={() => setAsking(finalWord)}>{exam.isLast ? "Submit" : "Next section"}</Button>
         </div>
@@ -243,6 +248,16 @@ export default function ExamRoomPage() {
       {warning && (
         <div role="alert" className="border-b border-warning/40 bg-warning/10 px-4 py-2.5 text-sm text-foreground">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">{warning}<Button size="sm" variant="ghost" onClick={() => setWarning(null)}>OK</Button></div>
+        </div>
+      )}
+
+      {unread.length > 0 && (
+        <div role="alert" className="border-b border-primary/40 bg-primary/10 px-4 py-2.5 text-sm text-foreground">
+          <div className="mx-auto flex max-w-7xl items-start gap-3">
+            <Megaphone aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+            <ul className="min-w-0 flex-1 space-y-1 break-words">{unread.map((a, i) => <li key={i}>{a.text}</li>)}</ul>
+            <Button size="sm" variant="ghost" onClick={() => setRead(announcements.length)}>OK</Button>
+          </div>
         </div>
       )}
 

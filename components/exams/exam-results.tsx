@@ -1,23 +1,25 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Download, Loader2 } from "lucide-react"
+import { ArrowLeft, Clock, Download, Loader2, MoreHorizontal, RotateCcw, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { EditorLoadError, EditorLoading } from "@/components/admin/editor-page"
 import { DataTable, type Column } from "@/components/data-table"
 import { GlassCard } from "@/components/glass-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
+import { StudentExamDialog, type StudentAction } from "@/components/exams/student-exam-dialog"
 import type { SortState } from "@/components/sort-button"
-import { formatWhen, PHASE_CHIP, usePagedList, useSettled, type ExamPhase, type ExamType, type Totals } from "@/lib/exams"
+import { errorText, formatWhen, PHASE_CHIP, usePagedList, useSettled, type ExamPhase, type ExamType, type Totals } from "@/lib/exams"
 import api from "@/lib/api"
 
 interface Summary {
   title: string; type: ExamType | null; college: string; phase: ExamPhase; is_over: boolean; students_see_results: boolean
   starts_at: string; ends_at: string; totals: Totals
-  invited: number; started: number; finished: number; average: number | null; highest: number | null; lowest: number | null
+  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; average: number | null; highest: number | null; lowest: number | null
   sections: { name: string; average: number | null; total: number | null }[]
   branches: { name: string; sections: string[] }[]
 }
@@ -29,7 +31,15 @@ interface Row {
   sections: { score: number; total: number; correct: number; wrong: number; blank: number }[]
   started_at: string | null; submitted_at: string | null; submitted_by: "student" | "time" | "tabs" | null
   events: Record<string, number>
+  extra_mins: number
+  /** Writing, but their page has stopped calling */
+  offline: boolean
+  /** What the conductor allowed this student beyond the others */
+  allowed: { extra_mins: number; open_until: string | null; retake: boolean } | null
 }
+
+/** How often the page updates itself while students are writing. */
+const REFRESH_MS = 20_000
 
 const STATUS = {
   not_started: { label: "Not started", className: "chip chip-neutral" },
@@ -41,7 +51,10 @@ const STATUS = {
 function notes(r: Row): string[] {
   const n = (kind: string) => r.events[kind] ?? 0
   const times = (count: number, text: string) => (count ? [`${text} ${count}×`] : [])
+  const a = r.allowed, until = a?.open_until ? ` until ${formatWhen(a.open_until)}` : ""
   return [
+    ...(a?.retake ? [`May take it again${until}${a.extra_mins ? ` with ${a.extra_mins} extra minutes` : ""}`] : until ? [`May start late${until}`] : []),
+    ...(r.extra_mins ? [`${r.extra_mins} extra minutes`] : a?.extra_mins && r.status === "not_started" ? [`Will get ${a.extra_mins} extra minutes`] : []),
     ...(r.submitted_by === "tabs" ? ["Submitted for leaving the tab"] : r.submitted_by === "time" ? ["Time ran out"] : []),
     ...times(n("tab_switch"), "Left the tab"), ...times(n("left_full_screen"), "Left full screen"),
     ...(n("no_full_screen") ? ["No full screen"] : []), ...(n("no_camera") ? ["No camera"] : []), ...(n("no_mic") ? ["No mic"] : []),
@@ -70,6 +83,21 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   }, [id])
   useEffect(load, [load])
 
+  // Live: while the exam is open or someone is writing, the page keeps itself up to date
+  const [dialog, setDialog] = useState<{ row: Row; action: StudentAction } | null>(null)
+  const live = !!summary && (summary.phase === "live" || summary.writing > 0 || summary.left_to_mark > 0)
+  const refreshRows = useRef(list.refresh)
+  refreshRows.current = list.refresh
+  const refresh = useCallback(() => {
+    api.get(`/exam-results/exams/${id}`).then((r) => setSummary(r.data)).catch(() => {})
+    refreshRows.current()
+  }, [id])
+  useEffect(() => {
+    if (!live) return
+    const timer = setInterval(() => { if (!document.hidden) refresh() }, REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [live, refresh])
+
   if (failed) return <EditorLoadError message={failed} onBack={() => router.push(back)} onRetry={load} />
   if (!summary) return <EditorLoading />
 
@@ -90,9 +118,39 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
     }
   }
 
+  const takeBack = async (r: Row) => {
+    try {
+      toast.success((await api.delete(`/exam-live/exams/${id}/students/${r.user_id}/allow`)).data.message)
+      refresh()
+    } catch (err) {
+      toast.error(errorText(err, "Could not save. Please try again."))
+    }
+  }
+  const closed = summary.phase === "ended"
+  const actions = (r: Row) => {
+    const pass = !!r.allowed && (r.allowed.retake || !!r.allowed.open_until)
+    const choices = [
+      ...(r.status !== "submitted" || r.allowed?.retake ? [{ label: "Extra time", icon: Clock, run: () => setDialog({ row: r, action: "time" }) }] : []),
+      ...(r.status === "submitted" ? [{ label: "Allow a retake", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
+      ...(r.status === "not_started" && closed ? [{ label: "Let them start late", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
+      ...(pass && r.status !== "in_progress" ? [{ label: r.allowed?.retake ? "Take back the retake" : "Take back the late start", icon: Undo2, run: () => takeBack(r) }] : []),
+    ]
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" aria-label={`Actions for ${r.name}`}><MoreHorizontal className="h-4 w-4" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {choices.map(({ label, icon: Icon, run }) => <DropdownMenuItem key={label} onSelect={run}><Icon className="h-4 w-4 mr-2" />{label}</DropdownMenuItem>)}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    )
+  }
+
   const marks = (n: number | null) => (n === null ? "–" : n)
   const figures: [string, React.ReactNode][] = [
     ["Students", summary.invited], ["Started", summary.started], ["Finished", summary.finished],
+    ...(live ? [["Writing", summary.writing - summary.offline], ["Disconnected", <span key="off" className={summary.offline ? "text-warning" : undefined}>{summary.offline}</span>]] as [string, React.ReactNode][] : []),
     ["Average", marks(summary.average)], ["Highest", marks(summary.highest)], ["Lowest", marks(summary.lowest)],
   ]
   const columns: Column<Row>[] = [
@@ -111,7 +169,8 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
       key: `section-${n}`, header: s.name,
       render: (r) => (r.sections[n] ? <span title={`${r.sections[n].correct} right, ${r.sections[n].wrong} wrong, ${r.sections[n].blank} blank`}>{r.sections[n].score}</span> : "–"),
     })),
-    { key: "status", header: "Status", render: (r) => <Badge variant="outline" className={STATUS[r.status].className}>{STATUS[r.status].label}</Badge> },
+    { key: "status", header: "Status", render: (r) => (r.offline ? <Badge variant="outline" className="chip chip-warning">Disconnected</Badge>
+      : <Badge variant="outline" className={STATUS[r.status].className}>{STATUS[r.status].label}</Badge>) },
     { key: "notes", header: "Notes", className: "whitespace-normal min-w-48 text-xs text-muted-foreground", render: (r) => notes(r).join(", ") },
   ]
 
@@ -135,12 +194,18 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           {!summary.is_over && "Students can still take this exam, so ranks and averages can change. "}
+          {live && "This page updates by itself. "}
           {summary.students_see_results ? "Students can see their own result." : "Students can't see their result yet."}
         </p>
+        {summary.left_to_mark > 0 && (
+          <p role="status" className="mt-1 text-sm text-warning">
+            {summary.left_to_mark} {summary.left_to_mark === 1 ? "paper is" : "papers are"} still being marked again after a question change. Marks and ranks can change for a few minutes.
+          </p>
+        )}
       </div>
 
       <GlassCard className="space-y-5">
-        <dl className="grid grid-cols-3 gap-4 text-center sm:grid-cols-6">
+        <dl className="grid grid-cols-3 gap-4 text-center sm:grid-cols-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
           {figures.map(([label, value]) => (
             <div key={label}>
               <dd className="text-2xl font-bold tabular-nums text-foreground">{value}</dd>
@@ -172,13 +237,17 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
           )}
           <FilterSelect label="Section" all="All sections" value={section} onChange={setSection}
             options={[...new Set(summary.branches.filter((b) => !branch || b.name === branch).flatMap((b) => b.sections))].sort().map((s) => ({ value: s, label: `Section ${s}` }))} />
-          <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+          <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "offline", label: "Disconnected" }]} />
         </div>
-        <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students"
+        <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students" actions={summary.can_manage ? actions : undefined}
           server={{ ...list.paging, sort, onSortChange: setSort }}
           emptyMessage={list.failed ? "Could not load the students. Please try again." : "No students found"} />
-        <p className="text-xs text-muted-foreground">Notes show what the browser reported. They are a reason to ask, not proof of cheating.</p>
+        <p className="text-xs text-muted-foreground">Notes show what the browser reported. They are a reason to ask, not proof of cheating.{live && " Disconnected means their exam page stopped responding: closed, or no internet. Their timer keeps running."}</p>
       </GlassCard>
+      {dialog && (
+        <StudentExamDialog url={`/exam-live/exams/${id}/students/${dialog.row.user_id}`} name={dialog.row.name} status={dialog.row.status}
+          action={dialog.action} closed={closed} onClose={() => setDialog(null)} onDone={refresh} />
+      )}
     </div>
   )
 }

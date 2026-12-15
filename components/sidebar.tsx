@@ -177,7 +177,8 @@ const branchAdminNavItems: NavItem[] = [
 ]
 
 const vendorNavItems: NavItem[] = [
-  { href: "/vendor", label: "My Colleges", icon: Building2 },
+  { href: "/vendor", label: "My Colleges", icon: Building2, exact: true },
+  { href: "/vendor/exams", label: "Exams", icon: FileCheck2 },
 ]
 
 const superAdminNav: SuperAdminNav = {

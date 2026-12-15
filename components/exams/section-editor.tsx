@@ -108,7 +108,8 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
   editable: boolean
   onChange: (patch: Partial<PaperSection>) => void
   onMoveTo: (ids: Set<number>, sectionIndex: number) => void
-  onAddQuestions: () => void
+  /** Not given: this person has no questions to add */
+  onAddQuestions?: () => void
   onEditQuestion: (q: ExamQuestion) => void
 }) {
   const [picked, setPicked] = useState<Set<number>>(new Set())
@@ -158,7 +159,7 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-foreground">Questions ({items.length})</h3>
-          {editable && <Button type="button" size="sm" onClick={onAddQuestions}><Plus className="h-4 w-4 mr-1" />Add questions</Button>}
+          {editable && onAddQuestions && <Button type="button" size="sm" onClick={onAddQuestions}><Plus className="h-4 w-4 mr-1" />Add questions</Button>}
         </div>
 
         {editable && items.length > 0 && (

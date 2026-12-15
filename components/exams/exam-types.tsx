@@ -62,17 +62,17 @@ export function ExamTypesDialog({ types, onClose, onChanged }: { types: ExamType
       <DialogContent className="bg-popover border-border max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-foreground font-serif">Test types</DialogTitle>
-          <DialogDescription>Names to group exams by, such as Daily test or Grand test. Students and colleges see them.</DialogDescription>
+          <DialogDescription>Names to group exams by, such as Daily test or Grand test. Students and colleges see them. You can change the ones you added.</DialogDescription>
         </DialogHeader>
         <ul className="divide-y divide-border rounded-lg border border-border">
           {types.length === 0 && <li className="px-3 py-4 text-sm text-muted-foreground">No types yet</li>}
           {types.map((t) => (
             <li key={t.id} className="flex items-center gap-1 px-3 py-1.5 text-sm text-foreground">
               <span className="min-w-0 flex-1 truncate">{t.name}</span>
-              <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" disabled={busy} aria-label={`Rename ${t.name}`} title="Rename"
+              {t.own && <><Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground" disabled={busy} aria-label={`Rename ${t.name}`} title="Rename"
                 onClick={() => { setEditing(t); setName(t.name) }}><Pencil className="h-3.5 w-3.5" /></Button>
               <Button type="button" size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-danger" disabled={busy} aria-label={`Delete ${t.name}`} title="Delete"
-                onClick={() => run(api.delete(`/exam-manage/types/${t.id}`))}><Trash2 className="h-3.5 w-3.5" /></Button>
+                onClick={() => run(api.delete(`/exam-manage/types/${t.id}`))}><Trash2 className="h-3.5 w-3.5" /></Button></>}
             </li>
           ))}
         </ul>

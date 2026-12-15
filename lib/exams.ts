@@ -2,6 +2,7 @@
 
 // The exam bank (backend app/routes/exam_bank.py): questions and papers used only in exams.
 import { useCallback, useEffect, useRef, useState } from "react"
+import { usePathname } from "next/navigation"
 import api from "@/lib/api"
 
 export type Difficulty = "Easy" | "Medium" | "Hard"
@@ -62,6 +63,10 @@ export interface PaperSummary {
   sections: string[]
   totals: Totals
   updated_at: string | null
+  /** Super admin only: the vendor or college it belongs to. Empty for a bank paper. */
+  owner_name?: string | null
+  /** When choosing a paper for an exam: their own, not from the bank. */
+  own?: boolean
 }
 
 export interface PaperItem {
@@ -152,12 +157,20 @@ export interface ExamSettings {
   show_answers: boolean
 }
 
-export interface ExamType { id: number; name: string }
+export interface ExamType {
+  id: number
+  name: string
+  /** Only in the lists for conducting: theirs to rename or delete. */
+  own?: boolean
+}
 
 export interface ConductMeta {
   colleges: { id: number; name: string }[]
   types: ExamType[]
   presets: { key: string; name: string; settings: ExamSettings }[]
+  /** Vendors and college admins: may write their own questions and papers */
+  own_papers: boolean
+  has_exams: boolean
 }
 
 export type ExamPhase = "draft" | "upcoming" | "live" | "ended" | "cancelled"
@@ -184,6 +197,8 @@ export interface ExamSummary {
   targets: ExamTargets
   started: number
   finished: number
+  /** Super admin only: who conducts it, when that isn't CareerEzi */
+  owner_name?: string | null
 }
 
 export interface ExamDetail extends ExamSummary {
@@ -197,9 +212,22 @@ export interface ExamDetail extends ExamSummary {
   paper: { id: number; title: string; status: PaperStatus } | null
   is_modified: boolean
   adjustments: Record<string, "cancel" | "full">
+  /** Submitted papers that don't have the latest question change in their marks yet */
+  left_to_mark: number
   results_released: boolean
   results_open: boolean
   log: { at: string; by: string; text: string }[]
+  announcements: { at: string; text: string }[]
+  can: {
+    /** It is theirs. Otherwise the super admin is only looking. */
+    control: boolean
+    /** Edit and schedule. Off when the permission was taken away. */
+    conduct: boolean
+    edit_paper: boolean
+    add_questions: boolean
+    update_paper: boolean
+    see_results: boolean
+  }
   version: number
 }
 
@@ -214,6 +242,8 @@ export interface StudentExam {
   ends_at: string
   state: StudentExamState
   results_open: boolean
+  can_retake: boolean
+  extra_mins: number
 }
 
 export const STATE_CHIP: Record<StudentExamState, { label: string; className: string }> = {
@@ -250,11 +280,18 @@ export const fromLocalInput = (value: string): string | null =>
 
 export function useConductMeta() {
   const [meta, setMeta] = useState<ConductMeta | null>(null)
+  const [failed, setFailed] = useState(false)
   const reload = useCallback(() => {
-    api.get("/exam-manage/meta").then((r) => setMeta(r.data)).catch(() => {})
+    api.get("/exam-manage/meta").then((r) => { setMeta(r.data); setFailed(false) }).catch(() => setFailed(true))
   }, [])
   useEffect(reload, [reload])
-  return { meta, reload }
+  return { meta, failed, reload }
+}
+
+/** Where this person's exam pages are: the same pages serve the CareerEzi team, vendors and college admins. */
+export function useExamBase(): string {
+  const path = usePathname()
+  return path.startsWith("/vendor") ? "/vendor/exams" : path.startsWith("/admin") ? "/admin/exams" : "/super-admin/exams"
 }
 
 const BACKEND = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/api$/, "")
@@ -264,11 +301,12 @@ export const imageSrc = (url: string) => (url.startsWith("/") ? BACKEND + url : 
 
 export const errorText = (err: any, fallback: string): string => err?.response?.data?.error || fallback
 
-export function useExamMeta() {
+/** `enabled` false: this person has no questions of their own to choose from. */
+export function useExamMeta(enabled = true) {
   const [meta, setMeta] = useState<ExamMeta | null>(null)
   const reload = useCallback(() => {
-    api.get("/exam-bank/meta").then((r) => setMeta(r.data)).catch(() => {})
-  }, [])
+    if (enabled) api.get("/exam-bank/meta").then((r) => setMeta(r.data)).catch(() => {})
+  }, [enabled])
   useEffect(reload, [reload])
   return { meta, reload }
 }
@@ -295,9 +333,10 @@ export function usePagedList<T>(url: string, key: string, params: Record<string,
     setPage(1)
   }
 
-  const load = useCallback(async () => {
+  // `quiet`: a page that updates itself must not flicker, or lose its rows to one failed request
+  const load = useCallback(async (quiet = false) => {
     const request = ++latest.current
-    setLoading(true)
+    if (!quiet) setLoading(true)
     try {
       const { data } = await api.get(url, { params: { ...JSON.parse(query), page, per_page: pageSize } })
       if (request !== latest.current) return
@@ -308,7 +347,7 @@ export function usePagedList<T>(url: string, key: string, params: Record<string,
       setFailed(false)
       if (data.pages && page > data.pages) setPage(data.pages)    // the last row of the last page went away
     } catch {
-      if (request === latest.current) { setRows([]); setTotal(0); setPages(0); setFailed(true) }
+      if (request === latest.current && !quiet) { setRows([]); setTotal(0); setPages(0); setFailed(true) }
     } finally {
       if (request === latest.current) setLoading(false)
     }
@@ -317,7 +356,7 @@ export function usePagedList<T>(url: string, key: string, params: Record<string,
   useEffect(() => { load() }, [load])
 
   return {
-    rows, loading, failed, reload: load,
+    rows, loading, failed, reload: useCallback(() => load(), [load]), refresh: useCallback(() => load(true), [load]),
     /** The whole last answer, for anything sent next to the rows. */
     data: answer,
     paging: {

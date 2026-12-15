@@ -108,7 +108,8 @@ frontend/
 | /super-admin/staff | super_admin | ✅ Team: create content creators (role `staff`, tick what each may manage) and exam managers (role `exam_manager`, fixed access) |
 | /super-admin/exams, /super-admin/exams/papers/[id], …/preview | super_admin, exam_manager, staff with that permission | ✅ Exam bank: questions, shared passages, paper builder, student preview (`components/exams/`, `lib/exams.ts`). `paperTotals` mirrors the backend's `totals` |
 | /super-admin/exams/conduct/[id] (+ /preview, /results) | super_admin, exam_manager (results: exam_manager only) | ✅ One exam: details, students, settings, its own copy of the questions, and what can change after it starts |
-| /admin/exams, /branch-admin/exams (+ /[id]) | college_admin, branch_admin | ✅ Exam results (`components/exams/exam-results*.tsx`), CSV download |
+| /admin/exams, /branch-admin/exams (+ /[id]) | college_admin, branch_admin | ✅ Exam results (`components/exams/exam-results*.tsx`), CSV download. Updates itself while students write |
+| /vendor/exams, /admin/exams (+ /conduct/[id], /papers/[id]) | vendor, college_admin | ✅ Own exams and papers, as far as the super admin allows (`own-exams.tsx`). Same components as /super-admin/exams; links use `useExamBase()`. The permissions form is `exam-access-form.tsx` |
 | /exams, /exams/[id], /exams/[id]/result | student | ✅ Own exams, rules and camera/mic check, result with answer review |
 | /exam/[id] (immersive) | student | ✅ Exam room. `hooks/use-exam-room.ts` saves answers (browser first, then server, retried) and shows the server's clock; `hooks/use-exam-media.ts` only keeps camera and mic on, nothing is recorded or sent |
 | /super-admin/vendors, /super-admin/vendors/[id] | super_admin | ✅ Vendors: their logins, colleges, and per-college upload permission + student limit |
@@ -149,7 +150,7 @@ frontend/
 | `super_admin` | Overview *(standalone)* + 3 collapsible groups — see below |
 | `staff` | Only the content pages ticked for them (filtered from `superAdminNav`) |
 | `exam_manager` | Exams |
-| `vendor` | My Colleges |
+| `vendor` | My Colleges, Exams |
 
 **Staff permissions** live in `lib/permissions.ts` (same keys as the backend, which enforces them): `can(user, key)` to show or hide a control, `outsideOwnPages` for the page guard in `app/(dashboard)/layout.tsx` (staff: ticked pages, vendor: `/vendor/*`), `homeFor(user)` for every "where does this user land" redirect. Hide whole-item delete buttons behind `can(user, CONTENT_DELETE)`.
 

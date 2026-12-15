@@ -13,6 +13,7 @@ import { ModalForm } from "@/components/modal-form"
 import { ConfirmDialog, type Confirmation } from "@/components/admin/confirm-dialog"
 import { LoginDetailsDialog, PasswordField, loginFields } from "@/components/admin/login-fields"
 import { TextField } from "@/components/admin/text-field"
+import { ExamAccessForm, examAccessPayload, examAccessProblem, toExamAccess } from "@/components/exams/exam-access-form"
 import { VendorNameDialog } from "@/components/admin/vendor-name-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -57,11 +58,14 @@ function CollegeDialog({ vendor, college, onClose, onSaved }: {
   const canUpload = watch("can_upload")
   const limit = watch("limit")
   const used = college?.used ?? 0
+  const [exams, setExams] = useState(() => toExamAccess(college?.exam_access))
 
   const save = handleSubmit(async (v) => {
+    const problem = examAccessProblem(exams)
+    if (problem) { toast.error(problem); return }
     try {
       await api.put(`/super-admin/vendors/${vendor.id}/colleges/${v.college_id}`,
-        { can_upload: v.can_upload, student_limit: Number(v.limit) || 0 })
+        { can_upload: v.can_upload, student_limit: Number(v.limit) || 0, exam_access: examAccessPayload(exams) })
       toast.success(college ? "Changes saved" : "College added")
       onSaved()
       onClose()
@@ -107,6 +111,7 @@ function CollegeDialog({ vendor, college, onClose, onSaved }: {
           )}
         </div>
       )}
+      <ExamAccessForm value={exams} onChange={setExams} />
     </ModalForm>
   )
 }
@@ -206,7 +211,7 @@ export default function VendorDetailPage() {
 
   const askDelete = () => setConfirm({
     title: "Delete vendor?", label: "Delete", tone: "danger",
-    text: `This permanently deletes ${vendor.name} and its logins. Its colleges and every student it added stay, but you will no longer see which students it added.`,
+    text: `This permanently deletes ${vendor.name} and its logins. Its colleges, every student it added, and the exams it gave them with their results stay. You will no longer see which students it added. Its own exam papers and drafts are deleted.`,
     run: async () => {
       setConfirm(null)
       try {
@@ -258,13 +263,14 @@ export default function VendorDetailPage() {
                   {c.can_upload
                     ? `Can upload students: ${c.used.toLocaleString()} of ${c.student_limit.toLocaleString()} added`
                     : `View only${c.used ? ` (${c.used.toLocaleString()} students added earlier)` : ""}`}
+                  {c.exam_access && " · Can conduct exams"}
                 </p>
               </div>
               <div className="flex flex-shrink-0">
                 <IconButton label={`Edit ${c.name}`} icon={<Pencil className="h-4 w-4" />} hover="hover:text-primary" onClick={() => setCollegeDialog(c)} />
                 <IconButton label={`Remove ${c.name}`} icon={<Trash2 className="h-4 w-4" />} hover="hover:text-danger" onClick={() => setConfirm({
                   title: "Remove college?", label: "Remove", tone: "danger",
-                  text: `${vendor.name} will no longer see ${c.name}. The college and all its students stay as they are.`,
+                  text: `${vendor.name} will no longer see ${c.name}. The college and all its students stay as they are. Exams this vendor scheduled there, with their results, now belong to the college.`,
                   run: () => run(() => api.delete(`${url}/colleges/${c.id}`), "College removed"),
                 })} />
               </div>

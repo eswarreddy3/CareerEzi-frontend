@@ -21,6 +21,8 @@ import { DIFFICULTIES, errorText, type ExamMeta, type ExamQuestion, type Passage
 import api from "@/lib/api"
 
 const MAX_OPTIONS = 6
+/** For someone who may reword an exam's questions but has no question list: same as the backend's. */
+const CATEGORIES = ["Quantitative", "Logical", "Verbal", "Technical"]
 const letter = (i: number) => String.fromCharCode(65 + i)
 
 const schema = z.object({
@@ -113,7 +115,7 @@ export function QuestionDialog({ question, meta, onClose, onSaved, onKeep }: {
   return (
     <>
       <ModalForm title={question ? "Edit Question" : "Add Question"} isOpen onClose={onClose} onSubmit={save}
-        description={onKeep ? "Changes only this exam. The question bank stays as it is." : question?.papers ? `Used in ${question.papers} paper${question.papers === 1 ? "" : "s"}. They will all get this change.` : undefined}
+        description={onKeep ? "Changes only this exam. The original question stays as it is." : question?.papers ? `Used in ${question.papers} paper${question.papers === 1 ? "" : "s"}. They will all get this change.` : undefined}
         isLoading={isSubmitting || uploading} submitLabel={onKeep ? "Keep changes" : "Save question"}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
@@ -121,7 +123,7 @@ export function QuestionDialog({ question, meta, onClose, onSaved, onKeep }: {
             <Controller control={control} name="category" render={({ field }) => (
               <Select value={field.value} onValueChange={field.onChange}>
                 <SelectTrigger id="q-category" className="w-full" aria-invalid={!!errors.category}><SelectValue placeholder="Choose" /></SelectTrigger>
-                <SelectContent>{(meta?.categories ?? []).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
+                <SelectContent>{(meta?.categories ?? CATEGORIES).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
               </Select>
             )} />
             {errors.category && <p className="text-xs text-destructive">{errors.category.message}</p>}

@@ -1,6 +1,8 @@
 // Vendors: partners who look after a group of colleges.
 // Backend: app/routes/vendor_admin.py (super admin) and app/routes/vendor.py (the vendor's own pages)
 
+import type { ExamAccess } from "@/components/exams/exam-access-form"
+
 export interface VendorLogin {
   id: number
   name: string
@@ -16,6 +18,8 @@ export interface VendorCollege {
   student_limit: number
   /** Students this vendor added here; only these count towards the limit. */
   used: number
+  /** What this vendor may do with exams here; null = nothing. Not sent to the vendor. */
+  exam_access?: ExamAccess | null
 }
 
 export interface Vendor {

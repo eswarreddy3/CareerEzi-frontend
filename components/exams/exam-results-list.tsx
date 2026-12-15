@@ -16,11 +16,11 @@ interface Row {
 }
 
 /** Exams of a college (college admin) or of one branch (branch admin). `base` is this page's address. */
-export function ExamResultsList({ base, subtitle }: { base: string; subtitle: string }) {
+export function ExamResultsTable({ base }: { base: string }) {
   const [search, setSearch] = useState("")
   const [type, setType] = useState("")
-  const list = usePagedList<Row>("/exam-results/exams", "exams", { search: useSettled(search), type_id: type })
-  const types = (list.data?.types ?? []) as ExamType[]
+  const list = usePagedList<Row>("/exam-results/exams", "exams", { search: useSettled(search), type })
+  const types = (list.data?.types ?? []) as string[]
 
   const columns: Column<Row>[] = [
     {
@@ -39,16 +39,22 @@ export function ExamResultsList({ base, subtitle }: { base: string; subtitle: st
     { key: "phase", header: "Status", render: (e) => <Badge variant="outline" className={PHASE_CHIP[e.phase].className}>{PHASE_CHIP[e.phase].label}</Badge> },
   ]
   return (
+    <GlassCard className="space-y-4">
+      <div className="flex flex-wrap gap-2">
+        <SearchBox value={search} onChange={setSearch} placeholder="Search exams..." />
+        <FilterSelect label="Test type" all="All types" value={type} onChange={setType} options={types.map((t) => ({ value: t, label: t }))} />
+      </div>
+      <DataTable columns={columns} data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="exams"
+        emptyMessage={list.failed ? "Could not load the exams. Please try again." : "No exams yet"} />
+    </GlassCard>
+  )
+}
+
+export function ExamResultsList({ base, subtitle }: { base: string; subtitle: string }) {
+  return (
     <div className="space-y-6">
       <AdminHero eyebrow="Exams" title="Exams and results" icon={FileCheck2} subtitle={subtitle} />
-      <GlassCard className="space-y-4">
-        <div className="flex flex-wrap gap-2">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search exams..." />
-          <FilterSelect label="Test type" all="All types" value={type} onChange={setType} options={types.map((t) => ({ value: String(t.id), label: t.name }))} />
-        </div>
-        <DataTable columns={columns} data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="exams"
-          emptyMessage={list.failed ? "Could not load the exams. Please try again." : "No exams yet"} />
-      </GlassCard>
+      <ExamResultsTable base={base} />
     </div>
   )
 }

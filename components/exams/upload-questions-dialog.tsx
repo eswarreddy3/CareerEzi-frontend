@@ -75,7 +75,7 @@ export function UploadQuestionsDialog({ onClose, onUploaded }: { onClose: () => 
       {result ? (
         <div className="space-y-4">
           <p className="text-sm text-foreground">
-            <span className="font-semibold">{result.added}</span> question{result.added === 1 ? "" : "s"} added to the bank.
+            <span className="font-semibold">{result.added}</span> question{result.added === 1 ? "" : "s"} added.
           </p>
           <Notes title="Not added: fix and upload again" rows={result.errors} />
           <Notes title="Skipped" rows={result.skipped} />
@@ -94,7 +94,7 @@ export function UploadQuestionsDialog({ onClose, onUploaded }: { onClose: () => 
             <li>Category is Quantitative, Logical, Verbal or Technical.</li>
             <li>Use 2 to 6 options. <code>correct_option</code> is a letter, A to F.</li>
             <li>Questions with the same <code>passage</code> text share it.</li>
-            <li>Up to 2,000 questions per file. Questions already in the bank are skipped.</li>
+            <li>Up to 2,000 questions per file. Questions you already have are skipped.</li>
           </ul>
         </div>
       )}
