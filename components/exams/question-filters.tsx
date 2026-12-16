@@ -9,6 +9,8 @@ export interface QuestionFilterValues { search: string; category: string; topic:
 export const NO_FILTERS: QuestionFilterValues = { search: "", category: "", topic: "", difficulty: "" }
 
 const ALL = "all"
+/** The category of every coding problem */
+export const CODING = "Coding"
 
 export function FilterSelect({ label, all, value, options, onChange, className = "w-full sm:w-44" }: {
   label: string
@@ -43,21 +45,23 @@ export function SearchBox({ value, onChange, placeholder }: {
 }
 
 /** Put it in a flex-wrap row; other filters can sit next to it. */
-export function QuestionFilters({ meta, value, onChange }: {
+export function QuestionFilters({ meta, value, onChange, coding = false }: {
   meta: ExamMeta | null; value: QuestionFilterValues; onChange: (v: QuestionFilterValues) => void
+  /** Coding problems instead of multiple-choice questions */
+  coding?: boolean
 }) {
   // A topic name can be used in two categories; its count then covers both
   const topics = new Map<string, number>()
   for (const t of meta?.topics ?? []) {
-    if (!value.category || t.category === value.category) topics.set(t.topic, (topics.get(t.topic) ?? 0) + t.questions)
+    if ((t.category === CODING) === coding && (!value.category || t.category === value.category)) topics.set(t.topic, (topics.get(t.topic) ?? 0) + t.questions)
   }
   const set = (patch: Partial<QuestionFilterValues>) => onChange({ ...value, ...patch })
   return (
     <>
-      <SearchBox value={value.search} onChange={(search) => set({ search })} placeholder="Search questions..." />
-      <FilterSelect label="Category" all="All categories" value={value.category}
+      <SearchBox value={value.search} onChange={(search) => set({ search })} placeholder={coding ? "Search problems..." : "Search questions..."} />
+      {!coding && <FilterSelect label="Category" all="All categories" value={value.category}
         options={(meta?.categories ?? []).map((c) => ({ value: c, label: c }))}
-        onChange={(category) => set({ category, topic: "" })} />
+        onChange={(category) => set({ category, topic: "" })} />}
       <FilterSelect label="Topic" all="All topics" value={value.topic}
         options={[...topics].map(([t, n]) => ({ value: t, label: `${t} (${n})` }))}
         onChange={(topic) => set({ topic })} />

@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { NumberInput } from "@/components/exams/number-input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { formatWhen, fromLocalInput, toLocalInput, type ExamDetail } from "@/lib/exams"
+import { formatWhen, fromLocalInput, questionName, toLocalInput, type ExamDetail } from "@/lib/exams"
 import api from "@/lib/api"
 
 const NORMAL = "normal"
@@ -27,7 +27,7 @@ export function StartedPanel({ exam, busy, run }: {
   const [minutes, setMinutes] = useState<number | null>(10)
   const writing = exam.started > exam.finished || exam.phase === "live"
   const url = `/exam-manage/exams/${exam.id}`
-  const all = exam.sections.flatMap((s) => s.questions.map((q, n) => ({ id: String(q.question.id), name: `${s.name}, question ${n + 1}`, text: q.question.question, pick: !!s.pick_count })))
+  const all = exam.sections.flatMap((s) => s.questions.map((q, n) => ({ id: String(q.question.id), name: `${s.name}, question ${n + 1}`, text: questionName(q.question), pick: !!s.pick_count })))
   const chosen = all.find((q) => q.id === question)
   const changed = all.filter((q) => exam.adjustments[q.id])
   const waiting = exam.settings.results_open === "manual" && !exam.results_released
@@ -72,7 +72,10 @@ export function StartedPanel({ exam, busy, run }: {
           </div>
           {chosen?.pick && <p className="text-xs text-muted-foreground">This section uses random pick, so a question can&apos;t be cancelled: totals would differ between students.</p>}
           {exam.left_to_mark > 0 && (
-            <p role="status" className="text-sm text-warning">{exam.left_to_mark} {exam.left_to_mark === 1 ? "paper is" : "papers are"} still being marked again. This finishes by itself in a few minutes.</p>
+            <p role="status" className="text-sm text-warning">{exam.left_to_mark} {exam.left_to_mark === 1 ? "paper is" : "papers are"} still being marked. This finishes by itself in a few minutes.</p>
+          )}
+          {exam.unchecked > 0 && (
+            <p role="status" className="text-sm text-danger">The code of {exam.unchecked} {exam.unchecked === 1 ? "student" : "students"} could not be checked, so it has 0 marks for now. The exam&apos;s results page shows who.</p>
           )}
           {changed.length > 0 && (
             <ul className="space-y-1 text-sm text-foreground">

@@ -21,7 +21,7 @@ export const questionColumns: Column<ExamQuestion>[] = [
       <div className="max-w-xl">
         <p className="text-sm text-foreground line-clamp-2">{q.question}</p>
         <p className="text-xs text-muted-foreground line-clamp-1">
-          Answer: {q.options[q.correct_index]}{q.set && ` · Passage: ${q.set.title}`}
+          Answer: {q.options[q.correct_index ?? -1]}{q.set && ` · Passage: ${q.set.title}`}
         </p>
       </div>
     ),

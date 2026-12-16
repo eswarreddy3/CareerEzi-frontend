@@ -8,33 +8,66 @@ import { GlassCard } from "@/components/glass-card"
 import { RichText } from "@/components/rich-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ProblemText } from "@/components/exams/coding-question"
+import { CodeBlock } from "@/components/exams/student-code"
 import { PassageBox, QuestionText } from "@/components/exams/question-text"
 import { FilterSelect } from "@/components/exams/question-filters"
 import { formatWhen, type ExamType, type StudentQuestion, type StudentSection, type Totals } from "@/lib/exams"
+import type { CodeRun, Language } from "@/lib/exam-code"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 
 type ReviewQuestion = StudentQuestion & {
   correct: number; selected: number | null; explanation: string | null; change: "cancel" | "full" | null
+  /** Coding problems only */
+  program?: (CodeRun & { code: string }) | null; solution?: { language: Language; code: string }; earned?: number
 }
 
 interface Result {
   title: string; type: ExamType | null; totals: Totals; ends_at: string
   results_open: boolean
   can_retake: boolean
-  waiting_for?: "after_end" | "manual"
+  waiting_for?: "after_end" | "manual" | "on_submit"
+  /** Some of their code could not be checked; staff have to run it again */
+  unchecked?: boolean
   submitted_at: string; submitted_by: "student" | "time" | "tabs"
   // Only when results are open:
   minutes_taken: number; score: number; total: number; place: number; finished: number; is_over: boolean
-  sections: { name: string; score: number; total: number; correct: number; wrong: number; blank: number }[]
+  sections: { name: string; score: number; total: number; correct: number; partial?: number; wrong: number; blank: number }[]
   review: StudentSection<ReviewQuestion>[] | null
 }
 
-const kind = (q: ReviewQuestion) => (q.selected === null ? "blank" : q.selected === q.correct ? "correct" : "wrong")
+const kind = (q: ReviewQuestion) => q.coding
+  ? (!q.program ? "blank" : q.program.passed && q.program.passed === q.program.count ? "correct" : q.earned ? "partial" : "wrong")
+  : (q.selected === null ? "blank" : q.selected === q.correct ? "correct" : "wrong")
 const KIND = {
   correct: { label: "Correct", className: "chip chip-success" },
+  partial: { label: "Partly correct", className: "chip chip-warning" },
   wrong: { label: "Wrong", className: "chip chip-danger" },
   blank: { label: "Not answered", className: "chip chip-neutral" },
+}
+
+function ProblemReview({ q }: { q: ReviewQuestion }) {
+  const p = q.program
+  return (
+    <>
+      <ProblemText q={q} />
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-foreground">
+          Your code{p && <span className="font-normal text-muted-foreground"> · {q.earned} of {q.marks} marks
+            {p.compile_error ? " · it has an error, so no test could pass" : p.count !== null && ` · passed ${p.passed} of ${p.count} tests`}</span>}
+        </p>
+        {p ? <CodeBlock code={p.code} language={p.language} /> : <p className="text-sm text-muted-foreground">You wrote no code for this problem.</p>}
+        {p?.compile_error && <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-danger">{p.compile_error}</pre>}
+      </div>
+      {q.solution && (
+        <details className="text-sm">
+          <summary className="cursor-pointer font-medium text-foreground">See a correct solution</summary>
+          <div className="mt-2"><CodeBlock {...q.solution} /></div>
+        </details>
+      )}
+    </>
+  )
 }
 
 function ReviewCard({ q, number }: { q: ReviewQuestion; number: number }) {
@@ -47,8 +80,8 @@ function ReviewCard({ q, number }: { q: ReviewQuestion; number: number }) {
         <span className="ml-auto">+{q.marks}{q.negative_marks > 0 && ` / −${q.negative_marks}`}</span>
       </div>
       {q.passage && <PassageBox passage={q.passage} />}
-      <QuestionText text={q.question} image={q.image_url} />
-      <ul className="space-y-2">
+      {q.coding ? <ProblemReview q={q} /> : <QuestionText text={q.question} image={q.image_url} />}
+      {!q.coding && <ul className="space-y-2">
         {q.options.map((o, n) => {
           const right = o.id === q.correct, mine = o.id === q.selected
           return (
@@ -61,7 +94,7 @@ function ReviewCard({ q, number }: { q: ReviewQuestion; number: number }) {
             </li>
           )
         })}
-      </ul>
+      </ul>}
       {q.explanation && (
         <div className="rounded-lg bg-secondary/40 p-4 text-sm text-foreground">
           <p className="mb-1 font-medium">Explanation</p>
@@ -87,9 +120,17 @@ export default function ExamResultPage() {
     })
   }, [id, router])
   useEffect(load, [load])
+  // The student's programs are still being checked: look again by itself
+  const checking = !!result && !result.results_open && result.waiting_for === "on_submit" && !result.unchecked
+  useEffect(() => {
+    if (!checking) return
+    const timer = setInterval(load, 5_000)
+    return () => clearInterval(timer)
+  }, [checking, load])
 
   if (failed) return <EditorLoadError message={failed} onBack={() => router.push("/exams")} onRetry={load} />
   if (!result) return <EditorLoading />
+  const partly = result.sections?.some((s) => s.partial)
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -118,7 +159,9 @@ export default function ExamResultPage() {
           <Hourglass className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="font-semibold text-foreground">Your exam is submitted</p>
           <p className="text-sm text-muted-foreground">
-            {result.waiting_for === "manual" ? "Your result will appear here when it is released."
+            {result.unchecked ? "Some of your code could not be checked yet. Your result will appear here after your teachers have had it checked again."
+              : result.waiting_for === "manual" ? "Your result will appear here when it is released."
+              : result.waiting_for === "on_submit" ? "Your code is being checked. Open this page again in a minute."
               : `Your result will appear here after everyone has finished. The exam closes on ${formatWhen(result.ends_at)}.`}
           </p>
         </GlassCard>
@@ -140,13 +183,14 @@ export default function ExamResultPage() {
             </dl>
             <div className="overflow-x-auto border-t border-border pt-4">
               <table className="w-full text-sm text-foreground">
-                <thead><tr className="text-left text-xs text-muted-foreground">{["Section", "Marks", "Correct", "Wrong", "Not answered"].map((h) => <th key={h} className="py-2 pr-4 font-medium">{h}</th>)}</tr></thead>
+                <thead><tr className="text-left text-xs text-muted-foreground">{["Section", "Marks", "Correct", ...(partly ? ["Partly correct"] : []), "Wrong", "Not answered"].map((h) => <th key={h} className="py-2 pr-4 font-medium">{h}</th>)}</tr></thead>
                 <tbody>
                   {result.sections.map((s, i) => (
                     <tr key={i} className="border-t border-border">
                       <td className="py-2 pr-4">{s.name}</td>
                       <td className="py-2 pr-4 font-medium tabular-nums">{s.score} / {s.total}</td>
                       <td className="py-2 pr-4 tabular-nums">{s.correct}</td>
+                      {partly && <td className="py-2 pr-4 tabular-nums">{s.partial ?? 0}</td>}
                       <td className="py-2 pr-4 tabular-nums">{s.wrong}</td>
                       <td className="py-2 pr-4 tabular-nums">{s.blank}</td>
                     </tr>
@@ -160,7 +204,7 @@ export default function ExamResultPage() {
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-semibold text-foreground">Your answers</h2>
-                <FilterSelect label="Show" all="All questions" value={show} onChange={setShow} options={Object.entries(KIND).map(([value, k]) => ({ value, label: k.label }))} />
+                <FilterSelect label="Show" all="All questions" value={show} onChange={setShow} options={Object.entries(KIND).filter(([k]) => k !== "partial" || partly).map(([value, k]) => ({ value, label: k.label }))} />
               </div>
               {result.review.map((s, i) => {
                 const questions = s.questions.map((q, n) => ({ q, number: n + 1 })).filter(({ q }) => !show || kind(q) === show)

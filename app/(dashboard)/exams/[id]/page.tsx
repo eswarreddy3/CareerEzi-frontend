@@ -28,6 +28,11 @@ function rules(exam: StudentExamDetail): string[] {
     ...(s.tab_switch === "count" ? ["Opening another tab or app is noted."] : []),
     ...(s.tab_switch === "submit" ? [`You may leave the exam tab ${s.tab_limit} time${s.tab_limit === 1 ? "" : "s"}. If you leave once more, your exam is submitted.`] : []),
     ...(s.block_copy ? ["Copying the questions is blocked."] : []),
+    ...(exam.sections.some((x) => x.type === "coding") ? [
+      "Coding: your last submitted code counts. Code you wrote but never submitted is submitted for you at the end.",
+      ...(s.paste === "own" ? ["You can paste only code you copied inside the exam's editor. Other pastes are blocked and noted."]
+        : s.paste === "block" ? ["Pasting code is blocked and noted."] : []),
+    ] : []),
     exam.can_retake ? "This is a new attempt. Once you start it, only this one counts, and your earlier marks no longer do." : "You get one attempt.",
   ]
 }

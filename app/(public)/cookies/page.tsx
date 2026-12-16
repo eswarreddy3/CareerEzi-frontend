@@ -34,6 +34,7 @@ export default function CookiePolicyPage() {
             <tr><td><code>careerezi-apply-check</code></td><td>Session storage</td><td>Remembers the job you just opened from Apply, so we can ask whether you applied when you come back to the tab</td><td>Removed once you are asked, or when the tab closes</td></tr>
             <tr><td><code>careerezi-ats-job</code></td><td>Session storage</td><td>Carries a job (its id and description) from the Jobs page to the resume ATS check when you click &ldquo;Improve for this job&rdquo;</td><td>Removed once the ATS check opens, or when the tab closes</td></tr>
             <tr><td><code>careerezi-interview-draft:*</code></td><td>Local storage</td><td>Carries your mock-interview setup to the interview tab, so the interview only starts (and only counts) after your camera and mic check</td><td>Removed when the interview starts, or after 6 hours</td></tr>
+            <tr><td><code>careerezi_exam:*</code></td><td>Local storage</td><td>Keeps your answers and the code you write during an exam, so nothing is lost if your internet stops or the page closes</td><td>Removed when you finish the exam on this device; otherwise until you clear your browser data</td></tr>
             <tr><td><code>careerezi-cookie-consent</code></td><td>Local storage</td><td>Remembers your cookie choice</td><td>12 months</td></tr>
           </tbody>
         </table>

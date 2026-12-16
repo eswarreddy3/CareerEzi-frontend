@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/button"
 import { QuestionDialog } from "@/components/exams/question-dialog"
 import { QuestionPicker } from "@/components/exams/question-picker"
 import { SectionEditor } from "@/components/exams/section-editor"
-import type { ExamMeta, ExamQuestion, PaperSection } from "@/lib/exams"
+import { useExamBase, type ExamMeta, type ExamQuestion, type PaperSection } from "@/lib/exams"
 import { cn } from "@/lib/utils"
 
-const newSection = (n: number): PaperSection => ({
-  name: `Section ${n}`, duration_mins: null, marks: 1, negative_marks: 0,
+const newSection = (n: number, type: PaperSection["type"]): PaperSection => ({
+  name: type === "coding" ? "Coding" : `Section ${n}`, type, duration_mins: null, marks: type === "coding" ? 10 : 1, negative_marks: 0,
   shuffle_questions: true, shuffle_options: true, pick_count: null, questions: [],
 })
 
@@ -32,6 +32,7 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, c
   /** A question was saved to the bank (not with `ownCopy`). */
   onQuestionSaved?: (q: ExamQuestion) => void
 }) {
+  const base = useExamBase()
   const [open, setOpen] = useState(0)                    // index of the section being edited
   const [dialog, setDialog] = useState<"picker" | ExamQuestion | null>(null)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
@@ -72,10 +73,12 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, c
         ))}
         {editable && (
           <>
-            <Button type="button" variant="outline" size="sm" className="border-border"
-              onClick={() => { setOpen(sections.length); onChange([...sections, newSection(sections.length + 1)]) }}>
-              <Plus className="h-4 w-4 mr-1" />Add section
-            </Button>
+            {(["mcq", "coding"] as const).map((type) => (
+              <Button key={type} type="button" variant="outline" size="sm" className="border-border"
+                onClick={() => { setOpen(sections.length); onChange([...sections, newSection(sections.length + 1, type)]) }}>
+                <Plus className="h-4 w-4 mr-1" />{type === "coding" ? "Add coding section" : "Add section"}
+              </Button>
+            ))}
             {section && (
               <div className="ml-auto flex gap-1">
                 <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Move section earlier" title="Move section earlier"
@@ -95,15 +98,19 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, c
 
       {section ? (
         <SectionEditor key={current} section={section} ownTimer={ownTimer} editable={editable}
-          otherSections={sections.map((s, index) => ({ index, name: s.name })).filter((s) => s.index !== current)}
+          otherSections={sections.map((s, index) => ({ index, name: s.name, type: s.type })).filter((s) => s.index !== current && s.type === section.type)}
           onChange={(patch) => setSection(current, patch)} onMoveTo={moveQuestions}
-          onAddQuestions={canAdd ? () => setDialog("picker") : undefined} onEditQuestion={setDialog} />
+          onAddQuestions={canAdd ? () => setDialog("picker") : undefined} onEditQuestion={(q) => {
+            if (q.kind !== "coding") setDialog(q)
+            // Its own page. In a new tab: this one may have unsaved changes
+            else window.open(`${base}/coding/${q.id}`, "_blank")
+          }} canOpenProblems={canAdd} />
       ) : (
         <GlassCard className="py-12 text-center text-sm text-muted-foreground">Add a section such as Aptitude or Technical to start.</GlassCard>
       )}
 
       {dialog === "picker" && section && (
-        <QuestionPicker sectionName={section.name} meta={meta} onClose={() => setDialog(null)}
+        <QuestionPicker sectionName={section.name} type={section.type} meta={meta} onClose={() => setDialog(null)}
           inPaper={new Set(sections.flatMap((s) => s.questions.map((q) => q.question.id)))}
           onAdd={(questions) => setSection(current, {
             questions: [...section.questions, ...questions.map((question) => ({ question, marks: null, negative_marks: null, is_fixed: false }))],

@@ -24,6 +24,7 @@ function Row({ id, label, hint, children }: { id: string; label: string; hint?: 
 const CHOICES = {
   no_device: { allow: "Can start, and it is noted", block: "Can't start" },
   device_lost: { hide: "Hide the questions until it is back", note: "Only note it" },
+  paste: { allow: "Allowed", own: "Only code from this editor", block: "Not allowed" },
   tab_switch: { ignore: "Ignore", count: "Count", submit: "Count, then submit the exam" },
   results_open: { after_end: "After everyone has finished", on_submit: "As soon as each student submits", manual: "When you open them" },
 } as const
@@ -33,7 +34,7 @@ export function ExamSettingsForm({ value, presets, onChange }: {
   value: ExamSettings; presets: ConductMeta["presets"]; onChange: (s: ExamSettings) => void
 }) {
   const set = (patch: Partial<ExamSettings>) => onChange({ ...value, ...patch })
-  const toggle = (key: "camera" | "mic" | "block_copy" | "full_screen" | "show_answers", label: string, hint?: string) => (
+  const toggle = (key: "camera" | "mic" | "block_copy" | "full_screen" | "show_answers" | "suggestions" | "test_results", label: string, hint?: string) => (
     <Row id={`set-${key}`} label={label} hint={hint}>
       <Switch id={`set-${key}`} checked={value[key]} onCheckedChange={(on) => set({ [key]: on })} />
     </Row>
@@ -84,6 +85,16 @@ export function ExamSettingsForm({ value, presets, onChange }: {
               <NumberInput id="set-tab-limit" className="w-20 bg-secondary/50" value={value.tab_limit} onChange={(n) => set({ tab_limit: Math.min(n ?? 0, 20) })} />
             </Row>
           )}
+        </div>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">Coding sections</h3>
+        <p className="text-xs text-muted-foreground">Only matter when the exam has a coding section.</p>
+        <div className="divide-y divide-border">
+          {choice("paste", "Pasting code", "A blocked paste is counted in the results")}
+          {toggle("suggestions", "Code suggestions", "The editor completes names and shows help")}
+          {toggle("test_results", "Tell how many tests passed", "After each submit. Hidden tests themselves are never shown")}
         </div>
       </div>
 

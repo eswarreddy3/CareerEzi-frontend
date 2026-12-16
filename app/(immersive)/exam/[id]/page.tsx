@@ -9,10 +9,12 @@ import {
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { GlassCard } from "@/components/glass-card"
+import { CodingEditor, ProblemText } from "@/components/exams/coding-question"
 import { OptionList, PassageBox, QuestionText } from "@/components/exams/question-text"
 import { closeExamMedia, useExamMedia, type Device } from "@/hooks/use-exam-media"
-import { useExamRoom, type Answer, type Room } from "@/hooks/use-exam-room"
+import { useExamRoom, type Answer, type Programs, type Room } from "@/hooks/use-exam-room"
 import { useAuthStore } from "@/store/authStore"
+import type { StudentQuestion } from "@/lib/exams"
 import { cn } from "@/lib/utils"
 
 const DEVICE_NAME: Record<Device, string> = { camera: "camera", mic: "microphone" }
@@ -38,9 +40,17 @@ function Notice({ icon, title, text, children }: { icon: React.ReactNode; title:
   )
 }
 
+/** A problem counts as answered when its code was submitted or changed: what is left is submitted at the end. */
+function isAnswered(q: StudentQuestion, a: Answer | undefined, p: Programs | undefined) {
+  if (!q.coding) return a?.selected != null
+  return !!p?.submit || (!!a?.code?.trim() && a.code !== q.coding.languages.find((l) => l.key === a.language)?.starter)
+}
+/** The editor holds something else than what was submitted. */
+const isChanged = (a: Answer | undefined, p: Programs | undefined) => !!p?.sent && !!a?.code && (a.code !== p.sent.code || a.language !== p.sent.language)
+
 /** Numbers of every question, coloured by what the student has done with it. */
-function Palette({ room, answers, at, onGo }: {
-  room: Room; answers: Record<string, Answer>; at: number; onGo: (index: number) => void
+function Palette({ room, answers, programs, at, onGo }: {
+  room: Room; answers: Record<string, Answer>; programs: Record<string, Programs>; at: number; onGo: (index: number) => void
 }) {
   let index = -1
   return (
@@ -54,7 +64,7 @@ function Palette({ room, answers, at, onGo }: {
             <div className="flex flex-wrap gap-1.5">
               {s.questions.map((q, n) => {
                 const target = ++index, a = answers[q.id]
-                const done = a?.selected != null
+                const done = isAnswered(q, a, programs[q.id])
                 return (
                   <button key={q.id} type="button" onClick={() => onGo(target)} aria-current={target === at}
                     aria-label={`${s.name}, question ${n + 1}${done ? ", answered" : ""}${a?.marked ? ", marked for review" : ""}`}
@@ -83,7 +93,7 @@ export default function ExamRoomPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const exam = useExamRoom(id, useAuthStore((s) => s.user?.id))
-  const { stage, room, announcements, answers, left, timeUp, link, note, send } = exam
+  const { stage, room, announcements, answers, programs, left, timeUp, link, note, send } = exam
   const settings = room?.settings
 
   const [at, setAt] = useState(0)
@@ -163,7 +173,8 @@ export default function ExamRoomPage() {
   const blockCopy = !!settings?.block_copy
   useEffect(() => {
     if (!writing || !blockCopy) return
-    const stop = (e: Event) => { e.preventDefault(); if (e.type !== "contextmenu") note("copy_blocked") }
+    // The code editor has its own rules for pasting; copying your own code is fine
+    const stop = (e: Event) => { if (e.target instanceof Element && e.target.closest("[data-code]")) return; e.preventDefault(); if (e.type !== "contextmenu") note("copy_blocked") }
     const kinds = ["copy", "cut", "contextmenu"]
     kinds.forEach((k) => document.addEventListener(k, stop))
     return () => kinds.forEach((k) => document.removeEventListener(k, stop))
@@ -213,7 +224,11 @@ export default function ExamRoomPage() {
   const all = room.sections.flatMap((section) => section.questions.map((q, n) => ({ section, q, number: n + 1 })))
   const shown = all[Math.min(at, all.length - 1)]
   const mine = answers[shown.q.id]
-  const answered = all.filter((x) => answers[x.q.id]?.selected != null).length
+  const answered = all.filter((x) => isAnswered(x.q, answers[x.q.id], programs[x.q.id])).length
+  const changed = all.filter((x) => isChanged(answers[x.q.id], programs[x.q.id])).map((x) => x.q.title)
+  const problem = shown.q.coding
+  const language = problem?.languages.find((l) => l.key === mine?.language) ?? problem?.languages[0]
+  const code = language ? (mine?.language === language.key && mine.code !== null ? mine.code : language.starter) : ""
   const marked = all.filter((x) => answers[x.q.id]?.marked).length
   const go = (index: number) => { setAt(index); setPalette(false); window.scrollTo({ top: 0 }) }
   const askFull = settings.full_screen && !full
@@ -240,7 +255,7 @@ export default function ExamRoomPage() {
           {announcements.length > 0 && unread.length === 0 && (
             <Button variant="outline" size="icon" className="border-border" aria-label="Read the announcements again" title="Announcements" onClick={() => setRead(0)}><Megaphone className="h-4 w-4" /></Button>
           )}
-          <Button variant="outline" size="icon" className="border-border lg:hidden" aria-label="All questions" onClick={() => setPalette(true)}><LayoutGrid className="h-4 w-4" /></Button>
+          <Button variant="outline" size="icon" className={cn("border-border", !problem && "lg:hidden")} aria-label="All questions" title="All questions" onClick={() => setPalette(true)}><LayoutGrid className="h-4 w-4" /></Button>
           <Button disabled={waiting} onClick={() => setAsking(finalWord)}>{exam.isLast ? "Submit" : "Next section"}</Button>
         </div>
       </header>
@@ -275,15 +290,17 @@ export default function ExamRoomPage() {
           {media.refused && <p className="text-xs text-warning">The browser didn&apos;t allow it. Use the icon next to the web address to allow it, then try again.</p>}
         </Notice>
       ) : (
-        <main className={cn("mx-auto grid w-full max-w-7xl flex-1 items-start gap-6 p-4 lg:grid-cols-[1fr_18rem]", media.on.camera && "pb-32")}>
+        <main className={cn("mx-auto grid w-full max-w-7xl flex-1 items-start gap-6 p-4", problem ? "max-w-none lg:grid-cols-2" : "lg:grid-cols-[1fr_18rem]", media.on.camera && "pb-32")}>
           <GlassCard className="min-w-0 space-y-5">
             <div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
               <span>{shown.section.name} · Question {shown.number} of {shown.section.questions.length}</span>
               <span>+{shown.q.marks}{shown.q.negative_marks > 0 && ` / −${shown.q.negative_marks}`} marks</span>
             </div>
             {shown.q.passage && <PassageBox passage={shown.q.passage} />}
-            <QuestionText text={shown.q.question} image={shown.q.image_url} />
-            <OptionList key={shown.q.id} options={shown.q.options} selected={mine?.selected} onSelect={(selected) => exam.answer(shown.q.id, { selected })} />
+            {problem ? <ProblemText q={shown.q} /> : <>
+              <QuestionText text={shown.q.question} image={shown.q.image_url} />
+              <OptionList key={shown.q.id} options={shown.q.options} selected={mine?.selected} onSelect={(selected) => exam.answer(shown.q.id, { selected })} />
+            </>}
             <div className="flex flex-wrap gap-2">
               <Button variant="ghost" size="sm" className={mine?.marked ? "text-warning" : "text-muted-foreground"} aria-pressed={!!mine?.marked}
                 onClick={() => exam.answer(shown.q.id, { marked: !mine?.marked })}>
@@ -297,9 +314,19 @@ export default function ExamRoomPage() {
                 : <Button onClick={() => setAsking(finalWord)}>{exam.isLast ? "Submit" : "Next section"}</Button>}
             </div>
           </GlassCard>
-          <div className="sticky top-24 hidden space-y-4 lg:block">
-            <GlassCard className="max-h-[70vh] overflow-y-auto p-5"><Palette room={room} answers={answers} at={at} onGo={go} /></GlassCard>
-          </div>
+          {language ? (
+            <div className="min-w-0 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+              <CodingEditor q={shown.q} language={language.key} code={code} settings={settings}
+                state={{ ...programs[shown.q.id], changed: isChanged(mine, programs[shown.q.id]) }}
+                onLanguage={(l) => exam.answer(shown.q.id, { language: l, code: exam.codeIn(shown.q.id, l) ?? problem!.languages.find((x) => x.key === l)!.starter })}
+                onCode={(text) => exam.answer(shown.q.id, { language: language.key, code: text })}
+                onRun={(action) => exam.runCode(shown.q.id, language.key, code, action)} onPasteBlocked={() => { note("paste_blocked"); setWarning("Pasting code from outside this editor is not allowed in this exam. This was noted.") }} />
+            </div>
+          ) : (
+            <div className="sticky top-24 hidden space-y-4 lg:block">
+              <GlassCard className="max-h-[70vh] overflow-y-auto p-5"><Palette room={room} answers={answers} programs={programs} at={at} onGo={go} /></GlassCard>
+            </div>
+          )}
         </main>
       )}
 
@@ -311,7 +338,7 @@ export default function ExamRoomPage() {
       <Sheet open={palette} onOpenChange={setPalette}>
         <SheetContent className="overflow-y-auto p-5">
           <SheetHeader className="p-0"><SheetTitle>Questions</SheetTitle></SheetHeader>
-          <Palette room={room} answers={answers} at={at} onGo={go} />
+          <Palette room={room} answers={answers} programs={programs} at={at} onGo={go} />
         </SheetContent>
       </Sheet>
 
@@ -321,6 +348,7 @@ export default function ExamRoomPage() {
             <AlertDialogTitle>{exam.isLast ? "Submit your exam?" : "Go to the next section?"}</AlertDialogTitle>
             <AlertDialogDescription>
               You answered {answered} of {all.length} questions{marked > 0 && ` and marked ${marked} for review`}.{" "}
+              {changed.length > 0 && <span className="text-warning">You changed your code for {changed.join(", ")} after submitting it. Only the submitted code counts. </span>}
               {exam.isLast ? "You can't change anything after you submit." : "You can't come back to this section, and its remaining time is lost."}
             </AlertDialogDescription>
           </AlertDialogHeader>

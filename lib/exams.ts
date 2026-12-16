@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import api from "@/lib/api"
+import type { ProblemBrief, StudentProblem } from "@/lib/exam-code"
 
 export type Difficulty = "Easy" | "Medium" | "Hard"
 export const DIFFICULTIES: Difficulty[] = ["Easy", "Medium", "Hard"]
@@ -21,6 +22,10 @@ export interface Passage {
 
 export interface ExamQuestion {
   id: number
+  kind: "mcq" | "coding"
+  /** Coding only, like `code` */
+  title: string | null
+  code: ProblemBrief | null
   set: Passage | null
   category: string
   topic: string
@@ -28,7 +33,8 @@ export interface ExamQuestion {
   question: string
   image_url: string | null
   options: string[]
-  correct_index: number
+  /** null for a coding problem */
+  correct_index: number | null
   keep_option_order: boolean
   explanation: string | null
   difficulty: Difficulty
@@ -37,13 +43,17 @@ export interface ExamQuestion {
   papers?: number
 }
 
+/** A question or problem in one line. */
+export const questionName = (q: Pick<ExamQuestion, "title" | "question">) => q.title ?? q.question
 /** What the question form sends. */
-export type QuestionFields = Omit<ExamQuestion, "id" | "set" | "is_active" | "papers"> & { set_id: number | null }
+export type QuestionFields = Omit<ExamQuestion, "id" | "kind" | "title" | "code" | "set" | "is_active" | "papers"> & { set_id: number | null }
 
 export interface ExamMeta {
   categories: string[]
   topics: { category: string; topic: string; questions: number }[]
   companies: { id: number; name: string }[]
+  /** The compiler server is connected: coding problems can be tested */
+  compiler_ready: boolean
 }
 
 export type PaperStatus = "draft" | "ready" | "archived"
@@ -81,6 +91,7 @@ export interface PaperItem {
 
 export interface PaperSection {
   name: string
+  type: "mcq" | "coding"
   duration_mins: number | null
   marks: number | null
   negative_marks: number | null
@@ -118,6 +129,9 @@ export function paperTotals(p: Pick<PaperDetail, "timer_mode" | "duration_mins" 
 /** A question as a student sees it: no answer. */
 export interface StudentQuestion {
   id: number
+  /** Coding problems only */
+  title: string | null
+  coding: StudentProblem | null
   passage: Passage | null
   question: string
   image_url: string | null
@@ -155,6 +169,10 @@ export interface ExamSettings {
   tab_limit: number
   results_open: "after_end" | "on_submit" | "manual"
   show_answers: boolean
+  /** Coding: what may be pasted into the editor. "own" = only what was copied inside it */
+  paste: "allow" | "own" | "block"
+  suggestions: boolean
+  test_results: boolean
 }
 
 export interface ExamType {
@@ -214,6 +232,8 @@ export interface ExamDetail extends ExamSummary {
   adjustments: Record<string, "cancel" | "full">
   /** Submitted papers that don't have the latest question change in their marks yet */
   left_to_mark: number
+  /** Submitted papers with a program that could not be checked */
+  unchecked: number
   results_released: boolean
   results_open: boolean
   log: { at: string; by: string; text: string }[]
@@ -259,7 +279,7 @@ export const examHref = (e: StudentExam) => (e.state === "submitted" ? `/exams/$
 export interface StudentExamDetail extends StudentExam {
   instructions: string | null
   timer_mode: "whole" | "section"
-  sections: { name: string; minutes: number | null; questions: number }[]
+  sections: { name: string; type: PaperSection["type"]; minutes: number | null; questions: number }[]
   settings: ExamSettings
   now: string
 }

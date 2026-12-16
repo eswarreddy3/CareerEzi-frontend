@@ -16,10 +16,10 @@ const TEMPLATE = [
   'Verbal,Reading Comprehension,,Medium,"Write the passage here. Repeat the same text for each of its questions.",What is the main idea?,First idea,Second idea,Both A and B,None of these,,,A,yes,,',
 ].join("\n")
 
-interface RowNote { row: number; question: string; reason: string }
+export interface RowNote { row: number; question: string; reason: string }
 interface Result { added: number; skipped: RowNote[]; errors: RowNote[] }
 
-function Notes({ title, rows }: { title: string; rows: RowNote[] }) {
+export function Notes({ title, rows, unit = "Row" }: { title: string; rows: RowNote[]; unit?: string }) {
   if (!rows.length) return null
   return (
     <div className="space-y-1">
@@ -27,7 +27,7 @@ function Notes({ title, rows }: { title: string; rows: RowNote[] }) {
       <ul className="max-h-40 overflow-y-auto rounded-lg border border-border divide-y divide-border text-xs">
         {rows.map((r) => (
           <li key={r.row} className="px-3 py-2">
-            <span className="text-foreground">Row {r.row}: {r.reason}</span>
+            <span className="text-foreground">{unit} {r.row}: {r.reason}</span>
             <span className="block truncate text-muted-foreground">{r.question}</span>
           </li>
         ))}

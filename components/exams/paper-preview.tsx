@@ -7,8 +7,10 @@ import { GlassCard } from "@/components/glass-card"
 import { EditorLoadError, EditorLoading } from "@/components/admin/editor-page"
 import { RichText } from "@/components/rich-text"
 import { Button } from "@/components/ui/button"
+import { CodingEditor, ProblemText } from "@/components/exams/coding-question"
 import { OptionList, PassageBox, QuestionText } from "@/components/exams/question-text"
 import type { StudentPaper } from "@/lib/exams"
+import type { Language } from "@/lib/exam-code"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 
@@ -19,6 +21,7 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
   const [failed, setFailed] = useState(false)
   const [at, setAt] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const [chosen, setChosen] = useState<Language | null>(null)
 
   const load = useCallback(() => {
     setFailed(false)
@@ -35,6 +38,8 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
   // Every question in one list, so Next and Previous cross sections
   const all = paper.sections.flatMap((section) => section.questions.map((q, n) => ({ section, q, number: n + 1 })))
   const shown = all[at]
+  const problem = shown?.q.coding
+  const language = problem?.languages.find((l) => l.key === chosen) ?? problem?.languages[0]
 
   return (
     <div className="space-y-6">
@@ -66,8 +71,13 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
               <span>+{shown.q.marks}{shown.q.negative_marks > 0 && ` / −${shown.q.negative_marks}`} marks</span>
             </div>
             {shown.q.passage && <PassageBox passage={shown.q.passage} />}
-            <QuestionText text={shown.q.question} image={shown.q.image_url} />
-            <OptionList options={shown.q.options} selected={answers[shown.q.id]} onSelect={(o) => setAnswers({ ...answers, [shown.q.id]: o })} />
+            {language ? <>
+              <ProblemText q={shown.q} />
+              <CodingEditor q={shown.q} language={language.key} code={language.starter} settings={{ paste: "allow", suggestions: false }} onLanguage={setChosen} onCode={() => {}} />
+            </> : <>
+              <QuestionText text={shown.q.question} image={shown.q.image_url} />
+              <OptionList options={shown.q.options} selected={answers[shown.q.id]} onSelect={(o) => setAnswers({ ...answers, [shown.q.id]: o })} />
+            </>}
             <div className="flex justify-between">
               <Button variant="outline" className="border-border" disabled={at === 0} onClick={() => setAt(at - 1)}>Previous</Button>
               <Button disabled={at === all.length - 1} onClick={() => setAt(at + 1)}>Next</Button>

@@ -60,6 +60,7 @@ export default function PrivacyPolicyPage() {
       <h3>2.3 Created as you use the platform</h3>
       <ul>
         <li>Lesson progress, quiz (MCQ), assignment and aptitude attempts and scores, coding submissions and results, certificates earned.</li>
+        <li>Exams: your answers, the code you write, run and submit, your marks and rank, when you started and finished, and notes such as leaving the exam tab or full screen, a blocked copy or paste, or the camera or microphone being off. Your code is run to check it, and may be compared with the code of other students in the same exam to find copies. The staff who conduct the exam and your Institution can see your results. While you write, your answers and code are also kept in your browser. If an exam needs the camera or microphone, they only have to be on: nothing is recorded or sent.</li>
         <li>Points, streaks, level, leaderboard rank and active-time statistics.</li>
         <li>
           AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts (and code you type in a coding question), the resume facts you choose to give the mock interviewer (projects, skills, experience — never your contact details), interview reports and scores, and

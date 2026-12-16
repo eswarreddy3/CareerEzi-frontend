@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Clock, Download, Loader2, MoreHorizontal, RotateCcw, Undo2 } from "lucide-react"
+import { ArrowLeft, Clock, Code2, Download, Loader2, MoreHorizontal, RotateCcw, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { EditorLoadError, EditorLoading } from "@/components/admin/editor-page"
 import { DataTable, type Column } from "@/components/data-table"
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
+import { SimilarCode, StudentCodeDialog } from "@/components/exams/student-code"
 import { StudentExamDialog, type StudentAction } from "@/components/exams/student-exam-dialog"
 import type { SortState } from "@/components/sort-button"
 import { errorText, formatWhen, PHASE_CHIP, usePagedList, useSettled, type ExamPhase, type ExamType, type Totals } from "@/lib/exams"
@@ -19,7 +20,7 @@ import api from "@/lib/api"
 interface Summary {
   title: string; type: ExamType | null; college: string; phase: ExamPhase; is_over: boolean; students_see_results: boolean
   starts_at: string; ends_at: string; totals: Totals
-  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; average: number | null; highest: number | null; lowest: number | null
+  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; unchecked: number; has_coding: boolean; average: number | null; highest: number | null; lowest: number | null
   sections: { name: string; average: number | null; total: number | null }[]
   branches: { name: string; sections: string[] }[]
 }
@@ -28,9 +29,11 @@ interface Row {
   user_id: number; name: string; email: string; branch: string | null; section: string | null; roll_number: string | null
   status: "not_started" | "in_progress" | "submitted"
   place: number | null; score: number | null; total: number | null
-  sections: { score: number; total: number; correct: number; wrong: number; blank: number }[]
+  sections: { score: number; total: number; correct: number; partial?: number; wrong: number; blank: number }[]
   started_at: string | null; submitted_at: string | null; submitted_by: "student" | "time" | "tabs" | null
   events: Record<string, number>
+  /** A program of theirs could not be checked: it has 0 marks until it is run again */
+  unchecked: boolean
   extra_mins: number
   /** Writing, but their page has stopped calling */
   offline: boolean
@@ -53,12 +56,13 @@ function notes(r: Row): string[] {
   const times = (count: number, text: string) => (count ? [`${text} ${count}×`] : [])
   const a = r.allowed, until = a?.open_until ? ` until ${formatWhen(a.open_until)}` : ""
   return [
+    ...(r.unchecked ? ["Code could not be checked"] : []),
     ...(a?.retake ? [`May take it again${until}${a.extra_mins ? ` with ${a.extra_mins} extra minutes` : ""}`] : until ? [`May start late${until}`] : []),
     ...(r.extra_mins ? [`${r.extra_mins} extra minutes`] : a?.extra_mins && r.status === "not_started" ? [`Will get ${a.extra_mins} extra minutes`] : []),
     ...(r.submitted_by === "tabs" ? ["Submitted for leaving the tab"] : r.submitted_by === "time" ? ["Time ran out"] : []),
     ...times(n("tab_switch"), "Left the tab"), ...times(n("left_full_screen"), "Left full screen"),
     ...(n("no_full_screen") ? ["No full screen"] : []), ...(n("no_camera") ? ["No camera"] : []), ...(n("no_mic") ? ["No mic"] : []),
-    ...times(n("camera_stopped"), "Camera stopped"), ...times(n("mic_stopped"), "Mic stopped"), ...times(n("copy_blocked"), "Tried to copy"),
+    ...times(n("camera_stopped"), "Camera stopped"), ...times(n("mic_stopped"), "Mic stopped"), ...times(n("copy_blocked"), "Tried to copy"), ...times(n("paste_blocked"), "Tried to paste code"),
   ]
 }
 
@@ -84,6 +88,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   useEffect(load, [load])
 
   // Live: while the exam is open or someone is writing, the page keeps itself up to date
+  const [codeOf, setCodeOf] = useState<number | null>(null)
   const [dialog, setDialog] = useState<{ row: Row; action: StudentAction } | null>(null)
   const live = !!summary && (summary.phase === "live" || summary.writing > 0 || summary.left_to_mark > 0)
   const refreshRows = useRef(list.refresh)
@@ -127,14 +132,17 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
     }
   }
   const closed = summary.phase === "ended"
+  const seeCode = (r: Row) => summary.has_coding && r.status !== "not_started"
   const actions = (r: Row) => {
     const pass = !!r.allowed && (r.allowed.retake || !!r.allowed.open_until)
     const choices = [
-      ...(r.status !== "submitted" || r.allowed?.retake ? [{ label: "Extra time", icon: Clock, run: () => setDialog({ row: r, action: "time" }) }] : []),
-      ...(r.status === "submitted" ? [{ label: "Allow a retake", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
-      ...(r.status === "not_started" && closed ? [{ label: "Let them start late", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
-      ...(pass && r.status !== "in_progress" ? [{ label: r.allowed?.retake ? "Take back the retake" : "Take back the late start", icon: Undo2, run: () => takeBack(r) }] : []),
+      ...(seeCode(r) ? [{ label: "See the code", icon: Code2, run: () => setCodeOf(r.user_id) }] : []),
+      ...(!summary.can_manage ? [] : r.status !== "submitted" || r.allowed?.retake ? [{ label: "Extra time", icon: Clock, run: () => setDialog({ row: r, action: "time" }) }] : []),
+      ...(summary.can_manage && r.status === "submitted" ? [{ label: "Allow a retake", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
+      ...(summary.can_manage && r.status === "not_started" && closed ? [{ label: "Let them start late", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
+      ...(summary.can_manage && pass && r.status !== "in_progress" ? [{ label: r.allowed?.retake ? "Take back the retake" : "Take back the late start", icon: Undo2, run: () => takeBack(r) }] : []),
     ]
+    if (!choices.length) return null
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -167,7 +175,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
     { key: "score", header: "Marks", render: (r) => (r.status === "submitted" ? <span className="font-semibold text-foreground">{r.score} / {r.total}</span> : "–") },
     ...summary.sections.map((s, n): Column<Row> => ({
       key: `section-${n}`, header: s.name,
-      render: (r) => (r.sections[n] ? <span title={`${r.sections[n].correct} right, ${r.sections[n].wrong} wrong, ${r.sections[n].blank} blank`}>{r.sections[n].score}</span> : "–"),
+      render: (r) => (r.sections[n] ? <span title={`${r.sections[n].correct} right, ${r.sections[n].partial ? `${r.sections[n].partial} partly right, ` : ""}${r.sections[n].wrong} wrong, ${r.sections[n].blank} blank`}>{r.sections[n].score}</span> : "–"),
     })),
     { key: "status", header: "Status", render: (r) => (r.offline ? <Badge variant="outline" className="chip chip-warning">Disconnected</Badge>
       : <Badge variant="outline" className={STATUS[r.status].className}>{STATUS[r.status].label}</Badge>) },
@@ -199,7 +207,14 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         </p>
         {summary.left_to_mark > 0 && (
           <p role="status" className="mt-1 text-sm text-warning">
-            {summary.left_to_mark} {summary.left_to_mark === 1 ? "paper is" : "papers are"} still being marked again after a question change. Marks and ranks can change for a few minutes.
+            {summary.left_to_mark} {summary.left_to_mark === 1 ? "paper is" : "papers are"} still being marked: programs are waiting to be checked, or a question was changed. Marks and ranks can change for a few minutes.
+          </p>
+        )}
+        {summary.unchecked > 0 && (
+          <p role="status" className="mt-1 text-sm text-danger">
+            The code of {summary.unchecked} {summary.unchecked === 1 ? "student" : "students"} could not be checked. It has 0 marks for now, and they can&apos;t see their result.{" "}
+            {summary.can_manage ? 'Open "See the code" in their row and choose "Check again". ' : "Whoever conducted the exam can have it checked again. "}
+            {status !== "unchecked" && <button type="button" className="underline" onClick={() => setStatus("unchecked")}>Show them</button>}
           </p>
         )}
       </div>
@@ -237,13 +252,16 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
           )}
           <FilterSelect label="Section" all="All sections" value={section} onChange={setSection}
             options={[...new Set(summary.branches.filter((b) => !branch || b.name === branch).flatMap((b) => b.sections))].sort().map((s) => ({ value: s, label: `Section ${s}` }))} />
-          <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "offline", label: "Disconnected" }]} />
+          <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "offline", label: "Disconnected" },
+            ...(summary.has_coding ? [{ value: "unchecked", label: "Code not checked" }] : [])]} />
         </div>
-        <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students" actions={summary.can_manage ? actions : undefined}
+        <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students" actions={summary.can_manage || summary.has_coding ? actions : undefined}
           server={{ ...list.paging, sort, onSortChange: setSort }}
           emptyMessage={list.failed ? "Could not load the students. Please try again." : "No students found"} />
         <p className="text-xs text-muted-foreground">Notes show what the browser reported. They are a reason to ask, not proof of cheating.{live && " Disconnected means their exam page stopped responding: closed, or no internet. Their timer keeps running."}</p>
       </GlassCard>
+      {summary.has_coding && summary.finished > 1 && <SimilarCode examId={id} />}
+      {codeOf !== null && <StudentCodeDialog examId={id} userId={codeOf} canManage={summary.can_manage} onClose={() => setCodeOf(null)} onChanged={refresh} />}
       {dialog && (
         <StudentExamDialog url={`/exam-live/exams/${id}/students/${dialog.row.user_id}`} name={dialog.row.name} status={dialog.row.status}
           action={dialog.action} closed={closed} onClose={() => setDialog(null)} onDone={refresh} />

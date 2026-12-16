@@ -9,10 +9,14 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { ExamSettings, StudentSection } from "@/lib/exams"
+import { errorText, type ExamSettings, type StudentSection } from "@/lib/exams"
+import { isWaiting, type CodeRun, type Language } from "@/lib/exam-code"
 import api from "@/lib/api"
 
-export interface Answer { selected: number | null; marked: boolean }
+/** `language` and `code`: what is in the editor of a coding problem now */
+export interface Answer { selected: number | null; marked: boolean; language: Language | null; code: string | null }
+/** The programs of one coding problem. `sent`: what was last submitted. */
+export interface Programs { run?: CodeRun; submit?: CodeRun; sent?: { language: Language; code: string }; error?: string | null }
 type Answers = Record<string, Answer>
 type Action = "next" | "submit" | null
 
@@ -35,6 +39,8 @@ interface Unsent { key: string; answers: Answers; events: { id: string; kind: st
 export type Stage = "loading" | "writing" | "moved" | "failed" | "finished"
 
 const SAVE_AFTER_MS = 300
+/** While typing code: a save at most this often */
+const SAVE_CODE_MS = 3_000
 const RETRY_MS = 3_000
 /** Also how the server knows the student is still connected, and how extra time and announcements arrive. */
 const CHECK_IN_MS = 30_000
@@ -50,6 +56,7 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
   const [left, setLeft] = useState<number | null>(null)
   const [link, setLink] = useState<"saved" | "saving" | "offline">("saved")
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
+  const [programs, setPrograms] = useState<Record<string, Programs>>({})
   const [submittedBy, setSubmittedBy] = useState<Clock["submitted_by"]>(null)
 
   const unsent = useRef<Unsent>({ key: "", answers: {}, events: [] })
@@ -62,6 +69,9 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
   const busy = useRef(false)
   const wanted = useRef<Action>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const due = useRef(Infinity)                   // when that timer fires
+  const polls = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())       // one for each waiting program
+  const written = useRef<Record<string, Partial<Record<Language, string>>>>({})      // code in each language, kept in this browser only
   const live = useRef(false)
 
   const store = useCallback(() => {
@@ -76,10 +86,44 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
   const finish = useCallback((by: Clock["submitted_by"]) => {
     live.current = false
     clearTimeout(timer.current)
-    try { localStorage.removeItem(storage) } catch { /* nothing to remove */ }
+    polls.current.forEach(clearTimeout)
+    try { localStorage.removeItem(storage); localStorage.removeItem(`${storage}:code`) } catch { /* nothing to remove */ }
     setSubmittedBy(by)
     setStage("finished")
   }, [storage])
+
+  const schedule = useCallback((ms: number, run: () => void) => {
+    clearTimeout(timer.current)
+    due.current = performance.now() + ms
+    timer.current = setTimeout(run, ms)
+  }, [])
+
+  const setProgram = useCallback((questionId: number | string, patch: Programs) =>
+    setPrograms((all) => ({ ...all, [questionId]: { ...all[questionId], ...patch } })), [])
+
+  const stopPoll = useCallback((key: string) => {
+    clearTimeout(polls.current.get(key))
+    polls.current.delete(key)
+  }, [])
+
+  /** Ask for a waiting program until it is done. Slower when it takes long, so a full queue isn't made fuller. */
+  const poll = useCallback((run: CodeRun, tries = 0) => {
+    const key = `${run.question_id}:${run.kind}`
+    stopPoll(key)
+    if (!isWaiting(run)) return
+    const mine = setTimeout(async () => {
+      let next: CodeRun | undefined = run
+      try { next = (await api.get<CodeRun>(`${url}/code/${run.id}`, TIMEOUT)).data } catch (err: any) {
+        if (err?.response?.status === 404) next = undefined          // removed: a newer one took its place
+      }
+      // A newer program was sent while this answer was on its way: it is no longer about what is shown
+      if (!live.current || polls.current.get(key) !== mine) return
+      if (!next) { stopPoll(key); setProgram(run.question_id, { [run.kind]: undefined }); return }
+      if (next.status !== run.status) setProgram(run.question_id, { [run.kind]: next })
+      poll(next, tries + 1)
+    }, tries < 8 ? 800 : tries < 20 ? 2_000 : 5_000)
+    polls.current.set(key, mine)
+  }, [url, setProgram, stopPoll])
 
   const open = useCallback(async () => {
     let stored: Unsent | null = null
@@ -97,14 +141,18 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     wanted.current = null
     store()
     current.current = { ...data.answers, ...kept }
+    try { written.current = JSON.parse(localStorage.getItem(`${storage}:code`) ?? "{}") } catch { written.current = {} }
+    const submits = Object.entries(data.submits as Record<string, CodeRun & { code: string }>)
+    setPrograms(Object.fromEntries(submits.map(([q, s]) => [q, { submit: s, sent: { language: s.language, code: s.code } }])))
     setAnswers(current.current)
     setRoom(data)
     heard.current = data.announcements.length
     setAnnouncements(data.announcements)
     setClock(data)
     live.current = true
+    submits.forEach(([, s]) => poll(s))
     setStage("writing")
-  }, [url, storage, finish, store, setClock])
+  }, [url, storage, finish, store, setClock, poll])
 
   /** Send everything that is waiting. One request at a time; a failed one is tried again until it arrives. */
   const send = useCallback(async (action: Action = null) => {
@@ -112,6 +160,7 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     if (busy.current || !live.current) return
     busy.current = true
     clearTimeout(timer.current)
+    due.current = Infinity
     const now = { answers: { ...unsent.current.answers }, events: unsent.current.events.slice(0, 100), action: wanted.current }
     let again: number | null = null
     setLink("saving")
@@ -141,27 +190,50 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
       else { setLink("offline"); again = RETRY_MS }
     } finally {
       busy.current = false
-      if (live.current) timer.current = setTimeout(() => send(), again ?? CHECK_IN_MS)
+      if (live.current) schedule(again ?? CHECK_IN_MS, () => send())
     }
-  }, [url, store, finish, open, setClock])
+  }, [url, store, finish, open, setClock, schedule])
 
-  const soon = useCallback(() => {
+  /** Save within `ms`. Never later than already planned: someone who keeps typing is saved too. */
+  const soon = useCallback((ms = SAVE_AFTER_MS) => {
     if (busy.current) return                     // the running request schedules the next one
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => send(), SAVE_AFTER_MS)
-  }, [send])
+    if (due.current > performance.now() + ms) schedule(ms, () => send())
+  }, [send, schedule])
 
   const timeUp = left === 0
 
   const answer = useCallback((questionId: number, patch: Partial<Answer>) => {
     if (!live.current || timeUp) return
-    const next = { ...(current.current[questionId] ?? { selected: null, marked: false }), ...patch }
+    const next = { ...(current.current[questionId] ?? { selected: null, marked: false, language: null, code: null }), ...patch }
     current.current = { ...current.current, [questionId]: next }
     setAnswers(current.current)
     unsent.current.answers[questionId] = next
+    if (next.language && next.code !== null) {
+      written.current = { ...written.current, [questionId]: { ...written.current[questionId], [next.language]: next.code } }
+      try { localStorage.setItem(`${storage}:code`, JSON.stringify(written.current)) } catch { /* only the language you use is kept, on the server */ }
+    }
     store()
-    soon()
-  }, [timeUp, store, soon])
+    soon(patch.code != null ? SAVE_CODE_MS : SAVE_AFTER_MS)
+  }, [timeUp, store, soon, storage])
+
+  /** Code this browser has for a problem in a language the student used before. */
+  const codeIn = useCallback((questionId: number, language: Language) => written.current[questionId]?.[language], [])
+
+  /** Run a program on the examples, or submit it. */
+  const runCode = useCallback(async (questionId: number, language: Language, code: string, action: "run" | "submit") => {
+    if (!live.current || timeUp) return
+    setProgram(questionId, { error: null })
+    try {
+      const { data } = await api.post(`${url}/code`, { key: unsent.current.key, question_id: questionId, language, code, action }, TIMEOUT)
+      if (!data.run) { send(); return }          // time is over: the clock takes care of it
+      if (action === "submit") stopPoll(`${questionId}:run`)
+      setProgram(questionId, { [action]: data.run, ...(action === "submit" && { run: undefined, sent: { language, code } }) })
+      poll(data.run)
+    } catch (err: any) {
+      if (err?.response?.data?.code === "moved") { live.current = false; setStage("moved"); return }
+      setProgram(questionId, { error: errorText(err, action === "submit" ? "Not submitted: there is no internet. Your code is kept. Try again." : "Could not run your code. Check your internet and try again.") })
+    }
+  }, [timeUp, url, send, poll, stopPoll, setProgram])
 
   /** Note something that happened. With `once`, at most one per exam. */
   const note = useCallback((kind: string, once = false) => {
@@ -182,7 +254,10 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     started.current = true
     start()
   }, [userId, start])
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    const waiting = polls.current
+    return () => { clearTimeout(timer.current); waiting.forEach(clearTimeout); waiting.clear() }
+  }, [])
 
   // The clock. At zero the last answers go out together with the request to move on.
   useEffect(() => {
@@ -204,5 +279,5 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     return () => { document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake) }
   }, [send])
 
-  return { stage, room, announcements, answers, left, timeUp, link, submittedBy, answer, note, send, start, isLast: last.current }
+  return { stage, room, announcements, answers, left, timeUp, link, submittedBy, programs, answer, codeIn, runCode, note, send, start, isLast: last.current }
 }

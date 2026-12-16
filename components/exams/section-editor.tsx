@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Reorder, useDragControls } from "framer-motion"
-import { ArrowDown, ArrowUp, GripVertical, Pencil, Pin, Plus, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ExternalLink, GripVertical, Pencil, Pin, Plus, Trash2 } from "lucide-react"
 import { GlassCard } from "@/components/glass-card"
 import { TextField } from "@/components/admin/text-field"
 import { Badge } from "@/components/ui/badge"
@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { NumberInput } from "@/components/exams/number-input"
-import { DIFFICULTY_CHIP, type ExamQuestion, type PaperItem, type PaperSection } from "@/lib/exams"
+import { TestedBadge } from "@/components/exams/coding-tab"
+import { DIFFICULTY_CHIP, questionName, type ExamQuestion, type PaperItem, type PaperSection } from "@/lib/exams"
 import { cn } from "@/lib/utils"
 
 function Toggle({ id, label, hint, checked, onChange }: {
@@ -49,7 +50,7 @@ function QuestionRow({ item, number, count, section, editable, selected, onSelec
   onSelect: (on: boolean) => void
   onChange: (patch: Partial<PaperItem>) => void
   onMove: (by: 1 | -1) => void
-  onEdit: () => void
+  onEdit?: () => void
   onRemove: () => void
 }) {
   const drag = useDragControls()
@@ -71,10 +72,11 @@ function QuestionRow({ item, number, count, section, editable, selected, onSelec
       )}
       <span className="w-6 text-sm tabular-nums text-muted-foreground">{number}</span>
       <div className="min-w-48 flex-1">
-        <p className="text-sm text-foreground line-clamp-2">{q.question}</p>
+        <p className="text-sm text-foreground line-clamp-2">{questionName(q)}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           {q.topic}
           <Badge variant="outline" className={DIFFICULTY_CHIP[q.difficulty]}>{q.difficulty}</Badge>
+          {q.code && <TestedBadge tested={q.code.tested} />}
           {q.set && <Badge variant="outline" className="chip chip-primary max-w-48 truncate">{q.set.title}</Badge>}
           {!q.is_active && <Badge variant="outline" className="chip chip-danger">Retired</Badge>}
         </p>
@@ -83,9 +85,11 @@ function QuestionRow({ item, number, count, section, editable, selected, onSelec
         <span aria-hidden>+</span>
         <NumberInput decimals value={item.marks} placeholder={String(section.marks ?? "")} aria-label={`Marks for question ${number}`}
           onChange={(marks) => onChange({ marks })} className="h-8 w-16 bg-secondary/50" />
-        <span aria-hidden className="ml-1">−</span>
-        <NumberInput decimals value={item.negative_marks} placeholder={String(section.negative_marks ?? "")} aria-label={`Negative marks for question ${number}`}
-          onChange={(negative_marks) => onChange({ negative_marks })} className="h-8 w-16 bg-secondary/50" />
+        {q.kind !== "coding" && <>
+          <span aria-hidden className="ml-1">−</span>
+          <NumberInput decimals value={item.negative_marks} placeholder={String(section.negative_marks ?? "")} aria-label={`Negative marks for question ${number}`}
+            onChange={(negative_marks) => onChange({ negative_marks })} className="h-8 w-16 bg-secondary/50" />
+        </>}
       </div>
       {editable && (
         <div className="flex items-center">
@@ -93,7 +97,7 @@ function QuestionRow({ item, number, count, section, editable, selected, onSelec
             () => onChange({ is_fixed: !item.is_fixed }), false, item.is_fixed)}
           {icon("Move up", <ArrowUp className="h-3.5 w-3.5" />, () => onMove(-1), number === 1)}
           {icon("Move down", <ArrowDown className="h-3.5 w-3.5" />, () => onMove(1), number === count)}
-          {icon("Edit", <Pencil className="h-3.5 w-3.5" />, onEdit)}
+          {onEdit && icon(q.kind === "coding" ? "Open in a new tab" : "Edit", q.kind === "coding" ? <ExternalLink className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />, onEdit)}
           {icon("Remove from paper", <Trash2 className="h-3.5 w-3.5" />, onRemove)}
         </div>
       )}
@@ -101,11 +105,13 @@ function QuestionRow({ item, number, count, section, editable, selected, onSelec
   )
 }
 
-export function SectionEditor({ section, otherSections, ownTimer, editable, onChange, onMoveTo, onAddQuestions, onEditQuestion }: {
+export function SectionEditor({ section, otherSections, ownTimer, editable, canOpenProblems, onChange, onMoveTo, onAddQuestions, onEditQuestion }: {
   section: PaperSection
   otherSections: { index: number; name: string }[]
   ownTimer: boolean
   editable: boolean
+  /** The coding problems are theirs to open */
+  canOpenProblems: boolean
   onChange: (patch: Partial<PaperSection>) => void
   onMoveTo: (ids: Set<number>, sectionIndex: number) => void
   /** Not given: this person has no questions to add */
@@ -116,6 +122,7 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
   const [bulkMarks, setBulkMarks] = useState<number | null>(null)
   const [bulkNegative, setBulkNegative] = useState<number | null>(null)
   const items = section.questions
+  const coding = section.type === "coding"           // no negative marks and no options
   const selected = new Set(items.map((i) => i.question.id).filter((id) => picked.has(id)))
 
   const update = (ids: Set<number>, patch: Partial<PaperItem>) =>
@@ -134,14 +141,14 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
         {ownTimer && (
           <NumberField id="section-time" label="Time (minutes)" value={section.duration_mins} onChange={(duration_mins) => onChange({ duration_mins })} />
         )}
-        <NumberField id="section-marks" decimals label="Marks per question" value={section.marks} onChange={(marks) => onChange({ marks })} />
-        <NumberField id="section-negative" decimals label="Marks lost if wrong" hint="0 = no negative marking"
-          value={section.negative_marks} onChange={(negative_marks) => onChange({ negative_marks })} />
+        <NumberField id="section-marks" decimals label={coding ? "Marks per problem" : "Marks per question"} value={section.marks} onChange={(marks) => onChange({ marks })} />
+        {!coding && <NumberField id="section-negative" decimals label="Marks lost if wrong" hint="0 = no negative marking"
+          value={section.negative_marks} onChange={(negative_marks) => onChange({ negative_marks })} />}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Toggle id="shuffle-questions" label="Shuffle questions" hint="Fixed questions keep their place" checked={section.shuffle_questions}
           onChange={(shuffle_questions) => onChange({ shuffle_questions })} />
-        <Toggle id="shuffle-options" label="Shuffle options" checked={section.shuffle_options} onChange={(shuffle_options) => onChange({ shuffle_options })} />
+        {!coding && <Toggle id="shuffle-options" label="Shuffle options" checked={section.shuffle_options} onChange={(shuffle_options) => onChange({ shuffle_options })} />}
         <div className="space-y-2">
           <Toggle id="random-pick" label="Random pick" hint="Each student gets only some of the questions" checked={section.pick_count !== null}
             onChange={(on) => onChange({ pick_count: on ? Math.max(1, items.length - 1) : null })} />
@@ -158,8 +165,8 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-foreground">Questions ({items.length})</h3>
-          {editable && onAddQuestions && <Button type="button" size="sm" onClick={onAddQuestions}><Plus className="h-4 w-4 mr-1" />Add questions</Button>}
+          <h3 className="text-sm font-semibold text-foreground">{coding ? "Coding problems" : "Questions"} ({items.length})</h3>
+          {editable && onAddQuestions && <Button type="button" size="sm" onClick={onAddQuestions}><Plus className="h-4 w-4 mr-1" />{coding ? "Add problems" : "Add questions"}</Button>}
         </div>
 
         {editable && items.length > 0 && (
@@ -171,8 +178,10 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
               <>
                 <span className="ml-2" aria-hidden>+</span>
                 <NumberInput decimals value={bulkMarks} onChange={setBulkMarks} placeholder="Marks" aria-label="Marks for selected questions" className="h-8 w-20 bg-background" />
-                <span aria-hidden>−</span>
-                <NumberInput decimals value={bulkNegative} onChange={setBulkNegative} placeholder="Lost" aria-label="Negative marks for selected questions" className="h-8 w-20 bg-background" />
+                {!coding && <>
+                  <span aria-hidden>−</span>
+                  <NumberInput decimals value={bulkNegative} onChange={setBulkNegative} placeholder="Lost" aria-label="Negative marks for selected questions" className="h-8 w-20 bg-background" />
+                </>}
                 <Button type="button" size="sm" variant="outline" className="border-border" disabled={bulkMarks === null && bulkNegative === null}
                   onClick={() => update(selected, {
                     ...(bulkMarks !== null && { marks: bulkMarks }), ...(bulkNegative !== null && { negative_marks: bulkNegative }),
@@ -200,10 +209,13 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, onCh
                 selected={selected.has(item.question.id)}
                 onSelect={(on) => { const next = new Set(picked); if (on) next.add(item.question.id); else next.delete(item.question.id); setPicked(next) }}
                 onChange={(patch) => update(new Set([item.question.id]), patch)}
-                onMove={(by) => move(n, by)} onEdit={() => onEditQuestion(item.question)}
+                onMove={(by) => move(n, by)} onEdit={coding && !canOpenProblems ? undefined : () => onEditQuestion(item.question)}
                 onRemove={() => removeAll(new Set([item.question.id]))} />
             ))}
           </Reorder.Group>
+        )}
+        {coding && items.length > 0 && editable && canOpenProblems && (
+          <p className="text-xs text-muted-foreground">A problem is changed on its own page. An exam keeps the version it was added with: to use a newer one, remove the problem, save, and add it again.</p>
         )}
         {items.some((i) => i.question.set) && (
           <p className="text-xs text-muted-foreground">Questions that share a passage are placed together when you save.</p>
