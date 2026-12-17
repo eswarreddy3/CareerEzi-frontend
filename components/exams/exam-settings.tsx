@@ -47,7 +47,8 @@ export function ExamSettingsForm({ value, presets, onChange }: {
       </Select>
     </Row>
   )
-  const same = (s: ExamSettings) => (Object.keys(s) as (keyof ExamSettings)[]).every((k) => s[k] === value[k])
+  // The pass mark is not part of a ready-made set, and choosing one keeps it
+  const same = (s: ExamSettings) => (Object.keys(s) as (keyof ExamSettings)[]).every((k) => k === "pass_percent" || s[k] === value[k])
 
   return (
     <GlassCard className="space-y-6">
@@ -56,7 +57,7 @@ export function ExamSettingsForm({ value, presets, onChange }: {
         <div className="flex flex-wrap gap-2">
           {presets.map((p) => (
             <Button key={p.key} type="button" size="sm" variant={same(p.settings) ? "default" : "outline"} className={same(p.settings) ? "" : "border-border"}
-              aria-pressed={same(p.settings)} onClick={() => onChange(p.settings)}>{p.name}</Button>
+              aria-pressed={same(p.settings)} onClick={() => onChange({ ...p.settings, pass_percent: value.pass_percent ?? null })}>{p.name}</Button>
           ))}
         </div>
         <p className="text-xs text-muted-foreground">Fills in everything below. You can then change any of it.</p>
@@ -104,6 +105,13 @@ export function ExamSettingsForm({ value, presets, onChange }: {
           {choice("results_open", "Students see their result")}
           {toggle("show_answers", "Show correct answers and explanations", value.results_open === "on_submit" && value.show_answers
             ? "Early finishers could pass the answers to students who are still writing" : undefined)}
+          <Row id="set-pass" label="Pass mark (optional)" hint="Percent of the total marks. Reports show who reached it. Leave empty for none. You can change it later.">
+            <div className="flex items-center gap-2">
+              <NumberInput id="set-pass" className="w-20 bg-secondary/50" placeholder="None" value={value.pass_percent ?? null}
+                onChange={(n) => set({ pass_percent: n === null || n === 0 ? null : Math.min(n, 100) })} />
+              <span className="text-sm text-muted-foreground">%</span>
+            </div>
+          </Row>
         </div>
       </div>
     </GlassCard>

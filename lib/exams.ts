@@ -41,12 +41,19 @@ export interface ExamQuestion {
   is_active: boolean
   /** How many papers use it (question lists only). */
   papers?: number
+  /** How it went in every exam that used it unchanged: totals only (question lists only) */
+  quality?: QuestionQuality | null
 }
 
 /** A question or problem in one line. */
 export const questionName = (q: Pick<ExamQuestion, "title" | "question">) => q.title ?? q.question
 /** What the question form sends. */
-export type QuestionFields = Omit<ExamQuestion, "id" | "kind" | "title" | "code" | "set" | "is_active" | "papers"> & { set_id: number | null }
+export interface QuestionQuality {
+  exams: number; shown: number; percent: number | null; gap: number | null
+  flags: ("check_key" | "too_easy" | "too_hard" | "reversed" | "skipped")[]; popular: number | null
+}
+
+export type QuestionFields = Omit<ExamQuestion, "id" | "kind" | "title" | "code" | "set" | "is_active" | "papers" | "quality"> & { set_id: number | null }
 
 export interface ExamMeta {
   categories: string[]
@@ -173,6 +180,8 @@ export interface ExamSettings {
   paste: "allow" | "own" | "block"
   suggestions: boolean
   test_results: boolean
+  /** Report only: the share of the marks that passes, 1 to 100; null = no pass mark. Can change at any time */
+  pass_percent: number | null
 }
 
 export interface ExamType {

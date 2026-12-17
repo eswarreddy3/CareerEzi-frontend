@@ -1,8 +1,10 @@
 "use client"
 
+import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { GlassCard } from "@/components/glass-card"
+import { ExamsOverview } from "@/components/exams/exams-overview"
 import { AdminStatCard, AdminHero, IconTile, adminCardColor } from "@/components/admin-stat-card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +17,7 @@ import {
   Users, Flame, Loader2, Download, Trophy,
   AlertTriangle, BookOpen, Target, Activity,
   UserX, Send, Code2, GitBranch, ClipboardCheck, TrendingUp,
-  RefreshCw, CheckCircle, SlidersHorizontal,
+  RefreshCw, CheckCircle, SlidersHorizontal, FileCheck2,
   ArrowUpRight, ArrowDownRight, ChevronDown, X,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -832,6 +834,16 @@ export default function AdminAnalyticsPage() {
           </GlassCard>
         </Section>
       )}
+
+      {/* ── SECTION: Exams ────────────────────────────────────────────────── */}
+      <Section id="exams">
+        <SectionHead icon={FileCheck2} title="Exams"
+          subtitle="Every exam at your college · averages, pass rates and the weakest topics"
+          gradient="from-primary via-primary/50 to-transparent"
+          iconClass="bg-primary/20 text-primary" bgClass="bg-gradient-to-r from-primary/8 to-transparent" borderClass="border-primary/20"
+          right={<Button asChild size="sm" variant="outline" className="border-border"><Link href="/admin/exams">All results</Link></Button>} />
+        <ExamsOverview base="/admin/exams" />
+      </Section>
 
       {/* ── SECTION: Assessments ──────────────────────────────────────────── */}
       <Section id="assessments">

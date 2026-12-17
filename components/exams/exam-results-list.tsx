@@ -7,6 +7,7 @@ import { AdminHero } from "@/components/admin-stat-card"
 import { DataTable, type Column } from "@/components/data-table"
 import { GlassCard } from "@/components/glass-card"
 import { Badge } from "@/components/ui/badge"
+import { ExamsOverview } from "@/components/exams/exams-overview"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
 import { formatWhen, PHASE_CHIP, usePagedList, useSettled, type ExamPhase, type ExamType, type Totals } from "@/lib/exams"
 
@@ -39,6 +40,8 @@ export function ExamResultsTable({ base }: { base: string }) {
     { key: "phase", header: "Status", render: (e) => <Badge variant="outline" className={PHASE_CHIP[e.phase].className}>{PHASE_CHIP[e.phase].label}</Badge> },
   ]
   return (
+    <div className="space-y-6">
+    <ExamsOverview base={base} types={types} />
     <GlassCard className="space-y-4">
       <div className="flex flex-wrap gap-2">
         <SearchBox value={search} onChange={setSearch} placeholder="Search exams..." />
@@ -47,6 +50,7 @@ export function ExamResultsTable({ base }: { base: string }) {
       <DataTable columns={columns} data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="exams"
         emptyMessage={list.failed ? "Could not load the exams. Please try again." : "No exams yet"} />
     </GlassCard>
+    </div>
   )
 }
 

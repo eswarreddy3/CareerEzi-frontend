@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Archive, ArchiveRestore, Pencil, Plus, Trash2, Upload } from "lucide-react"
+import { AlertTriangle, Archive, ArchiveRestore, Pencil, Plus, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ConfirmDialog, type Confirmation } from "@/components/admin/confirm-dialog"
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { FilterSelect, NO_FILTERS, QuestionFilters } from "@/components/exams/question-filters"
 import { QuestionDialog } from "@/components/exams/question-dialog"
+import { flagText } from "@/components/exams/exam-report"
 import { UploadQuestionsDialog } from "@/components/exams/upload-questions-dialog"
 import { DIFFICULTY_CHIP, errorText, useExamMeta, usePagedList, useSettled, type ExamQuestion } from "@/lib/exams"
 import api from "@/lib/api"
@@ -42,8 +43,9 @@ export function QuestionsTab() {
   const { meta, reload: reloadMeta } = useExamMeta()
   const [filters, setFilters] = useState(NO_FILTERS)
   const [status, setStatus] = useState("")
+  const [quality, setQuality] = useState("")
   const settled = useSettled(filters)
-  const list = usePagedList<ExamQuestion>("/exam-bank/questions", "questions", { ...settled, status })
+  const list = usePagedList<ExamQuestion>("/exam-bank/questions", "questions", { ...settled, status, quality })
   const [dialog, setDialog] = useState<"new" | "upload" | ExamQuestion | null>(null)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
 
@@ -68,6 +70,8 @@ export function QuestionsTab() {
           <QuestionFilters meta={meta} value={filters} onChange={setFilters} />
           <FilterSelect label="Status" all="In use" value={status} className="w-full sm:w-32"
             options={[{ value: "retired", label: "Retired" }]} onChange={setStatus} />
+          <FilterSelect label="In exams" all="Any" value={quality} className="w-full sm:w-44" onChange={setQuality}
+            options={[{ value: "flagged", label: "Needs a look" }, { value: "used", label: "Taken in an exam" }]} />
         </div>
         <div className="flex gap-2 flex-shrink-0">
           <Button variant="outline" className="border-border" onClick={() => setDialog("upload")}>
@@ -80,6 +84,18 @@ export function QuestionsTab() {
       <DataTable
         columns={[...questionColumns, {
           key: "papers", header: "Papers", render: (q) => <span className="text-sm text-muted-foreground">{q.papers}</span>,
+        }, {
+          key: "quality", header: "In exams", className: "whitespace-normal min-w-40",
+          render: (q) => !q.quality ? <span className="text-xs text-muted-foreground">Not taken yet</span> : (
+            <div className="text-xs">
+              <p className="text-foreground">{q.quality.percent ?? "–"}% right <span className="text-muted-foreground">· {q.quality.shown} students, {q.quality.exams} {q.quality.exams === 1 ? "exam" : "exams"}</span></p>
+              {q.quality.flags.map((f) => (
+                <p key={f} className={f === "check_key" || f === "reversed" ? "flex gap-1 text-danger" : "flex gap-1 text-warning"}>
+                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />{flagText(f, q.quality!.popular)}
+                </p>
+              ))}
+            </div>
+          ),
         }]}
         data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="questions"
         emptyMessage={list.failed ? "Could not load the questions. Please try again." : "No questions found"}

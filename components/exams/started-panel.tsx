@@ -25,6 +25,7 @@ export function StartedPanel({ exam, busy, run }: {
   const [question, setQuestion] = useState("")
   const [text, setText] = useState("")
   const [minutes, setMinutes] = useState<number | null>(10)
+  const [pass, setPass] = useState<number | null>(exam.settings.pass_percent ?? null)
   const writing = exam.started > exam.finished || exam.phase === "live"
   const url = `/exam-manage/exams/${exam.id}`
   const all = exam.sections.flatMap((s) => s.questions.map((q, n) => ({ id: String(q.question.id), name: `${s.name}, question ${n + 1}`, text: questionName(q.question), pick: !!s.pick_count })))
@@ -44,6 +45,15 @@ export function StartedPanel({ exam, busy, run }: {
             <Button variant="outline" className="border-border" disabled={busy || !closes || closes === toLocalInput(exam.ends_at)}
               onClick={() => run(api.patch(`${url}/window`, { ends_at: fromLocalInput(closes) }), "Closing time changed")}>Change</Button>
           </div>
+          <div className="flex items-end gap-2 pt-2">
+            <div className="space-y-2">
+              <Label htmlFor="live-pass">Pass mark (%)</Label>
+              <NumberInput id="live-pass" className="w-24 bg-secondary/50" placeholder="None" value={pass} onChange={(n) => setPass(n === null || n === 0 ? null : Math.min(n, 100))} />
+            </div>
+            <Button variant="outline" className="border-border" disabled={busy || pass === (exam.settings.pass_percent ?? null)}
+              onClick={() => run(api.post(`${url}/pass-mark`, { pass_percent: pass }), pass ? `Pass mark set to ${pass}%` : "Pass mark removed")}>Save</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Only reports use it. It can change at any time.</p>
           {exam.settings.results_open === "manual" && (
             <div className="flex items-center gap-3 pt-2">
               <Button disabled={busy || !waiting || exam.phase !== "ended"} onClick={() => run(api.post(`${url}/release`), "Students can see their results now")}>

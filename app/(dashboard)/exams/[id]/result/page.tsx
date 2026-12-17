@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, CheckCircle2, Hourglass, XCircle } from "lucide-react"
+import { ArrowLeft, ArrowRight, CheckCircle2, Hourglass, Target, ThumbsUp, XCircle } from "lucide-react"
 import { EditorLoadError, EditorLoading } from "@/components/admin/editor-page"
 import { GlassCard } from "@/components/glass-card"
 import { RichText } from "@/components/rich-text"
@@ -34,7 +35,72 @@ interface Result {
   // Only when results are open:
   minutes_taken: number; score: number; total: number; place: number; finished: number; is_over: boolean
   sections: { name: string; score: number; total: number; correct: number; partial?: number; wrong: number; blank: number }[]
+  /** The exam's pass mark (percent of the total) and whether they reached it; null without one */
+  pass_percent: number | null; passed: boolean | null
+  /** Among every college that took the same paper; null until enough have */
+  standing: { percentile: number; students: number; colleges: number } | null
+  plan: Plan
   review: StudentSection<ReviewQuestion>[] | null
+}
+
+interface Practice { view: "aptitude" | "programming" | "coding"; topic: string | null }
+interface Plan {
+  weak: { category: string; lost: number; marks: number; percent: number | null
+    topics: { topic: string; lost: number; wrong: number; blank: number; partial: number; practice: Practice }[] }[]
+  strong: { category: string; percent: number }[]
+}
+
+function practiceLink(p: Practice) {
+  if (p.view === "coding") return "/coding"
+  return `/practice-mcq?view=${p.view}${p.topic ? `&topic=${encodeURIComponent(p.topic)}` : ""}`
+}
+
+const marksText = (n: number) => `${n} ${n === 1 ? "mark" : "marks"}`
+
+/** Where the marks were lost, and where to practise. Worked out by rules from their answers. */
+function PlanCard({ plan }: { plan: Plan }) {
+  if (!plan.weak.length && !plan.strong.length) return null
+  return (
+    <GlassCard className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Target className="h-5 w-5 text-primary" />
+        <h2 className="text-lg font-semibold text-foreground">What to practise next</h2>
+      </div>
+      {plan.weak.length === 0 && <p className="text-sm text-foreground">You lost no marks. Well done!</p>}
+      <ul className="space-y-4">
+        {plan.weak.map((a) => {
+          const main = a.topics[0]
+          // "mostly" only when one topic lost more than the rest
+          const ahead = main && (a.topics.length === 1 || main.lost > a.topics[1].lost)
+          const names = a.topics.map((t) => t.topic)
+          return (
+            <li key={a.category} className="space-y-2">
+              <p className="text-sm text-foreground">
+                You lost <span className="font-semibold">{marksText(a.lost)}</span> in {a.category}
+                {!main ? null : a.topics.length === 1 ? <> ({main.topic})</> : ahead ? <>, mostly in <span className="font-semibold">{main.topic}</span></>
+                  : <>, in <span className="font-semibold">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span></>}.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {a.topics.map((t) => (
+                  <Button key={t.topic} asChild size="sm" variant="outline" className="border-border">
+                    <Link href={practiceLink(t.practice)}>
+                      {t.practice.topic || t.practice.view === "coding" ? `Practise ${t.practice.topic ?? "coding"}` : `Practise ${a.category.toLowerCase()}`}
+                      <span className="ml-1 text-muted-foreground">({t.topic}: −{t.lost})</span><ArrowRight className="ml-1 h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                ))}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {plan.strong.length > 0 && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <ThumbsUp className="h-4 w-4 text-success" />Strong: {plan.strong.map((s) => `${s.category} (${s.percent}%)`).join(", ")}
+        </p>
+      )}
+    </GlassCard>
+  )
 }
 
 const kind = (q: ReviewQuestion) => q.coding
@@ -181,6 +247,20 @@ export default function ExamResultPage() {
                 </div>
               ))}
             </dl>
+            {(result.passed !== null || result.standing) && (
+              <div className="flex flex-wrap items-center justify-center gap-3 text-sm">
+                {result.passed !== null && (
+                  <Badge variant="outline" className={cn("chip", result.passed ? "chip-success" : "chip-danger")}>
+                    {result.passed ? `Passed (pass mark ${result.pass_percent}%)` : `Below the pass mark of ${result.pass_percent}%`}
+                  </Badge>
+                )}
+                {result.standing && (
+                  <span className="text-foreground">
+                    You did better than <span className="font-semibold">{result.standing.percentile}%</span> of the {result.standing.students.toLocaleString()} students at {result.standing.colleges} colleges who took this paper.
+                  </span>
+                )}
+              </div>
+            )}
             <div className="overflow-x-auto border-t border-border pt-4">
               <table className="w-full text-sm text-foreground">
                 <thead><tr className="text-left text-xs text-muted-foreground">{["Section", "Marks", "Correct", ...(partly ? ["Partly correct"] : []), "Wrong", "Not answered"].map((h) => <th key={h} className="py-2 pr-4 font-medium">{h}</th>)}</tr></thead>
@@ -199,6 +279,8 @@ export default function ExamResultPage() {
               </table>
             </div>
           </GlassCard>
+
+          {result.plan && <PlanCard plan={result.plan} />}
 
           {result.review ? (
             <>

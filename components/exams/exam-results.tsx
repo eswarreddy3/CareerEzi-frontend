@@ -1,8 +1,8 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { useRouter } from "next/navigation"
-import { ArrowLeft, Clock, Code2, Download, Loader2, MoreHorizontal, RotateCcw, Undo2 } from "lucide-react"
+import { usePathname, useRouter } from "next/navigation"
+import { ArrowLeft, ChevronDown, Clock, Code2, Download, FileSpreadsheet, FileText, History, Loader2, MoreHorizontal, RotateCcw, Undo2 } from "lucide-react"
 import { toast } from "sonner"
 import { EditorLoadError, EditorLoading } from "@/components/admin/editor-page"
 import { DataTable, type Column } from "@/components/data-table"
@@ -10,7 +10,10 @@ import { GlassCard } from "@/components/glass-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ExamReport } from "@/components/exams/exam-report"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
+import { StudentHistoryDialog } from "@/components/exams/student-history"
 import { SimilarCode, StudentCodeDialog } from "@/components/exams/student-code"
 import { StudentExamDialog, type StudentAction } from "@/components/exams/student-exam-dialog"
 import type { SortState } from "@/components/sort-button"
@@ -20,7 +23,7 @@ import api from "@/lib/api"
 interface Summary {
   title: string; type: ExamType | null; college: string; phase: ExamPhase; is_over: boolean; students_see_results: boolean
   starts_at: string; ends_at: string; totals: Totals
-  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; unchecked: number; has_coding: boolean; average: number | null; highest: number | null; lowest: number | null
+  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; unchecked: number; has_coding: boolean; pass_percent: number | null; passed: number | null; average: number | null; highest: number | null; lowest: number | null
   sections: { name: string; average: number | null; total: number | null }[]
   branches: { name: string; sections: string[] }[]
 }
@@ -34,6 +37,8 @@ interface Row {
   events: Record<string, number>
   /** A program of theirs could not be checked: it has 0 marks until it is run again */
   unchecked: boolean
+  /** Against the pass mark; null without one, or not finished */
+  passed: boolean | null
   extra_mins: number
   /** Writing, but their page has stopped calling */
   offline: boolean
@@ -77,6 +82,9 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   const [status, setStatus] = useState("")
   const [sort, setSort] = useState<SortState>({ key: "place", dir: "asc" })
   const [downloading, setDownloading] = useState(false)
+  const [historyOf, setHistoryOf] = useState<Row | null>(null)
+  const [reportKey, setReportKey] = useState(0)
+  const pathname = usePathname()
   const filters = { search: useSettled(search), branch, section, status }
   const list = usePagedList<Row>(`/exam-results/exams/${id}/students`, "students", { ...filters, sort: sort.key, order: sort.dir }, 50)
 
@@ -96,6 +104,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   const refresh = useCallback(() => {
     api.get(`/exam-results/exams/${id}`).then((r) => setSummary(r.data)).catch(() => {})
     refreshRows.current()
+    setReportKey((k) => k + 1)
   }, [id])
   useEffect(() => {
     if (!live) return
@@ -106,18 +115,21 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   if (failed) return <EditorLoadError message={failed} onBack={() => router.push(back)} onRetry={load} />
   if (!summary) return <EditorLoading />
 
-  const download = async () => {
+  const download = async (kind: "csv" | "xlsx" | "pdf") => {
     setDownloading(true)
+    const path = { csv: "export", xlsx: "report.xlsx", pdf: "report.pdf" }[kind]
+    const name = { csv: "results.csv", xlsx: "report.xlsx", pdf: "report.pdf" }[kind]
     try {
-      const { data } = await api.get(`/exam-results/exams/${id}/export`, { params: filters, responseType: "blob" })
+      // The list and the Excel file follow the filters on the page; the PDF is about everyone
+      const { data } = await api.get(`/exam-results/exams/${id}/${path}`, { params: kind === "pdf" ? {} : filters, responseType: "blob" })
       const url = URL.createObjectURL(data)
       const a = document.createElement("a")
       a.href = url
-      a.download = `${summary.title.replace(/[^\w-]+/g, "_")}_results.csv`
+      a.download = `${summary.title.replace(/[^\w-]+/g, "_")}_${name}`
       a.click()
       URL.revokeObjectURL(url)
     } catch {
-      toast.error("Could not download the results")
+      toast.error("Could not download the file. Please try again.")
     } finally {
       setDownloading(false)
     }
@@ -136,6 +148,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   const actions = (r: Row) => {
     const pass = !!r.allowed && (r.allowed.retake || !!r.allowed.open_until)
     const choices = [
+      ...(r.status === "submitted" ? [{ label: "Exam history", icon: History, run: () => setHistoryOf(r) }] : []),
       ...(seeCode(r) ? [{ label: "See the code", icon: Code2, run: () => setCodeOf(r.user_id) }] : []),
       ...(!summary.can_manage ? [] : r.status !== "submitted" || r.allowed?.retake ? [{ label: "Extra time", icon: Clock, run: () => setDialog({ row: r, action: "time" }) }] : []),
       ...(summary.can_manage && r.status === "submitted" ? [{ label: "Allow a retake", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
@@ -160,6 +173,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
     ["Students", summary.invited], ["Started", summary.started], ["Finished", summary.finished],
     ...(live ? [["Writing", summary.writing - summary.offline], ["Disconnected", <span key="off" className={summary.offline ? "text-warning" : undefined}>{summary.offline}</span>]] as [string, React.ReactNode][] : []),
     ["Average", marks(summary.average)], ["Highest", marks(summary.highest)], ["Lowest", marks(summary.lowest)],
+    ...(summary.pass_percent !== null ? [[`Passed (${summary.pass_percent}%)`, summary.passed ?? 0]] as [string, React.ReactNode][] : []),
   ]
   const columns: Column<Row>[] = [
     { key: "place", header: "Rank", sortable: true, render: (r) => r.place ?? "–" },
@@ -172,7 +186,14 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         </div>
       ),
     },
-    { key: "score", header: "Marks", render: (r) => (r.status === "submitted" ? <span className="font-semibold text-foreground">{r.score} / {r.total}</span> : "–") },
+    {
+      key: "score", header: "Marks", render: (r) => (r.status === "submitted" ? (
+        <span className="whitespace-nowrap">
+          <span className="font-semibold text-foreground">{r.score} / {r.total}</span>
+          {r.passed !== null && <Badge variant="outline" className={`chip ml-2 ${r.passed ? "chip-success" : "chip-danger"}`}>{r.passed ? "Passed" : "Not passed"}</Badge>}
+        </span>
+      ) : "–"),
+    },
     ...summary.sections.map((s, n): Column<Row> => ({
       key: `section-${n}`, header: s.name,
       render: (r) => (r.sections[n] ? <span title={`${r.sections[n].correct} right, ${r.sections[n].partial ? `${r.sections[n].partial} partly right, ` : ""}${r.sections[n].wrong} wrong, ${r.sections[n].blank} blank`}>{r.sections[n].score}</span> : "–"),
@@ -196,9 +217,18 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
               {[summary.type?.name, summary.college, `${formatWhen(summary.starts_at)} to ${formatWhen(summary.ends_at)}`].filter(Boolean).join(" · ")}
             </p>
           </div>
-          <Button variant="outline" className="border-border" onClick={download} disabled={downloading}>
-            {downloading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}Download CSV
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="border-border" disabled={downloading}>
+                {downloading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}Download<ChevronDown className="h-4 w-4 ml-1.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => download("xlsx")} disabled={!summary.finished}><FileSpreadsheet className="h-4 w-4 mr-2" />Full report (Excel)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => download("pdf")} disabled={!summary.finished}><FileText className="h-4 w-4 mr-2" />Report for the college (PDF)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => download("csv")}><Download className="h-4 w-4 mr-2" />Student list (CSV)</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           {!summary.is_over && "Students can still take this exam, so ranks and averages can change. "}
@@ -244,6 +274,13 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         )}
       </GlassCard>
 
+      <Tabs defaultValue="students">
+        <TabsList className="mb-4 bg-secondary/50">
+          <TabsTrigger value="students">Students</TabsTrigger>
+          <TabsTrigger value="report">Report</TabsTrigger>
+        </TabsList>
+        <TabsContent value="report"><ExamReport examId={id} refreshKey={reportKey} /></TabsContent>
+        <TabsContent value="students" className="space-y-6">
       <GlassCard className="space-y-4">
         <div className="flex flex-wrap gap-2">
           <SearchBox value={search} onChange={setSearch} placeholder="Search name or roll number..." />
@@ -255,12 +292,18 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
           <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "offline", label: "Disconnected" },
             ...(summary.has_coding ? [{ value: "unchecked", label: "Code not checked" }] : [])]} />
         </div>
-        <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students" actions={summary.can_manage || summary.has_coding ? actions : undefined}
+        <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students" actions={actions}
           server={{ ...list.paging, sort, onSortChange: setSort }}
           emptyMessage={list.failed ? "Could not load the students. Please try again." : "No students found"} />
         <p className="text-xs text-muted-foreground">Notes show what the browser reported. They are a reason to ask, not proof of cheating.{live && " Disconnected means their exam page stopped responding: closed, or no internet. Their timer keeps running."}</p>
       </GlassCard>
       {summary.has_coding && summary.finished > 1 && <SimilarCode examId={id} />}
+        </TabsContent>
+      </Tabs>
+      {historyOf && (
+        <StudentHistoryDialog userId={historyOf.user_id} name={historyOf.name} onClose={() => setHistoryOf(null)}
+          examLink={(examId) => pathname.replace(new RegExp(`/${id}(/|$)`), `/${examId}$1`)} />
+      )}
       {codeOf !== null && <StudentCodeDialog examId={id} userId={codeOf} canManage={summary.can_manage} onClose={() => setCodeOf(null)} onChanged={refresh} />}
       {dialog && (
         <StudentExamDialog url={`/exam-live/exams/${id}/students/${dialog.row.user_id}`} name={dialog.row.name} status={dialog.row.status}
