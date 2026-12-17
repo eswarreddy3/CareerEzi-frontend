@@ -8,6 +8,7 @@ import { ExamsTab } from "@/components/exams/exams-tab"
 import { PapersTab } from "@/components/exams/papers-tab"
 import { PassagesTab } from "@/components/exams/passages-tab"
 import { QuestionsTab } from "@/components/exams/questions-tab"
+import { WrittenTab } from "@/components/exams/written-tab"
 import { can, EXAMS_CONDUCT } from "@/lib/permissions"
 import { useAuthStore } from "@/store/authStore"
 
@@ -33,12 +34,14 @@ function ExamBank() {
           <TabsTrigger value="papers">Papers</TabsTrigger>
           <TabsTrigger value="questions">Questions</TabsTrigger>
           <TabsTrigger value="coding">Coding problems</TabsTrigger>
+          <TabsTrigger value="written">Essays &amp; speaking</TabsTrigger>
           <TabsTrigger value="passages">Passages</TabsTrigger>
         </TabsList>
         {canConduct && <TabsContent value="exams"><ExamsTab /></TabsContent>}
         <TabsContent value="papers"><PapersTab /></TabsContent>
         <TabsContent value="questions"><QuestionsTab /></TabsContent>
         <TabsContent value="coding"><CodingTab /></TabsContent>
+        <TabsContent value="written"><WrittenTab /></TabsContent>
         <TabsContent value="passages"><PassagesTab /></TabsContent>
       </Tabs>
     </div>

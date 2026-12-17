@@ -8,11 +8,16 @@ import { Button } from "@/components/ui/button"
 import { QuestionDialog } from "@/components/exams/question-dialog"
 import { QuestionPicker } from "@/components/exams/question-picker"
 import { SectionEditor } from "@/components/exams/section-editor"
-import { useExamBase, type ExamMeta, type ExamQuestion, type PaperSection } from "@/lib/exams"
+import { WrittenQuestionDialog } from "@/components/exams/written-question-dialog"
+import { isWritten, useExamBase, type ExamMeta, type ExamQuestion, type PaperSection, type QuestionFields } from "@/lib/exams"
 import { cn } from "@/lib/utils"
 
+const SECTION_NAME: Partial<Record<PaperSection["type"], string>> = { coding: "Coding", essay: "Essay", speaking: "Spoken English" }
+const ADD_LABEL: Record<PaperSection["type"], string> = {
+  mcq: "Add section", coding: "Add coding section", essay: "Add essay section", speaking: "Add speaking section",
+}
 const newSection = (n: number, type: PaperSection["type"]): PaperSection => ({
-  name: type === "coding" ? "Coding" : `Section ${n}`, type, duration_mins: null, marks: type === "coding" ? 10 : 1, negative_marks: 0,
+  name: SECTION_NAME[type] ?? `Section ${n}`, type, duration_mins: null, marks: type === "mcq" ? 1 : 10, negative_marks: 0,
   shuffle_questions: true, shuffle_options: true, pick_count: null, questions: [],
 })
 
@@ -73,10 +78,10 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, c
         ))}
         {editable && (
           <>
-            {(["mcq", "coding"] as const).map((type) => (
+            {(["mcq", "coding", "essay", "speaking"] as const).map((type) => (
               <Button key={type} type="button" variant="outline" size="sm" className="border-border"
                 onClick={() => { setOpen(sections.length); onChange([...sections, newSection(sections.length + 1, type)]) }}>
-                <Plus className="h-4 w-4 mr-1" />{type === "coding" ? "Add coding section" : "Add section"}
+                <Plus className="h-4 w-4 mr-1" />{ADD_LABEL[type]}
               </Button>
             ))}
             {section && (
@@ -116,12 +121,14 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, c
             questions: [...section.questions, ...questions.map((question) => ({ question, marks: null, negative_marks: null, is_fixed: false }))],
           })} />
       )}
-      {dialog && dialog !== "picker" && (
-        <QuestionDialog question={dialog} meta={meta} onClose={() => setDialog(null)} onSaved={onQuestionSaved}
-          onKeep={ownCopy ? (edit) => setSection(current, {
-            questions: section.questions.map((i) => (i.question.id === dialog.id ? { ...i, edit, question: { ...i.question, ...edit } } : i)),
-          }) : undefined} />
-      )}
+      {dialog && dialog !== "picker" && (() => {
+        const keep = ownCopy ? (edit: QuestionFields) => setSection(current, {
+          questions: section.questions.map((i) => (i.question.id === dialog.id ? { ...i, edit, question: { ...i.question, ...edit } } : i)),
+        }) : undefined
+        return isWritten(dialog.kind)
+          ? <WrittenQuestionDialog question={dialog} meta={meta} onClose={() => setDialog(null)} onSaved={onQuestionSaved} onKeep={keep} />
+          : <QuestionDialog question={dialog} meta={meta} onClose={() => setDialog(null)} onSaved={onQuestionSaved} onKeep={keep} />
+      })()}
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
     </div>
   )

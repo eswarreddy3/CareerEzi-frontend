@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import {
   Activity, AlertTriangle, BadgeIndianRupee, Ban, Bot, BriefcaseBusiness, CheckCircle2, Coins,
-  Database, Gauge, KeyRound, Loader2, MessageSquareText, Power, RefreshCw,
+  Database, FileCheck2, Gauge, KeyRound, Loader2, MessageSquareText, Power, RefreshCw,
   Save, ShieldAlert, Sparkles, TrendingUp, Users, Zap,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -80,9 +80,11 @@ const PACK_ICON: Record<string, typeof Bot> = {
   ai_coach: Sparkles,
   mock_interview: MessageSquareText,
   job_assist: BriefcaseBusiness,
+  exam_ai: FileCheck2,
 }
 
 // Each pack's per-student daily limit lives in a differently named field.
+// exam_ai has none: it marks answers after an exam, not on a student's click.
 const QUOTA_FIELD: Record<string, { field: keyof PackConfig; label: string }> = {
   ai_coach: { field: "daily_refresh_quota", label: "Refreshes / student / day" },
   mock_interview: { field: "daily_session_quota", label: "Sessions / student / day" },
@@ -409,7 +411,7 @@ export default function SaarthiControlPage() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {packs.map((p) => {
           const Icon = PACK_ICON[p.key] ?? Bot
-          const { field: quotaField, label: quotaLabel } = QUOTA_FIELD[p.key] ?? QUOTA_FIELD.ai_coach
+          const quota = QUOTA_FIELD[p.key]
           return (
             <GlassCard key={p.key} className="p-5">
               <div className="flex items-start justify-between gap-3">
@@ -467,14 +469,18 @@ export default function SaarthiControlPage() {
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs text-muted-foreground">{quotaLabel}</Label>
-                    <Input
-                      type="number" min={0} className="mt-1 font-mono text-sm"
-                      value={(p.config as any)[quotaField] ?? 0}
-                      onChange={(e) => patchPack(p.key, { [quotaField]: Number(e.target.value) } as any)}
-                    />
-                  </div>
+                  {quota ? (
+                    <div>
+                      <Label className="text-xs text-muted-foreground">{quota.label}</Label>
+                      <Input
+                        type="number" min={0} className="mt-1 font-mono text-sm"
+                        value={(p.config as any)[quota.field] ?? 0}
+                        onChange={(e) => patchPack(p.key, { [quota.field]: Number(e.target.value) } as any)}
+                      />
+                    </div>
+                  ) : (
+                    <p className="self-end text-[11px] text-muted-foreground">One AI call per essay or spoken answer, after the exam. Reading aloud costs nothing.</p>
+                  )}
                   <div>
                     <Label className="text-xs text-muted-foreground">Max output tokens</Label>
                     <Input

@@ -20,12 +20,41 @@ export interface Passage {
   image_url: string | null
 }
 
+export type QuestionKind = "mcq" | "coding" | "essay" | "speaking"
+/** Marked by AI after the exam (backend services/exam_marking.py) */
+export const WRITTEN_KINDS: QuestionKind[] = ["essay", "speaking"]
+export const isWritten = (kind: string | undefined) => kind === "essay" || kind === "speaking"
+export const KIND_LABEL: Record<QuestionKind, string> = {
+  mcq: "Multiple choice", coding: "Coding", essay: "Essay (AI-marked)", speaking: "Spoken English (AI-marked)",
+}
+
+/** A share of the mark, from 0 to 100. Same keys as DEFAULT_WEIGHTS in services/exam_marking.py */
+export type Criterion = "content" | "organisation" | "language" | "fluency" | "accuracy"
+export const CRITERION_LABEL: Record<Criterion, string> = {
+  content: "Content", organisation: "Organisation", language: "Language", fluency: "Fluency", accuracy: "Reading accuracy",
+}
+export const DEFAULT_WEIGHTS: Record<"essay" | "talk" | "read", Partial<Record<Criterion, number>>> = {
+  essay: { content: 50, organisation: 25, language: 25 },
+  talk: { content: 35, organisation: 20, language: 25, fluency: 20 },
+  read: { accuracy: 70, fluency: 30 },
+}
+
+/** How an essay or spoken answer is set. `points`: what a good answer covers, for the AI; students never see it */
+export interface WrittenTask {
+  min_words?: number; max_words?: number
+  mode?: "talk" | "read"; passage?: string | null; prep_seconds?: number; speak_seconds?: number
+  points?: string | null
+  weights?: Partial<Record<Criterion, number>>
+}
+
 export interface ExamQuestion {
   id: number
-  kind: "mcq" | "coding"
+  kind: QuestionKind
   /** Coding only, like `code` */
   title: string | null
   code: ProblemBrief | null
+  /** Essays and spoken answers only */
+  task?: WrittenTask | null
   set: Passage | null
   category: string
   topic: string
@@ -98,7 +127,7 @@ export interface PaperItem {
 
 export interface PaperSection {
   name: string
-  type: "mcq" | "coding"
+  type: QuestionKind
   duration_mins: number | null
   marks: number | null
   negative_marks: number | null
@@ -144,6 +173,8 @@ export interface StudentQuestion {
   image_url: string | null
   /** `id` is the option's place in the stored question, whatever order it is shown in */
   options: { id: number; text: string }[]
+  /** Essays and spoken answers only: what the student is asked to do */
+  task: Pick<WrittenTask, "min_words" | "max_words" | "mode" | "passage" | "prep_seconds" | "speak_seconds"> | null
   marks: number
   negative_marks: number
 }
@@ -176,7 +207,7 @@ export interface ExamSettings {
   tab_limit: number
   results_open: "after_end" | "on_submit" | "manual"
   show_answers: boolean
-  /** Coding: what may be pasted into the editor. "own" = only what was copied inside it */
+  /** Coding and essays: what may be pasted. "own" = only what was copied inside the exam's own boxes */
   paste: "allow" | "own" | "block"
   suggestions: boolean
   test_results: boolean
@@ -241,7 +272,7 @@ export interface ExamDetail extends ExamSummary {
   adjustments: Record<string, "cancel" | "full">
   /** Submitted papers that don't have the latest question change in their marks yet */
   left_to_mark: number
-  /** Submitted papers with a program that could not be checked */
+  /** Submitted papers with a program or an AI-marked answer that could not be checked */
   unchecked: number
   results_released: boolean
   results_open: boolean

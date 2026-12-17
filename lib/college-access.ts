@@ -76,7 +76,7 @@ export interface AccessCourse {
 
 // The licensable AI packs. Small add-ons (tutor, coding hints, resume ATS) join
 // `ai_coach` so a college already holding it picks them up with no re-licensing;
-// `job_assist` is sold on its own (backend app/models/ai.py).
+// `job_assist` and `exam_ai` are sold on their own (backend app/models/ai.py).
 export const AI_PACKS: { key: string; label: string; hint: string }[] = [
   {
     key: "ai_coach",
@@ -92,6 +92,11 @@ export const AI_PACKS: { key: string; label: string; hint: string }[] = [
     key: "job_assist",
     label: "AI Job Assist",
     hint: "Resume match + eligibility on every job, cover letters and referral messages",
+  },
+  {
+    key: "exam_ai",
+    label: "Exam AI marking",
+    hint: "Essays and spoken English answers in exams, marked by AI after the exam",
   },
 ]
 

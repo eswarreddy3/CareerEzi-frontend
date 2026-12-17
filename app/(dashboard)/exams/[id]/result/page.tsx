@@ -13,7 +13,7 @@ import { ProblemText } from "@/components/exams/coding-question"
 import { CodeBlock } from "@/components/exams/student-code"
 import { PassageBox, QuestionText } from "@/components/exams/question-text"
 import { FilterSelect } from "@/components/exams/question-filters"
-import { formatWhen, type ExamType, type StudentQuestion, type StudentSection, type Totals } from "@/lib/exams"
+import { formatWhen, type ExamType, type StudentQuestion, type StudentSection, type Totals, type WrittenTask } from "@/lib/exams"
 import type { CodeRun, Language } from "@/lib/exam-code"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
@@ -41,17 +41,78 @@ interface Result {
   standing: { percentile: number; students: number; colleges: number } | null
   plan: Plan
   review: StudentSection<ReviewQuestion>[] | null
+  /** Their essays and spoken answers with the AI's feedback: shown whenever results are open */
+  written: Written[]
 }
 
-interface Practice { view: "aptitude" | "programming" | "coding"; topic: string | null }
+interface Written {
+  question_id: number; section: string; kind: "essay" | "speaking"; question: string; task: WrittenTask
+  text: string | null; marks: number; change: "cancel" | "full" | null
+  mark: {
+    percent: number; earned: number; feedback: string | null; changed: boolean; changed_note: string | null; test_mode: boolean; by_rules: boolean
+    criteria: { key: string; label: string; weight: number; score: number; note: string }[]
+    measured: { words: number; wpm?: number | null; long_pauses?: number | null; accuracy?: number } | null
+  } | null
+}
+
+function WrittenCard({ w }: { w: Written }) {
+  const m = w.mark
+  return (
+    <GlassCard className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+        {[w.section, w.kind === "essay" ? "Essay" : w.task.mode === "read" ? "Reading aloud" : "Speaking"].filter((x, i, all) => all.indexOf(x) === i).join(" · ")}
+        {w.change && <Badge variant="outline" className="chip chip-warning">{w.change === "cancel" ? "Cancelled, not counted" : "Full marks for everyone"}</Badge>}
+        <span className="ml-auto font-medium text-foreground">{m ? m.earned : 0} / {w.marks}</span>
+      </div>
+      <QuestionText text={w.question} image={null} />
+      <div>
+        <p className="mb-1 text-xs text-muted-foreground">
+          {w.kind === "speaking" ? "What was heard" : "Your answer"}{m?.measured && ` · ${m.measured.words} words`}
+          {m?.measured?.wpm != null && ` · about ${m.measured.wpm} words a minute`}
+          {m?.measured?.accuracy != null && ` · ${m.measured.accuracy}% of the passage read as written`}
+        </p>
+        <p className="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-secondary/30 p-3 text-sm text-foreground">
+          {w.text?.trim() || <span className="text-muted-foreground">Nothing was written or heard.</span>}
+        </p>
+      </div>
+      {m && m.criteria.length > 0 && (
+        <ul className="space-y-2">
+          {m.criteria.map((c) => (
+            <li key={c.key} className="text-sm">
+              <div className="flex items-center gap-3">
+                <span className="w-36 text-foreground">{c.label} <span className="text-xs text-muted-foreground">({c.weight}%)</span></span>
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-secondary"><span className="block h-full rounded-full bg-primary" style={{ width: `${c.score}%` }} /></span>
+                <span className="w-10 text-right tabular-nums text-muted-foreground">{c.score}</span>
+              </div>
+              {c.note && <p className="mt-0.5 text-xs text-muted-foreground sm:pl-[9.75rem]">{c.note}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {m?.feedback && (
+        <div className="rounded-lg bg-secondary/40 p-4 text-sm text-foreground">
+          <p className="mb-1 font-medium">How to improve</p>
+          <p>{m.feedback}</p>
+        </div>
+      )}
+      {m?.changed && <p className="text-sm text-foreground">Your teacher changed this mark{m.changed_note ? `: “${m.changed_note}”` : "."}</p>}
+      {m?.test_mode && <p className="text-xs text-warning">This exam was marked in test mode: the mark and feedback are samples.</p>}
+      <p className="text-xs text-muted-foreground">{!m ? "You gave no answer." : m.by_rules ? "Marked by rules from what was heard, without AI." : "Marked by AI. Ask your teacher if something looks wrong."}</p>
+    </GlassCard>
+  )
+}
+
+/** null: nothing to practise it with (essays) */
+type Practice = { view: "aptitude" | "programming" | "coding" | "speaking"; topic: string | null } | null
 interface Plan {
   weak: { category: string; lost: number; marks: number; percent: number | null
     topics: { topic: string; lost: number; wrong: number; blank: number; partial: number; practice: Practice }[] }[]
   strong: { category: string; percent: number }[]
 }
 
-function practiceLink(p: Practice) {
+function practiceLink(p: NonNullable<Practice>) {
   if (p.view === "coding") return "/coding"
+  if (p.view === "speaking") return "/mock-interview?round=communication"
   return `/practice-mcq?view=${p.view}${p.topic ? `&topic=${encodeURIComponent(p.topic)}` : ""}`
 }
 
@@ -81,10 +142,10 @@ function PlanCard({ plan }: { plan: Plan }) {
                   : <>, in <span className="font-semibold">{names.slice(0, -1).join(", ")} and {names[names.length - 1]}</span></>}.
               </p>
               <div className="flex flex-wrap gap-2">
-                {a.topics.map((t) => (
+                {a.topics.map((t) => t.practice && (
                   <Button key={t.topic} asChild size="sm" variant="outline" className="border-border">
                     <Link href={practiceLink(t.practice)}>
-                      {t.practice.topic || t.practice.view === "coding" ? `Practise ${t.practice.topic ?? "coding"}` : `Practise ${a.category.toLowerCase()}`}
+                      {t.practice.view === "speaking" ? "Practise in a communication round" : t.practice.topic || t.practice.view === "coding" ? `Practise ${t.practice.topic ?? "coding"}` : `Practise ${a.category.toLowerCase()}`}
                       <span className="ml-1 text-muted-foreground">({t.topic}: −{t.lost})</span><ArrowRight className="ml-1 h-3.5 w-3.5" />
                     </Link>
                   </Button>
@@ -225,9 +286,9 @@ export default function ExamResultPage() {
           <Hourglass className="mx-auto h-8 w-8 text-muted-foreground" />
           <p className="font-semibold text-foreground">Your exam is submitted</p>
           <p className="text-sm text-muted-foreground">
-            {result.unchecked ? "Some of your code could not be checked yet. Your result will appear here after your teachers have had it checked again."
+            {result.unchecked ? "Some of your answers could not be checked yet. Your result will appear here after your teachers have had them checked again."
               : result.waiting_for === "manual" ? "Your result will appear here when it is released."
-              : result.waiting_for === "on_submit" ? "Your code is being checked. Open this page again in a minute."
+              : result.waiting_for === "on_submit" ? "Your answers are being checked. This page updates by itself in a minute or two."
               : `Your result will appear here after everyone has finished. The exam closes on ${formatWhen(result.ends_at)}.`}
           </p>
         </GlassCard>
@@ -282,6 +343,13 @@ export default function ExamResultPage() {
 
           {result.plan && <PlanCard plan={result.plan} />}
 
+          {result.written?.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-lg font-semibold text-foreground">Your essays and spoken answers</h2>
+              {result.written.map((w) => <WrittenCard key={w.question_id} w={w} />)}
+            </section>
+          )}
+
           {result.review ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -289,7 +357,8 @@ export default function ExamResultPage() {
                 <FilterSelect label="Show" all="All questions" value={show} onChange={setShow} options={Object.entries(KIND).filter(([k]) => k !== "partial" || partly).map(([value, k]) => ({ value, label: k.label }))} />
               </div>
               {result.review.map((s, i) => {
-                const questions = s.questions.map((q, n) => ({ q, number: n + 1 })).filter(({ q }) => !show || kind(q) === show)
+                // Essays and spoken answers have their own cards above
+                const questions = s.questions.map((q, n) => ({ q, number: n + 1 })).filter(({ q }) => !q.task && (!show || kind(q) === show))
                 return questions.length > 0 && (
                   <section key={i} className="space-y-4">
                     <h3 className="font-medium text-foreground">{s.name}</h3>

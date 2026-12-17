@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { GlassCard } from "@/components/glass-card"
 import { CodingEditor, ProblemText } from "@/components/exams/coding-question"
 import { OptionList, PassageBox, QuestionText } from "@/components/exams/question-text"
+import { EssayBox, SpeakingTask } from "@/components/exams/written-question"
 import { closeExamMedia, useExamMedia, type Device } from "@/hooks/use-exam-media"
 import { useExamRoom, type Answer, type Programs, type Room } from "@/hooks/use-exam-room"
 import { useAuthStore } from "@/store/authStore"
@@ -42,6 +43,7 @@ function Notice({ icon, title, text, children }: { icon: React.ReactNode; title:
 
 /** A problem counts as answered when its code was submitted or changed: what is left is submitted at the end. */
 function isAnswered(q: StudentQuestion, a: Answer | undefined, p: Programs | undefined) {
+  if (q.task) return !!a?.text?.trim() || !!a?.meta?.done
   if (!q.coding) return a?.selected != null
   return !!p?.submit || (!!a?.code?.trim() && a.code !== q.coding.languages.find((l) => l.key === a.language)?.starter)
 }
@@ -297,7 +299,17 @@ export default function ExamRoomPage() {
               <span>+{shown.q.marks}{shown.q.negative_marks > 0 && ` / −${shown.q.negative_marks}`} marks</span>
             </div>
             {shown.q.passage && <PassageBox passage={shown.q.passage} />}
-            {problem ? <ProblemText q={shown.q} /> : <>
+            {problem ? <ProblemText q={shown.q} /> : shown.q.task ? <>
+              <QuestionText text={shown.q.question} image={shown.q.image_url} />
+              {shown.q.task.mode ? (
+                <SpeakingTask key={shown.q.id} q={shown.q} text={mine?.text ?? null} meta={mine?.meta ?? null} disabled={timeUp}
+                  onAnswer={(text, meta) => exam.answer(shown.q.id, { text, meta })} />
+              ) : (
+                <EssayBox key={shown.q.id} task={shown.q.task} text={mine?.text ?? ""} settings={settings} disabled={timeUp}
+                  onChange={(text) => exam.answer(shown.q.id, { text })}
+                  onPasteBlocked={() => { note("paste_blocked"); setWarning("Pasting text from outside your answer is not allowed in this exam. This was noted.") }} />
+              )}
+            </> : <>
               <QuestionText text={shown.q.question} image={shown.q.image_url} />
               <OptionList key={shown.q.id} options={shown.q.options} selected={mine?.selected} onSelect={(selected) => exam.answer(shown.q.id, { selected })} />
             </>}

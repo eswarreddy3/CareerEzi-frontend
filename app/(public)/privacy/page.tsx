@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
       <h3>2.3 Created as you use the platform</h3>
       <ul>
         <li>Lesson progress, quiz (MCQ), assignment and aptitude attempts and scores, coding submissions and results, certificates earned.</li>
-        <li>Exams: your answers, the code you write, run and submit, your marks and rank, when you started and finished, and notes such as leaving the exam tab or full screen, a blocked copy or paste, or the camera or microphone being off. Your code is run to check it, and may be compared with the code of other students in the same exam to find copies. The staff who conduct the exam and your Institution can see your results. While you write, your answers and code are also kept in your browser. If an exam needs the camera or microphone, they only have to be on: nothing is recorded or sent.</li>
+        <li>Exams: your answers, the code you write, run and submit, your marks and rank, when you started and finished, and notes such as leaving the exam tab or full screen, a blocked copy or paste, or the camera or microphone being off. Your code is run to check it, and may be compared with the code of other students in the same exam to find copies. The staff who conduct the exam and your Institution can see your results. While you write, your answers and code are also kept in your browser. If an exam needs the camera or microphone, they only have to be on: nothing is recorded or sent. In essay and spoken-English questions we keep what you write, or the text your browser heard you say (no audio is recorded or sent to us) with your speaking pace and pauses; these answers are sent to our AI provider to be marked, without your name, and the staff who conduct the exam may change the mark.</li>
         <li>Points, streaks, level, leaderboard rank and active-time statistics.</li>
         <li>
           AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts (and code you type in a coding question), the resume facts you choose to give the mock interviewer (projects, skills, experience — never your contact details), interview reports and scores, and
@@ -84,7 +84,7 @@ export default function PrivacyPolicyPage() {
           <strong>Microphone:</strong> voice answers are converted to text by your web browser&apos;s built-in
           speech-recognition feature, and only the text reaches us. Depending on your browser, the browser
           vendor (for example Google for Chrome or Microsoft for Edge) may process the audio on its own servers
-          under its own privacy policy. If you prefer, type your answers instead.
+          under its own privacy policy. If you prefer, type your answers instead (in an AI interview; an exam&apos;s spoken-English questions must be spoken).
         </li>
         <li>We do not collect payment card or bank details. Fees, where charged, are paid by Institutions under a separate contract.</li>
         <li>We do not sell personal data and do not use it for third-party advertising.</li>
@@ -100,6 +100,7 @@ export default function PrivacyPolicyPage() {
             <tr><td>Placement drives, eligibility checks and placement reports for your Institution</td><td>Academic record, profile, drive registrations, offers</td><td>Consent; data provided voluntarily for this purpose (s.7(a))</td></tr>
             <tr><td>Leaderboards, college feed and gamification within your college</td><td>Name, avatar, points, streaks, posts</td><td>Consent</td></tr>
             <tr><td>AI mock interviews and study plans</td><td>Your answers, course and assessment progress</td><td>Consent (only when you start the feature)</td></tr>
+            <tr><td>Marking exam essays and spoken-English answers with AI</td><td>The question and the text of your answer, your speaking pace and pauses</td><td>Consent</td></tr>
             <tr><td>Public portfolio and certificate verification</td><td>Only the fields you choose to show</td><td>Consent (off by default)</td></tr>
             <tr><td>Study reminders on the CareerEzi app (one a day, at your usual study time)</td><td>Your study plan, reminder settings, usual study hour, device push token</td><td>Consent; turn them off on My Plan</td></tr>
             <tr><td>Service emails (activation, reset, reminders)</td><td>Name, email, notification preferences</td><td>Consent; you can turn reminders off in Profile → Settings</td></tr>
@@ -123,7 +124,7 @@ export default function PrivacyPolicyPage() {
           <thead><tr><th>Provider</th><th>Purpose</th><th>Data</th><th>Location</th></tr></thead>
           <tbody>
             <tr><td>Cloud hosting (Amazon Web Services; Vercel)</td><td>Running our servers, database and website</td><td>All platform data</td><td>India and/or outside India, depending on the hosting region</td></tr>
-            <tr><td>OpenAI</td><td>AI interviews, study plans, the resume ATS check (job match, &ldquo;Improve with AI&rdquo; and tailoring a resume to a job) and AI Job Assist (reading job postings, drafting cover letters and referral messages)</td><td>Interview answers, your first name and learning progress; for the resume and job tools, job descriptions and your resume content (education, skills, projects, experience). Your name, email, phone and links are not sent with resume content</td><td>USA</td></tr>
+            <tr><td>OpenAI</td><td>AI interviews, study plans, the resume ATS check (job match, &ldquo;Improve with AI&rdquo; and tailoring a resume to a job) AI Job Assist (reading job postings, drafting cover letters and referral messages) and marking exam essays and spoken answers</td><td>Interview answers, your first name and learning progress; the text of exam essays and spoken answers (without your name); for the resume and job tools, job descriptions and your resume content (education, skills, projects, experience). Your name, email, phone and links are not sent with resume content</td><td>USA</td></tr>
             <tr><td>Brevo</td><td>Sending emails, and receiving the emails employers send to your CareerEzi job email</td><td>Name and email address; emails that reach your job email, including those your Gmail filter forwards (sender, subject, message)</td><td>EU</td></tr>
             <tr><td>Expo (push notification service)</td><td>Delivering notifications to the CareerEzi mobile app</td><td>Your device&apos;s push token and the notification text (for example your next study step)</td><td>USA</td></tr>
             <tr><td>Google Analytics; Vercel Analytics</td><td>Website usage statistics</td><td>Pages viewed, device and approximate location (see the <Link href="/cookies">Cookie Policy</Link>)</td><td>USA</td></tr>

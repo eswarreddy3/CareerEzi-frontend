@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useExamMedia, type Device } from "@/hooks/use-exam-media"
 import { errorText, formatWhen, type ExamSettings, type StudentExamDetail } from "@/lib/exams"
+import { detectSpeechSupport } from "@/lib/speech"
 import api from "@/lib/api"
 
 const DEVICE = { camera: { name: "camera", Icon: Camera }, mic: { name: "microphone", Icon: Mic } }
@@ -32,6 +33,13 @@ function rules(exam: StudentExamDetail): string[] {
       "Coding: your last submitted code counts. Code you wrote but never submitted is submitted for you at the end.",
       ...(s.paste === "own" ? ["You can paste only code you copied inside the exam's editor. Other pastes are blocked and noted."]
         : s.paste === "block" ? ["Pasting code is blocked and noted."] : []),
+    ] : []),
+    ...(exam.sections.some((x) => x.type === "essay") ? [
+      "Essays are marked by AI after the exam, and your college may change a mark. Write in your own words.",
+      ...(s.paste !== "allow" ? ["You can't paste text from outside your answer. Trying is noted."] : []),
+    ] : []),
+    ...(exam.sections.some((x) => x.type === "speaking") ? [
+      "Spoken answers: you answer each one once, out loud, with your microphone. Only the words the browser hears are kept and marked by AI; no sound is recorded.",
     ] : []),
     exam.can_retake ? "This is a new attempt. Once you start it, only this one counts, and your earlier marks no longer do." : "You get one attempt.",
   ]
@@ -60,14 +68,17 @@ export default function ExamStartPage() {
     return () => clearTimeout(t)
   }, [exam, load])
 
-  const devices = exam ? (["camera", "mic"] as Device[]).filter((d) => exam.settings[d]) : []
+  const speaking = !!exam?.sections.some((x) => x.type === "speaking")
+  // Spoken answers need the microphone whatever the exam's own setting
+  const devices = exam ? (["camera", "mic"] as Device[]).filter((d) => exam.settings[d] || (d === "mic" && speaking)) : []
   const media = useExamMedia(devices)
 
   if (failed) return <EditorLoadError message={failed} onBack={() => router.push("/exams")} onRetry={load} />
   if (!exam) return <EditorLoading />
 
   const missing = devices.filter((d) => !media.on[d])
-  const blocked = missing.length > 0 && exam.settings.no_device === "block"
+  const noSpeech = speaking && !detectSpeechSupport().recognition
+  const blocked = noSpeech || (missing.length > 0 && (exam.settings.no_device === "block" || (speaking && missing.includes("mic"))))
   const resuming = exam.state === "in_progress"
 
   const start = async () => {
@@ -164,7 +175,8 @@ export default function ExamStartPage() {
                 {starting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 {resuming ? "Continue exam" : missing.length ? `Start without ${missing.map((d) => DEVICE[d].name).join(" and ")}` : exam.can_retake ? "Start again" : "Start exam"}
               </Button>
-              {blocked && <p className="text-sm text-muted-foreground">Turn on your {missing.map((d) => DEVICE[d].name).join(" and ")} to start.</p>}
+              {noSpeech ? <p className="max-w-md text-center text-sm text-warning">This exam has spoken answers, and this browser can&apos;t turn speech into text. Open the exam in Chrome or Edge on a computer.</p>
+                : blocked && <p className="text-sm text-muted-foreground">Turn on your {missing.map((d) => DEVICE[d].name).join(" and ")} to start.</p>}
               {resuming && <p className="text-sm text-muted-foreground">You have started. The timer is running.</p>}
             </>
           )}

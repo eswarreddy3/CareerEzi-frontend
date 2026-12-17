@@ -22,6 +22,8 @@ interface ModalFormProps {
   submitClassName?: string
   /** Optional second action that also submits (validated by the caller), e.g. "Only this resume". */
   secondarySubmit?: { label: string; onClick: () => void }
+  /** Close only with Cancel, ✕ or Esc: a stray click outside would lose what was chosen. */
+  keepOpenOnOutsideClick?: boolean
   children: ReactNode
 }
 
@@ -35,11 +37,13 @@ export function ModalForm({
   submitLabel = "Submit",
   submitClassName,
   secondarySubmit,
+  keepOpenOnOutsideClick = false,
   children,
 }: ModalFormProps) {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="bg-popover border-border max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="bg-popover border-border max-w-lg max-h-[90vh] overflow-y-auto"
+        onInteractOutside={keepOpenOnOutsideClick ? (e) => e.preventDefault() : undefined}>
         <DialogHeader>
           <DialogTitle className="text-foreground font-serif">{title}</DialogTitle>
           {description && (

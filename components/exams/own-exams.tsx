@@ -11,6 +11,7 @@ import { ExamsTab } from "@/components/exams/exams-tab"
 import { PapersTab } from "@/components/exams/papers-tab"
 import { PassagesTab } from "@/components/exams/passages-tab"
 import { QuestionsTab } from "@/components/exams/questions-tab"
+import { WrittenTab } from "@/components/exams/written-tab"
 import { useConductMeta } from "@/lib/exams"
 
 interface Props { subtitle: string; results?: ReactNode }
@@ -34,6 +35,7 @@ function Page({ subtitle, results }: Props) {
       { key: "papers", label: "My papers", body: <PapersTab /> },
       { key: "questions", label: "My questions", body: <QuestionsTab /> },
       { key: "coding", label: "Coding problems", body: <CodingTab /> },
+      { key: "written", label: "Essays & speaking", body: <WrittenTab /> },
       { key: "passages", label: "Passages", body: <PassagesTab /> },
     ] : []),
   ]

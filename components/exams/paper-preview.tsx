@@ -9,7 +9,8 @@ import { RichText } from "@/components/rich-text"
 import { Button } from "@/components/ui/button"
 import { CodingEditor, ProblemText } from "@/components/exams/coding-question"
 import { OptionList, PassageBox, QuestionText } from "@/components/exams/question-text"
-import type { StudentPaper } from "@/lib/exams"
+import { EssayBox } from "@/components/exams/written-question"
+import type { ExamSettings, StudentPaper } from "@/lib/exams"
 import type { Language } from "@/lib/exam-code"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
@@ -21,6 +22,7 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
   const [failed, setFailed] = useState(false)
   const [at, setAt] = useState(0)
   const [answers, setAnswers] = useState<Record<number, number>>({})
+  const [texts, setTexts] = useState<Record<number, string>>({})
   const [chosen, setChosen] = useState<Language | null>(null)
 
   const load = useCallback(() => {
@@ -74,6 +76,20 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
             {language ? <>
               <ProblemText q={shown.q} />
               <CodingEditor q={shown.q} language={language.key} code={language.starter} settings={{ paste: "allow", suggestions: false }} onLanguage={setChosen} onCode={() => {}} />
+            </> : shown.q.task ? <>
+              <QuestionText text={shown.q.question} image={shown.q.image_url} />
+              {shown.q.task.mode ? (
+                <div className="space-y-3">
+                  {shown.q.task.passage && <p className="rounded-lg border border-border bg-secondary/40 p-4 text-sm leading-relaxed text-foreground">{shown.q.task.passage}</p>}
+                  <p className="text-sm text-muted-foreground">
+                    In the exam the student gets {shown.q.task.prep_seconds ?? 0} seconds to prepare and {shown.q.task.speak_seconds} seconds to speak, once.
+                    The microphone is not used in this preview.
+                  </p>
+                </div>
+              ) : (
+                <EssayBox task={shown.q.task} text={texts[shown.q.id] ?? ""} settings={{ paste: "allow" } as ExamSettings}
+                  onChange={(t) => setTexts({ ...texts, [shown.q.id]: t })} onPasteBlocked={() => {}} />
+              )}
             </> : <>
               <QuestionText text={shown.q.question} image={shown.q.image_url} />
               <OptionList options={shown.q.options} selected={answers[shown.q.id]} onSelect={(o) => setAnswers({ ...answers, [shown.q.id]: o })} />

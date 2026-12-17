@@ -62,7 +62,7 @@ export function ExamAccessForm({ value, onChange }: { value: ExamAccess; onChang
           <Label className="flex cursor-pointer items-center gap-2 font-normal"><RadioGroupItem value="some" />Only papers of chosen companies</Label>
         </RadioGroup>
         {value.companies && (
-          <div className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-border p-3 sm:grid-cols-2">
+          <div className="relative grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-border p-3 sm:grid-cols-2">
             {(meta?.companies ?? []).map((c) => (
               <Label key={c.id} className="flex cursor-pointer items-center gap-2 font-normal">
                 <Checkbox checked={chosen.has(c.id)} onCheckedChange={(v) => set({ companies: v === true ? [...chosen, c.id] : [...chosen].filter((i) => i !== c.id) })} />

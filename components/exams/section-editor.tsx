@@ -85,7 +85,7 @@ function QuestionRow({ item, number, count, section, editable, selected, onSelec
         <span aria-hidden>+</span>
         <NumberInput decimals value={item.marks} placeholder={String(section.marks ?? "")} aria-label={`Marks for question ${number}`}
           onChange={(marks) => onChange({ marks })} className="h-8 w-16 bg-secondary/50" />
-        {q.kind !== "coding" && <>
+        {q.kind === "mcq" && <>
           <span aria-hidden className="ml-1">−</span>
           <NumberInput decimals value={item.negative_marks} placeholder={String(section.negative_marks ?? "")} aria-label={`Negative marks for question ${number}`}
             onChange={(negative_marks) => onChange({ negative_marks })} className="h-8 w-16 bg-secondary/50" />
@@ -122,7 +122,8 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, canO
   const [bulkMarks, setBulkMarks] = useState<number | null>(null)
   const [bulkNegative, setBulkNegative] = useState<number | null>(null)
   const items = section.questions
-  const coding = section.type === "coding"           // no negative marks and no options
+  const coding = section.type === "coding"
+  const noOptions = section.type !== "mcq"            // no negative marks and no options
   const selected = new Set(items.map((i) => i.question.id).filter((id) => picked.has(id)))
 
   const update = (ids: Set<number>, patch: Partial<PaperItem>) =>
@@ -142,13 +143,13 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, canO
           <NumberField id="section-time" label="Time (minutes)" value={section.duration_mins} onChange={(duration_mins) => onChange({ duration_mins })} />
         )}
         <NumberField id="section-marks" decimals label={coding ? "Marks per problem" : "Marks per question"} value={section.marks} onChange={(marks) => onChange({ marks })} />
-        {!coding && <NumberField id="section-negative" decimals label="Marks lost if wrong" hint="0 = no negative marking"
+        {!noOptions && <NumberField id="section-negative" decimals label="Marks lost if wrong" hint="0 = no negative marking"
           value={section.negative_marks} onChange={(negative_marks) => onChange({ negative_marks })} />}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Toggle id="shuffle-questions" label="Shuffle questions" hint="Fixed questions keep their place" checked={section.shuffle_questions}
           onChange={(shuffle_questions) => onChange({ shuffle_questions })} />
-        {!coding && <Toggle id="shuffle-options" label="Shuffle options" checked={section.shuffle_options} onChange={(shuffle_options) => onChange({ shuffle_options })} />}
+        {!noOptions && <Toggle id="shuffle-options" label="Shuffle options" checked={section.shuffle_options} onChange={(shuffle_options) => onChange({ shuffle_options })} />}
         <div className="space-y-2">
           <Toggle id="random-pick" label="Random pick" hint="Each student gets only some of the questions" checked={section.pick_count !== null}
             onChange={(on) => onChange({ pick_count: on ? Math.max(1, items.length - 1) : null })} />
@@ -178,7 +179,7 @@ export function SectionEditor({ section, otherSections, ownTimer, editable, canO
               <>
                 <span className="ml-2" aria-hidden>+</span>
                 <NumberInput decimals value={bulkMarks} onChange={setBulkMarks} placeholder="Marks" aria-label="Marks for selected questions" className="h-8 w-20 bg-background" />
-                {!coding && <>
+                {!noOptions && <>
                   <span aria-hidden>−</span>
                   <NumberInput decimals value={bulkNegative} onChange={setBulkNegative} placeholder="Lost" aria-label="Negative marks for selected questions" className="h-8 w-20 bg-background" />
                 </>}

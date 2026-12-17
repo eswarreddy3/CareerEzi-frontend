@@ -11,6 +11,7 @@ import { NumberInput } from "@/components/exams/number-input"
 import { NO_FILTERS, QuestionFilters } from "@/components/exams/question-filters"
 import { codingColumns } from "@/components/exams/coding-tab"
 import { questionColumns } from "@/components/exams/questions-tab"
+import { writtenColumns } from "@/components/exams/written-tab"
 import { errorText, questionName, usePagedList, useSettled, type ExamMeta, type ExamQuestion, type PaperSection } from "@/lib/exams"
 import api from "@/lib/api"
 
@@ -25,6 +26,7 @@ export function QuestionPicker({ sectionName, type, inPaper, meta, onAdd, onClos
   onClose: () => void
 }) {
   const coding = type === "coding"
+  const written = type === "essay" || type === "speaking"
   const [filters, setFilters] = useState(NO_FILTERS)
   const list = usePagedList<ExamQuestion>("/exam-bank/questions", "questions", { ...useSettled(filters), kind: type }, 10)
   const [chosen, setChosen] = useState<Map<number, ExamQuestion>>(new Map())
@@ -63,11 +65,12 @@ export function QuestionPicker({ sectionName, type, inPaper, meta, onAdd, onClos
       <DialogContent className="bg-popover border-border sm:max-w-5xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="font-serif text-foreground">Add {coding ? "problems" : "questions"} to {sectionName || "this section"}</DialogTitle>
-          <DialogDescription>{coding ? "Tick problems. One that is not tested yet has to pass its own tests before the paper can be used." : "Tick questions, or let the system pick some at random."}</DialogDescription>
+          <DialogDescription>{coding ? "Tick problems. One that is not tested yet has to pass its own tests before the paper can be used."
+            : written ? "Tick questions. They are marked by AI after the exam." : "Tick questions, or let the system pick some at random."}</DialogDescription>
         </DialogHeader>
         <div className="min-w-0 space-y-4">
-          <div className="flex flex-wrap gap-2"><QuestionFilters meta={meta} value={filters} onChange={setFilters} coding={coding} /></div>
-          {!coding && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary/40 p-3 text-sm text-foreground">
+          <div className="flex flex-wrap gap-2"><QuestionFilters meta={meta} value={filters} onChange={setFilters} coding={coding} written={written} /></div>
+          {type === "mcq" && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary/40 p-3 text-sm text-foreground">
             <span>Pick</span>
             <NumberInput value={count} onChange={setCount} aria-label="How many to pick" className="h-8 w-16 bg-background" />
             <span>at random from this category, topic and level</span>
@@ -82,7 +85,7 @@ export function QuestionPicker({ sectionName, type, inPaper, meta, onAdd, onClos
               render: (q) => inPaper.has(q.id)
                 ? <span className="text-xs text-muted-foreground">Added</span>
                 : <Checkbox checked={chosen.has(q.id)} onCheckedChange={(v) => toggle(q, v === true)} aria-label={`Choose: ${questionName(q).slice(0, 80)}`} />,
-            }, ...(coding ? codingColumns : questionColumns)]}
+            }, ...(coding ? codingColumns : written ? writtenColumns : questionColumns)]}
             data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel={coding ? "problems" : "questions"}
             emptyMessage={list.failed ? "Could not load the list. Please try again." : coding ? "No coding problems found" : "No questions found"} />
         </div>

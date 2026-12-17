@@ -21,6 +21,7 @@ import {
 } from "@/lib/exams"
 import { useAuthStore } from "@/store/authStore"
 import api from "@/lib/api"
+import { cn } from "@/lib/utils"
 
 const columns = (base: string): Column<ExamSummary>[] => [
   {
@@ -74,6 +75,7 @@ function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from
     return () => { stop = true }
   }, [from, college])
   const word = search.trim().toLowerCase()
+  const chosen = Array.isArray(papers) ? papers.find((p) => String(p.id) === paper) : undefined
   const found = Array.isArray(papers) ? papers.filter((p) => `${p.title} ${p.company?.name ?? ""}`.toLowerCase().includes(word)) : []
 
   const create = async (e: FormEvent) => {
@@ -92,16 +94,26 @@ function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from
   }
   return (
     <ModalForm title={from ? "Conduct Again" : "New Exam"} isOpen onClose={onClose} onSubmit={create} isLoading={saving} submitLabel="Create draft"
+      keepOpenOnOutsideClick
       description={from ? `A new draft with the same questions and settings as "${from.title}".` : "You choose the students, time and settings next. Students see nothing until you schedule it."}>
       <CollegeSelect meta={meta} value={college} onChange={setCollege} />
       {!from && college && (
         <div className="space-y-2">
           <Label>Paper</Label>
           <SearchBox value={search} onChange={setSearch} placeholder="Search ready papers..." />
-          <RadioGroup value={paper} onValueChange={setPaper} aria-label="Paper" className="max-h-56 gap-0 overflow-y-auto rounded-lg border border-border">
+          {Array.isArray(papers) && found.length > 0 && (
+            <p className="text-xs text-soft-foreground">
+              {chosen ? <>Chosen: <span className="font-medium text-foreground">{chosen.title}</span></> : "Choose one paper"}
+              {" · "}{found.length} {found.length === 1 ? "paper" : "papers"}{found.length > 4 && ", scroll to see all"}
+            </p>
+          )}
+          {/* relative: Radix puts a hidden absolute <input> in each radio; without it they spill out of the list and stretch the dialog */}
+          <RadioGroup value={paper} onValueChange={setPaper} aria-label="Paper"
+            className="relative max-h-64 gap-0 overflow-y-auto overscroll-contain rounded-lg border border-border [scrollbar-gutter:stable]">
             {found.map((p) => (
-              <label key={p.id} className="flex cursor-pointer items-center gap-3 border-b border-border px-3 py-2 last:border-0 hover:bg-secondary/40">
-                <RadioGroupItem value={String(p.id)} />
+              <label key={p.id} className={cn("flex cursor-pointer items-center gap-3 border-b border-l-2 border-b-border px-3 py-2 last:border-b-0",
+                paper === String(p.id) ? "border-l-primary bg-primary/10" : "border-l-transparent hover:bg-secondary/60")}>
+                <RadioGroupItem value={String(p.id)} className="border-soft-foreground/70 data-[state=checked]:border-primary" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm text-foreground">{p.title}</span>
                   <span className="block text-xs text-muted-foreground">{p.own && "My paper · "}{p.totals.questions} questions · {p.totals.marks} marks · {p.totals.minutes} min</span>

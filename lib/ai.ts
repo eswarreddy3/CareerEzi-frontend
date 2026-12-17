@@ -1,7 +1,7 @@
 import api from "@/lib/api"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
-export type PackKey = "ai_coach" | "mock_interview" | "job_assist"
+export type PackKey = "ai_coach" | "mock_interview" | "job_assist" | "exam_ai"
 
 export interface PackCapability {
   enabled: boolean

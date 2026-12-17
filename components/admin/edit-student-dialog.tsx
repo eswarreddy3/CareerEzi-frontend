@@ -57,6 +57,7 @@ const AI_LABELS: Record<string, string> = {
   ai_coach: "Saarthi coach",
   mock_interview: "Mock interview",
   job_assist: "Job Assist",
+  exam_ai: "Exam AI marking",
 }
 
 /** Keep the student's current value selectable even if it isn't in the standard list. */

@@ -15,7 +15,7 @@ import api from "@/lib/api"
 type Flag = "check_key" | "too_easy" | "too_hard" | "reversed" | "skipped"
 
 interface Question {
-  id: number; section: string; number: number; kind: "mcq" | "coding"; category: string; topic: string; sub_topic: string | null
+  id: number; section: string; number: number; kind: "mcq" | "coding" | "essay" | "speaking"; category: string; topic: string; sub_topic: string | null
   difficulty: string; change: "cancel" | "full" | null
   shown: number; correct: number; partial: number; wrong: number; blank: number
   /** Share who got it right; for a program, the share of test points */

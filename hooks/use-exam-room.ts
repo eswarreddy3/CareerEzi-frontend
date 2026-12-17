@@ -11,10 +11,16 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { errorText, type ExamSettings, type StudentSection } from "@/lib/exams"
 import { isWaiting, type CodeRun, type Language } from "@/lib/exam-code"
+import type { SpokenMeta } from "@/components/exams/written-question"
 import api from "@/lib/api"
 
-/** `language` and `code`: what is in the editor of a coding problem now */
-export interface Answer { selected: number | null; marked: boolean; language: Language | null; code: string | null }
+/** `language` and `code`: what is in the editor of a coding problem now. `text`: an essay, or what was
+ * heard of a spoken answer, whose timing is in `meta`. The whole answer is always sent: the server
+ * keeps what it is sent. */
+export interface Answer {
+  selected: number | null; marked: boolean; language: Language | null; code: string | null
+  text?: string | null; meta?: SpokenMeta | null
+}
 /** The programs of one coding problem. `sent`: what was last submitted. */
 export interface Programs { run?: CodeRun; submit?: CodeRun; sent?: { language: Language; code: string }; error?: string | null }
 type Answers = Record<string, Answer>
@@ -204,7 +210,7 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
 
   const answer = useCallback((questionId: number, patch: Partial<Answer>) => {
     if (!live.current || timeUp) return
-    const next = { ...(current.current[questionId] ?? { selected: null, marked: false, language: null, code: null }), ...patch }
+    const next = { ...(current.current[questionId] ?? { selected: null, marked: false, language: null, code: null, text: null, meta: null }), ...patch }
     current.current = { ...current.current, [questionId]: next }
     setAnswers(current.current)
     unsent.current.answers[questionId] = next
@@ -213,7 +219,8 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
       try { localStorage.setItem(`${storage}:code`, JSON.stringify(written.current)) } catch { /* only the language you use is kept, on the server */ }
     }
     store()
-    soon(patch.code != null ? SAVE_CODE_MS : SAVE_AFTER_MS)
+    // Typing is saved every few seconds; a spoken answer that ends is saved at once
+    soon(patch.code != null || (patch.text != null && !patch.meta?.done) ? SAVE_CODE_MS : SAVE_AFTER_MS)
   }, [timeUp, store, soon, storage])
 
   /** Code this browser has for a problem in a language the student used before. */

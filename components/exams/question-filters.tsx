@@ -11,6 +11,8 @@ export const NO_FILTERS: QuestionFilterValues = { search: "", category: "", topi
 const ALL = "all"
 /** The category of every coding problem */
 export const CODING = "Coding"
+/** The categories of essays and spoken answers */
+export const WRITTEN_CATEGORIES = ["Writing", "Speaking"]
 
 export function FilterSelect({ label, all, value, options, onChange, className = "w-full sm:w-44" }: {
   label: string
@@ -45,21 +47,25 @@ export function SearchBox({ value, onChange, placeholder }: {
 }
 
 /** Put it in a flex-wrap row; other filters can sit next to it. */
-export function QuestionFilters({ meta, value, onChange, coding = false }: {
+export function QuestionFilters({ meta, value, onChange, coding = false, written = false }: {
   meta: ExamMeta | null; value: QuestionFilterValues; onChange: (v: QuestionFilterValues) => void
   /** Coding problems instead of multiple-choice questions */
   coding?: boolean
+  /** Essays and spoken answers instead of multiple-choice questions */
+  written?: boolean
 }) {
+  const group = (category: string) => (category === CODING ? "coding" : WRITTEN_CATEGORIES.includes(category) ? "written" : "mcq")
+  const mine = coding ? "coding" : written ? "written" : "mcq"
   // A topic name can be used in two categories; its count then covers both
   const topics = new Map<string, number>()
   for (const t of meta?.topics ?? []) {
-    if ((t.category === CODING) === coding && (!value.category || t.category === value.category)) topics.set(t.topic, (topics.get(t.topic) ?? 0) + t.questions)
+    if (group(t.category) === mine && (!value.category || t.category === value.category)) topics.set(t.topic, (topics.get(t.topic) ?? 0) + t.questions)
   }
   const set = (patch: Partial<QuestionFilterValues>) => onChange({ ...value, ...patch })
   return (
     <>
       <SearchBox value={value.search} onChange={(search) => set({ search })} placeholder={coding ? "Search problems..." : "Search questions..."} />
-      {!coding && <FilterSelect label="Category" all="All categories" value={value.category}
+      {!coding && !written && <FilterSelect label="Category" all="All categories" value={value.category}
         options={(meta?.categories ?? []).map((c) => ({ value: c, label: c }))}
         onChange={(category) => set({ category, topic: "" })} />}
       <FilterSelect label="Topic" all="All topics" value={value.topic}

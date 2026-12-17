@@ -15,6 +15,7 @@ import { ExamReport } from "@/components/exams/exam-report"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
 import { StudentHistoryDialog } from "@/components/exams/student-history"
 import { SimilarCode, StudentCodeDialog } from "@/components/exams/student-code"
+import { StudentWrittenDialog } from "@/components/exams/student-written"
 import { StudentExamDialog, type StudentAction } from "@/components/exams/student-exam-dialog"
 import type { SortState } from "@/components/sort-button"
 import { errorText, formatWhen, PHASE_CHIP, usePagedList, useSettled, type ExamPhase, type ExamType, type Totals } from "@/lib/exams"
@@ -23,7 +24,7 @@ import api from "@/lib/api"
 interface Summary {
   title: string; type: ExamType | null; college: string; phase: ExamPhase; is_over: boolean; students_see_results: boolean
   starts_at: string; ends_at: string; totals: Totals
-  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; unchecked: number; has_coding: boolean; pass_percent: number | null; passed: number | null; average: number | null; highest: number | null; lowest: number | null
+  invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; unchecked: number; has_coding: boolean; has_written: boolean; pass_percent: number | null; passed: number | null; average: number | null; highest: number | null; lowest: number | null
   sections: { name: string; average: number | null; total: number | null }[]
   branches: { name: string; sections: string[] }[]
 }
@@ -61,7 +62,7 @@ function notes(r: Row): string[] {
   const times = (count: number, text: string) => (count ? [`${text} ${count}×`] : [])
   const a = r.allowed, until = a?.open_until ? ` until ${formatWhen(a.open_until)}` : ""
   return [
-    ...(r.unchecked ? ["Code could not be checked"] : []),
+    ...(r.unchecked ? ["Not all answers could be checked"] : []),
     ...(a?.retake ? [`May take it again${until}${a.extra_mins ? ` with ${a.extra_mins} extra minutes` : ""}`] : until ? [`May start late${until}`] : []),
     ...(r.extra_mins ? [`${r.extra_mins} extra minutes`] : a?.extra_mins && r.status === "not_started" ? [`Will get ${a.extra_mins} extra minutes`] : []),
     ...(r.submitted_by === "tabs" ? ["Submitted for leaving the tab"] : r.submitted_by === "time" ? ["Time ran out"] : []),
@@ -97,6 +98,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
 
   // Live: while the exam is open or someone is writing, the page keeps itself up to date
   const [codeOf, setCodeOf] = useState<number | null>(null)
+  const [writtenOf, setWrittenOf] = useState<number | null>(null)
   const [dialog, setDialog] = useState<{ row: Row; action: StudentAction } | null>(null)
   const live = !!summary && (summary.phase === "live" || summary.writing > 0 || summary.left_to_mark > 0)
   const refreshRows = useRef(list.refresh)
@@ -150,6 +152,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
     const choices = [
       ...(r.status === "submitted" ? [{ label: "Exam history", icon: History, run: () => setHistoryOf(r) }] : []),
       ...(seeCode(r) ? [{ label: "See the code", icon: Code2, run: () => setCodeOf(r.user_id) }] : []),
+      ...(summary.has_written && r.status === "submitted" ? [{ label: "Written answers", icon: FileText, run: () => setWrittenOf(r.user_id) }] : []),
       ...(!summary.can_manage ? [] : r.status !== "submitted" || r.allowed?.retake ? [{ label: "Extra time", icon: Clock, run: () => setDialog({ row: r, action: "time" }) }] : []),
       ...(summary.can_manage && r.status === "submitted" ? [{ label: "Allow a retake", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
       ...(summary.can_manage && r.status === "not_started" && closed ? [{ label: "Let them start late", icon: RotateCcw, run: () => setDialog({ row: r, action: "allow" }) }] : []),
@@ -237,13 +240,13 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         </p>
         {summary.left_to_mark > 0 && (
           <p role="status" className="mt-1 text-sm text-warning">
-            {summary.left_to_mark} {summary.left_to_mark === 1 ? "paper is" : "papers are"} still being marked: programs are waiting to be checked, or a question was changed. Marks and ranks can change for a few minutes.
+            {summary.left_to_mark} {summary.left_to_mark === 1 ? "paper is" : "papers are"} still being marked: programs or written answers are waiting to be checked, or a question was changed. Marks and ranks can change for a few minutes.
           </p>
         )}
         {summary.unchecked > 0 && (
           <p role="status" className="mt-1 text-sm text-danger">
-            The code of {summary.unchecked} {summary.unchecked === 1 ? "student" : "students"} could not be checked. It has 0 marks for now, and they can&apos;t see their result.{" "}
-            {summary.can_manage ? 'Open "See the code" in their row and choose "Check again". ' : "Whoever conducted the exam can have it checked again. "}
+            Answers of {summary.unchecked} {summary.unchecked === 1 ? "student" : "students"} could not be checked. They have 0 marks for now, and the students can&apos;t see their result.{" "}
+            {summary.can_manage ? 'Open "See the code" or "Written answers" in their row and choose "Check again" or "Mark again". ' : "Whoever conducted the exam can have them checked again. "}
             {status !== "unchecked" && <button type="button" className="underline" onClick={() => setStatus("unchecked")}>Show them</button>}
           </p>
         )}
@@ -290,7 +293,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
           <FilterSelect label="Section" all="All sections" value={section} onChange={setSection}
             options={[...new Set(summary.branches.filter((b) => !branch || b.name === branch).flatMap((b) => b.sections))].sort().map((s) => ({ value: s, label: `Section ${s}` }))} />
           <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "offline", label: "Disconnected" },
-            ...(summary.has_coding ? [{ value: "unchecked", label: "Code not checked" }] : [])]} />
+            ...(summary.has_coding || summary.has_written ? [{ value: "unchecked", label: "Not checked" }] : [])]} />
         </div>
         <DataTable columns={columns} data={list.rows} keyField="user_id" isLoading={list.loading} itemLabel="students" actions={actions}
           server={{ ...list.paging, sort, onSortChange: setSort }}
@@ -304,6 +307,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         <StudentHistoryDialog userId={historyOf.user_id} name={historyOf.name} onClose={() => setHistoryOf(null)}
           examLink={(examId) => pathname.replace(new RegExp(`/${id}(/|$)`), `/${examId}$1`)} />
       )}
+      {writtenOf !== null && <StudentWrittenDialog examId={id} userId={writtenOf} onClose={() => setWrittenOf(null)} onChanged={refresh} />}
       {codeOf !== null && <StudentCodeDialog examId={id} userId={codeOf} canManage={summary.can_manage} onClose={() => setCodeOf(null)} onChanged={refresh} />}
       {dialog && (
         <StudentExamDialog url={`/exam-live/exams/${id}/students/${dialog.row.user_id}`} name={dialog.row.name} status={dialog.row.status}
