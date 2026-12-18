@@ -51,6 +51,12 @@ export function EssayBox({ task, text, settings, disabled, onChange, onPasteBloc
           const pasted = e.clipboardData.getData("text")
           if (settings.paste === "block" || (settings.paste === "own" && pasted !== ownCopy)) { e.preventDefault(); onPasteBlocked() }
         }} />
+      {task.max_words && (
+        <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-secondary">
+          <div className={cn("h-full rounded-full transition-all", words > high ? "bg-warning" : words >= Math.max(low, 1) ? "bg-success" : "bg-primary")}
+            style={{ width: `${Math.min(100, (words / high) * 100)}%` }} />
+        </div>
+      )}
       <p className={cn("text-xs tabular-nums", words > high ? "text-warning" : "text-muted-foreground")} aria-live="polite">
         {words} word{words === 1 ? "" : "s"} · write {low ? `${low} to ` : "up to "}{high} words
         {words > high && ". That is more than asked"}
@@ -192,6 +198,9 @@ export function SpeakingTask({ q, text, meta, disabled, onAnswer }: {
               <span aria-hidden className="h-2.5 w-2.5 animate-pulse rounded-full bg-danger" />Listening: {left} seconds left
             </p>
             <Button size="sm" variant="outline" className="border-border" onClick={stop}><Square className="h-3.5 w-3.5 mr-1.5" />I have finished</Button>
+          </div>
+          <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-secondary">
+            <div className="h-full rounded-full bg-danger transition-all duration-1000 ease-linear" style={{ width: `${(left / speak) * 100}%` }} />
           </div>
           <p className="min-h-[3rem] text-sm text-muted-foreground" aria-live="polite">{heard || "Start speaking..."}</p>
         </div>

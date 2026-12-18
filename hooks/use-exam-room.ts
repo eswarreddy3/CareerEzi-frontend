@@ -50,6 +50,8 @@ const SAVE_CODE_MS = 3_000
 const RETRY_MS = 3_000
 /** Also how the server knows the student is still connected, and how extra time and announcements arrive. */
 const CHECK_IN_MS = 30_000
+/** Away from the page for longer than this is noted when the student is back. A refresh is quicker. */
+const LEFT_PAGE_MS = 10_000
 const TIMEOUT = { timeout: 15_000 }
 
 export function useExamRoom(examId: string, userId: number | string | undefined) {
@@ -63,6 +65,7 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
   const [link, setLink] = useState<"saved" | "saving" | "offline">("saved")
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [programs, setPrograms] = useState<Record<string, Programs>>({})
+  const [seen, setSeen] = useState<Set<number>>(new Set())   // questions opened, kept in this browser only
   const [submittedBy, setSubmittedBy] = useState<Clock["submitted_by"]>(null)
 
   const unsent = useRef<Unsent>({ key: "", answers: {}, events: [] })
@@ -79,6 +82,8 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
   const polls = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())       // one for each waiting program
   const written = useRef<Record<string, Partial<Record<Language, string>>>>({})      // code in each language, kept in this browser only
   const live = useRef(false)
+  const arrived = useRef(0)                      // when this page was opened
+  if (!arrived.current) arrived.current = Date.now()
 
   const store = useCallback(() => {
     try { localStorage.setItem(storage, JSON.stringify(unsent.current)) } catch { /* private mode: still saved by sending */ }
@@ -93,7 +98,7 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     live.current = false
     clearTimeout(timer.current)
     polls.current.forEach(clearTimeout)
-    try { localStorage.removeItem(storage); localStorage.removeItem(`${storage}:code`) } catch { /* nothing to remove */ }
+    try { localStorage.removeItem(storage); localStorage.removeItem(`${storage}:code`); localStorage.removeItem(`${storage}:seen`); localStorage.removeItem(`${storage}:left`) } catch { /* nothing to remove */ }
     setSubmittedBy(by)
     setStage("finished")
   }, [storage])
@@ -141,6 +146,13 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     const kept: Answers = data.keep_unsent
       ? Object.fromEntries(Object.entries(stored?.answers ?? {}).filter(([q]) => shown.has(q))) : {}
     unsent.current = { key: data.key, answers: kept, events: stored?.events ?? [] }
+    try {
+      const gone = Number(localStorage.getItem(`${storage}:left`))
+      // A page loaded afresh counts from when the browser began to load it: a slow connection is not being away
+      const back = gone > performance.timeOrigin ? arrived.current : performance.timeOrigin
+      if (gone && back - gone > LEFT_PAGE_MS) unsent.current.events.push({ id: `left-${gone}`, kind: "left_page" })
+      localStorage.removeItem(`${storage}:left`)
+    } catch { /* can't tell */ }
     syncNo.current = data.sync_no
     section.current = data.section_index
     last.current = data.timer_mode === "whole" || data.section_index === sections.length - 1
@@ -148,10 +160,12 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     store()
     current.current = { ...data.answers, ...kept }
     try { written.current = JSON.parse(localStorage.getItem(`${storage}:code`) ?? "{}") } catch { written.current = {} }
+    try { setSeen(new Set(JSON.parse(localStorage.getItem(`${storage}:seen`) ?? "[]"))) } catch { /* shown as not opened */ }
     const submits = Object.entries(data.submits as Record<string, CodeRun & { code: string }>)
     setPrograms(Object.fromEntries(submits.map(([q, s]) => [q, { submit: s, sent: { language: s.language, code: s.code } }])))
     setAnswers(current.current)
-    setRoom(data)
+    // Switches this browser has noted but not sent yet count too
+    setRoom({ ...data, tab_switches: data.tab_switches + unsent.current.events.filter((e) => e.kind === "tab_switch").length })
     heard.current = data.announcements.length
     setAnnouncements(data.announcements)
     setClock(data)
@@ -223,6 +237,14 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     soon(patch.code != null || (patch.text != null && !patch.meta?.done) ? SAVE_CODE_MS : SAVE_AFTER_MS)
   }, [timeUp, store, soon, storage])
 
+  /** The student has opened this question. */
+  const see = useCallback((questionId: number) => setSeen((all) => {
+    if (all.has(questionId)) return all
+    const next = new Set(all).add(questionId)
+    try { localStorage.setItem(`${storage}:seen`, JSON.stringify([...next])) } catch { /* only colours the question numbers */ }
+    return next
+  }), [storage])
+
   /** Code this browser has for a problem in a language the student used before. */
   const codeIn = useCallback((questionId: number, language: Language) => written.current[questionId]?.[language], [])
 
@@ -266,6 +288,14 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     return () => { clearTimeout(timer.current); waiting.forEach(clearTimeout); waiting.clear() }
   }, [])
 
+  // Closing the page, or opening something else in it, while the exam runs
+  useEffect(() => {
+    if (stage !== "writing") return
+    const leave = () => { if (live.current) try { localStorage.setItem(`${storage}:left`, String(Date.now())) } catch { /* can't be told later */ } }
+    window.addEventListener("pagehide", leave)
+    return () => { window.removeEventListener("pagehide", leave); leave() }
+  }, [stage, storage])
+
   // The clock. At zero the last answers go out together with the request to move on.
   useEffect(() => {
     if (stage !== "writing") return
@@ -286,5 +316,5 @@ export function useExamRoom(examId: string, userId: number | string | undefined)
     return () => { document.removeEventListener("visibilitychange", wake); window.removeEventListener("online", wake) }
   }, [send])
 
-  return { stage, room, announcements, answers, left, timeUp, link, submittedBy, programs, answer, codeIn, runCode, note, send, start, isLast: last.current }
+  return { stage, room, announcements, answers, left, timeUp, link, submittedBy, programs, seen, see, answer, codeIn, runCode, note, send, start, isLast: last.current }
 }

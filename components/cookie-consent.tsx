@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import Script from "next/script"
 import { Cookie } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -39,6 +40,8 @@ function saveChoice(choice: Choice) {
 export function CookieConsent({ gaId }: { gaId?: string }) {
   const [choice, setChoice] = useState<Choice | null>(null)
   const [open, setOpen] = useState(false)
+  // In a running exam it would cover the buttons. Nothing is loaded without a choice, so it can be asked later
+  const inExam = !!usePathname()?.startsWith("/exam/")
 
   useEffect(() => {
     const saved = readChoice()
@@ -76,7 +79,7 @@ export function CookieConsent({ gaId }: { gaId?: string }) {
         </>
       )}
 
-      {open && (
+      {open && !inExam && (
         <div
           role="dialog"
           aria-live="polite"

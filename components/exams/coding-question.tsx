@@ -1,14 +1,20 @@
 "use client"
 
-import { Loader2, Play, Send, Undo2 } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Loader2, PanelBottom, PanelLeft, Play, Send, Undo2 } from "lucide-react"
+import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from "react-resizable-panels"
 import { GlassCard } from "@/components/glass-card"
 import { RichText } from "@/components/rich-text"
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { CodeEditor } from "@/components/exams/code-editor"
 import { QuestionText } from "@/components/exams/question-text"
 import type { ExamSettings, StudentQuestion } from "@/lib/exams"
+import { cn } from "@/lib/utils"
 import { isWaiting, LANGUAGE_NAMES, TEST_STATE, type CodeRun, type Language, type StudentProblem } from "@/lib/exam-code"
 
 type Sample = StudentProblem["samples"][number]
@@ -87,8 +93,39 @@ export interface CodeState {
   error?: string | null
 }
 
-/** Editor, run and submit. Without `onRun` (the preview) programs can't be run. */
-export function CodingEditor({ q, language, code, settings, state, onLanguage, onCode, onRun, onPasteBlocked }: {
+/** Sizes the student dragged the panels to, kept while the page is open: the next problem looks the same. */
+const sizes = { columns: [42, 58], rows: [68, 32] }
+const START = { columns: [42, 58], rows: [68, 32] }
+
+/** The line between two panels: drag it, use the arrow keys, or double-click to go back to the usual sizes. */
+function Divider({ label, vertical, onReset }: { label: string; vertical?: boolean; onReset: () => void }) {
+  return (
+    <PanelResizeHandle aria-label={label} title="Drag to resize. Double-click to reset" onDoubleClick={onReset}
+      className={cn("group flex shrink-0 items-center justify-center rounded outline-none focus-visible:ring-2 focus-visible:ring-ring", vertical ? "h-3" : "w-3")}>
+      <span className={cn("rounded-full bg-border transition-colors group-hover:bg-primary group-data-[resize-handle-state=drag]:bg-primary", vertical ? "h-1 w-12" : "h-12 w-1")} />
+    </PanelResizeHandle>
+  )
+}
+
+const WIDE = "(min-width: 1024px)"
+function useWide() {
+  const [wide, setWide] = useState(() => typeof window !== "undefined" && window.matchMedia(WIDE).matches)
+  useEffect(() => {
+    const query = window.matchMedia(WIDE), changed = () => setWide(query.matches)
+    changed()
+    query.addEventListener("change", changed)
+    return () => query.removeEventListener("change", changed)
+  }, [])
+  return wide
+}
+
+/**
+ * Editor, run and submit. Without `onRun` (the preview) programs can't be run.
+ * With `question` it is the whole workspace: question, code and output in panels the
+ * student can resize and hide on a wide screen, one below the other on a small one.
+ */
+export function CodingEditor({ question, q, language, code, settings, state, onLanguage, onCode, onRun, onPasteBlocked }: {
+  question?: React.ReactNode
   q: StudentQuestion
   language: Language
   code: string
@@ -104,9 +141,27 @@ export function CodingEditor({ q, language, code, settings, state, onLanguage, o
   const { run, submit, changed, error } = state ?? {}
   const running = isWaiting(run), submitting = isWaiting(submit)
   const newest = run && (!submit || run.id > submit.id) ? run : submit
-  return (
-    <div className="space-y-4">
-      <GlassCard className="space-y-3 p-4">
+  // Show the result when a program the student just sent is done, not one from before
+  const result = useRef<HTMLDivElement>(null)
+  const waited = useRef<number | null>(null)
+  useEffect(() => {
+    if (!newest) return
+    if (isWaiting(newest)) waited.current = newest.id
+    else if (waited.current === newest.id) {
+      waited.current = null
+      if (bottom.current?.isCollapsed()) bottom.current.expand()
+      else if (!bottom.current) result.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [newest])
+
+  const panels = useWide() && question !== undefined
+  const left = useRef<ImperativePanelHandle>(null), bottom = useRef<ImperativePanelHandle>(null)
+  const [hidden, setHidden] = useState({ question: sizes.columns[0] === 0, output: sizes.rows[1] === 0 })
+  const toggle = (panel: ImperativePanelHandle | null) => (panel?.isCollapsed() ? panel.expand() : panel?.collapse())
+
+  // Never window.confirm here: the browser leaves full screen for it, and the exam would note that
+  const [restarting, setRestarting] = useState(false)
+  const bar = (
         <div className="flex flex-wrap items-center gap-2">
           <Select value={mine.key} onValueChange={(v) => onLanguage(v as Language)}>
             <SelectTrigger className="w-36" aria-label="Language"><SelectValue /></SelectTrigger>
@@ -114,14 +169,38 @@ export function CodingEditor({ q, language, code, settings, state, onLanguage, o
           </Select>
           <span className="text-xs text-muted-foreground">{mine.time_ms / 1000} s, {p.memory_mb} MB for each test</span>
           {code !== mine.starter && (
-            <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => { if (window.confirm("Replace your code with the starter code?")) onCode(mine.starter) }}>
+            <Button size="sm" variant="ghost" className="ml-auto text-muted-foreground" onClick={() => setRestarting(true)}>
               <Undo2 className="h-4 w-4 mr-1.5" />Start again
             </Button>
           )}
+          {panels && (
+            <div className={cn("flex gap-1", code === mine.starter && "ml-auto")}>
+              {([["question", PanelLeft, left], ["output", PanelBottom, bottom]] as const).map(([name, Icon, panel]) => (
+                <Button key={name} size="icon" variant="ghost" className={hidden[name] ? "text-muted-foreground" : "text-primary"} aria-pressed={!hidden[name]}
+                  aria-label={`Show the ${name}`} title={`${hidden[name] ? "Show" : "Hide"} the ${name}`} onClick={() => toggle(panel.current)}><Icon className="h-4 w-4" /></Button>
+              ))}
+            </div>
+          )}
+          <AlertDialog open={restarting} onOpenChange={setRestarting}>
+            <AlertDialogContent className="border-border bg-popover">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Start again?</AlertDialogTitle>
+                <AlertDialogDescription>Your {LANGUAGE_NAMES[mine.key]} code for this problem is replaced with the starter code. You can&apos;t get it back.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Keep my code</AlertDialogCancel>
+                <AlertDialogAction onClick={() => onCode(mine.starter)}>Replace</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
-        {/* A new editor for each problem and language: undo must not bring back another problem's code */}
-        <CodeEditor key={`${q.id}-${mine.key}`} label={`Your ${LANGUAGE_NAMES[mine.key]} code`} language={mine.key} height="min(60vh, 560px)" value={code}
+  )
+  const editor = (
+        // A new editor for each problem and language: undo must not bring back another problem's code
+        <CodeEditor key={`${q.id}-${mine.key}`} label={`Your ${LANGUAGE_NAMES[mine.key]} code`} language={mine.key} height={panels ? "100%" : "min(60vh, 560px)"} value={code}
           suggestions={settings.suggestions} paste={settings.paste} onBlocked={onPasteBlocked} onChange={onCode} />
+  )
+  const buttons = (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" className="border-border" disabled={!onRun || running || submitting} onClick={() => onRun?.("run")}>
             {running ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Play className="h-4 w-4 mr-2" />}Run examples
@@ -134,11 +213,9 @@ export function CodingEditor({ q, language, code, settings, state, onLanguage, o
               : submit ? "Your last submitted code counts." : "You can submit as often as you like. The last one counts."}
           </p>
         </div>
-      </GlassCard>
-
-      <div aria-live="polite">
-        {error ? <GlassCard className="p-4 text-sm text-danger">{error}</GlassCard> : newest && (
-          <GlassCard className="space-y-3 p-4">
+  )
+  const output = error ? <p className="text-sm text-danger">{error}</p> : newest && (
+          <div className="space-y-3">
             {isWaiting(newest) ? (
               <p className="flex items-center gap-2 text-sm text-foreground"><Loader2 className="h-4 w-4 animate-spin" />
                 {newest.kind === "run" ? "Running your code..." : "Submitted. Checking it now; you can go on with another question."}</p>
@@ -156,9 +233,46 @@ export function CodingEditor({ q, language, code, settings, state, onLanguage, o
                   Submitted. It passes <span className={newest.passed === newest.count ? "font-semibold text-success" : "font-semibold text-warning"}>{newest.passed} of {newest.count}</span> tests.
                 </p>
               )}
-          </GlassCard>
-        )}
-      </div>
+          </div>
+  )
+
+  if (panels) {
+    return (
+      <PanelGroup direction="horizontal" onLayout={(s) => { sizes.columns = s }}>
+        <Panel ref={left} order={1} defaultSize={sizes.columns[0]} minSize={20} collapsible
+          onCollapse={() => setHidden((h) => ({ ...h, question: true }))} onExpand={() => setHidden((h) => ({ ...h, question: false }))}>
+          <GlassCard key={q.id} className="h-full overflow-y-auto p-5">{question}</GlassCard>
+        </Panel>
+        <Divider label="Resize the question and the code" onReset={() => left.current?.resize(START.columns[0])} />
+        <Panel order={2} defaultSize={sizes.columns[1]} minSize={35}>
+          <PanelGroup direction="vertical" onLayout={(s) => { sizes.rows = s }}>
+            <Panel order={1} defaultSize={sizes.rows[0]} minSize={40}>
+              <GlassCard className="flex h-full flex-col gap-3 overflow-hidden p-3">
+                {bar}
+                <div className="min-h-0 flex-1">{editor}</div>
+                {buttons}
+              </GlassCard>
+            </Panel>
+            <Divider label="Resize the code and the output" vertical onReset={() => bottom.current?.resize(START.rows[1])} />
+            <Panel ref={bottom} order={2} defaultSize={sizes.rows[1]} minSize={12} collapsible
+              onCollapse={() => setHidden((h) => ({ ...h, output: true }))} onExpand={() => setHidden((h) => ({ ...h, output: false }))}>
+              <GlassCard className="flex h-full flex-col overflow-hidden p-0">
+                <p className="shrink-0 border-b border-border px-4 py-2 text-sm font-medium text-foreground">Output</p>
+                <div aria-live="polite" className="min-h-0 flex-1 overflow-y-auto p-4">
+                  {output || <p className="text-sm text-muted-foreground">Run the examples or submit your code to see what happens.</p>}
+                </div>
+              </GlassCard>
+            </Panel>
+          </PanelGroup>
+        </Panel>
+      </PanelGroup>
+    )
+  }
+  return (
+    <div className="space-y-4">
+      {question !== undefined && <GlassCard key={q.id} className="p-5">{question}</GlassCard>}
+      <GlassCard className="space-y-3 p-4">{bar}{editor}{buttons}</GlassCard>
+      <div ref={result} aria-live="polite">{output && <GlassCard className="p-4">{output}</GlassCard>}</div>
     </div>
   )
 }

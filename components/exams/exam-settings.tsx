@@ -80,7 +80,7 @@ export function ExamSettingsForm({ value, presets, onChange }: {
         <div className="divide-y divide-border">
           {toggle("block_copy", "Block copying question text")}
           {toggle("full_screen", "Ask for full screen", "iPhones don't support it, so there it is skipped and noted")}
-          {choice("tab_switch", "Leaving the exam tab")}
+          {choice("tab_switch", "Leaving the exam tab", "Using another window or closing the page is also noted, but never submits the exam")}
           {value.tab_switch === "submit" && (
             <Row id="set-tab-limit" label="Times a student may leave" hint="Leaving once more submits the exam (1 to 20)">
               <NumberInput id="set-tab-limit" className="w-20 bg-secondary/50" value={value.tab_limit} onChange={(n) => set({ tab_limit: Math.min(n ?? 0, 20) })} />

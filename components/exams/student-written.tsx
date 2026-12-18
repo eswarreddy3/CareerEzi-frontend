@@ -13,15 +13,17 @@ import { errorText, formatWhen, type WrittenTask } from "@/lib/exams"
 import api from "@/lib/api"
 
 interface CriterionRow { key: string; label: string; weight: number; score?: number; note?: string; guide?: string }
+interface MarkResult {
+  percent: number; criteria: CriterionRow[]; feedback: string | null; flags: string[]; by: "ai" | "rules" | "test"
+  measured: { words: number; wpm?: number | null; long_pauses?: number | null; fluency?: number | null; accuracy?: number }
+}
 interface Mark {
   status: "queued" | "running" | "done" | "error"
   tries: number
   percent: number; earned: number
   changed_percent: number | null; changed_note: string | null; changed_at: string | null
-  result: {
-    percent: number; criteria: CriterionRow[]; feedback: string | null; flags: string[]; by: "ai" | "rules" | "test"
-    measured: { words: number; wpm?: number | null; long_pauses?: number | null; fluency?: number | null; accuracy?: number }
-  } | null
+  /** Only why, when the answer could not be marked */
+  result: MarkResult | { reason: string } | null
 }
 interface Answer {
   question_id: number; kind: "essay" | "speaking"; question: string; task: WrittenTask
@@ -101,7 +103,7 @@ function WrittenAnswer({ number, answer: a, canChange, onChange, onAgain }: {
   onChange: (body: { percent: number | null; note: string | null }) => Promise<boolean>
   onAgain: () => void
 }) {
-  const m = a.mark, r = m?.result
+  const m = a.mark, r = m?.result && "criteria" in m.result ? m.result : null
   const [editing, setEditing] = useState(false)
   const [percent, setPercent] = useState<number | null>(m?.changed_percent ?? m?.percent ?? null)
   const [note, setNote] = useState(m?.changed_note ?? "")

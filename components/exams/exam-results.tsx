@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ExamReport } from "@/components/exams/exam-report"
+import { ExamReport, QuestionReport, ReportState, useExamReport } from "@/components/exams/exam-report"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
 import { StudentHistoryDialog } from "@/components/exams/student-history"
 import { SimilarCode, StudentCodeDialog } from "@/components/exams/student-code"
@@ -66,7 +66,7 @@ function notes(r: Row): string[] {
     ...(a?.retake ? [`May take it again${until}${a.extra_mins ? ` with ${a.extra_mins} extra minutes` : ""}`] : until ? [`May start late${until}`] : []),
     ...(r.extra_mins ? [`${r.extra_mins} extra minutes`] : a?.extra_mins && r.status === "not_started" ? [`Will get ${a.extra_mins} extra minutes`] : []),
     ...(r.submitted_by === "tabs" ? ["Submitted for leaving the tab"] : r.submitted_by === "time" ? ["Time ran out"] : []),
-    ...times(n("tab_switch"), "Left the tab"), ...times(n("left_full_screen"), "Left full screen"),
+    ...times(n("tab_switch"), "Left the tab"), ...times(n("left_window"), "Used another window"), ...times(n("left_page"), "Closed the exam page"), ...times(n("left_full_screen"), "Left full screen"),
     ...(n("no_full_screen") ? ["No full screen"] : []), ...(n("no_camera") ? ["No camera"] : []), ...(n("no_mic") ? ["No mic"] : []),
     ...times(n("camera_stopped"), "Camera stopped"), ...times(n("mic_stopped"), "Mic stopped"), ...times(n("copy_blocked"), "Tried to copy"), ...times(n("paste_blocked"), "Tried to paste code"),
   ]
@@ -81,12 +81,15 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   const [branch, setBranch] = useState("")
   const [section, setSection] = useState("")
   const [status, setStatus] = useState("")
+  const [result, setResult] = useState("")
+  // Until one is chosen: the report once the exam is over, the students before
+  const [chosenTab, setTab] = useState<string | null>(null)
   const [sort, setSort] = useState<SortState>({ key: "place", dir: "asc" })
   const [downloading, setDownloading] = useState(false)
   const [historyOf, setHistoryOf] = useState<Row | null>(null)
   const [reportKey, setReportKey] = useState(0)
   const pathname = usePathname()
-  const filters = { search: useSettled(search), branch, section, status }
+  const filters = { search: useSettled(search), branch, section, result, status }
   const list = usePagedList<Row>(`/exam-results/exams/${id}/students`, "students", { ...filters, sort: sort.key, order: sort.dir }, 50)
 
   const load = useCallback(() => {
@@ -95,6 +98,9 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
       .catch((err) => setFailed(err?.response?.status === 404 ? "This exam no longer exists." : "Could not load the results."))
   }, [id])
   useEffect(load, [load])
+
+  const tab = chosenTab ?? (summary?.is_over && summary.finished ? "report" : "students")
+  const report = useExamReport(id, { branch, section, result }, !!summary && tab !== "students", reportKey)
 
   // Live: while the exam is open or someone is writing, the page keeps itself up to date
   const [codeOf, setCodeOf] = useState<number | null>(null)
@@ -117,13 +123,14 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
   if (failed) return <EditorLoadError message={failed} onBack={() => router.push(back)} onRetry={load} />
   if (!summary) return <EditorLoading />
 
-  const download = async (kind: "csv" | "xlsx" | "pdf") => {
+  const download = async (kind: "csv" | "xlsx" | "pdf", names = true) => {
     setDownloading(true)
     const path = { csv: "export", xlsx: "report.xlsx", pdf: "report.pdf" }[kind]
     const name = { csv: "results.csv", xlsx: "report.xlsx", pdf: "report.pdf" }[kind]
     try {
-      // The list and the Excel file follow the filters on the page; the PDF is about everyone
-      const { data } = await api.get(`/exam-results/exams/${id}/${path}`, { params: kind === "pdf" ? {} : filters, responseType: "blob" })
+      // Every file is about the students chosen on the page; the search and status only count while their list is open
+      const params = kind === "pdf" ? { branch, section, result, ...(names ? {} : { names: 0 }) } : tab === "students" ? filters : { branch, section, result }
+      const { data } = await api.get(`/exam-results/exams/${id}/${path}`, { params, responseType: "blob" })
       const url = URL.createObjectURL(data)
       const a = document.createElement("a")
       a.href = url
@@ -145,6 +152,9 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
       toast.error(errorText(err, "Could not save. Please try again."))
     }
   }
+  const chosen = !!(branch || section || result)
+  const showStudents = (which: string) => { setStatus(which); setSearch(""); setResult(""); setTab("students") }
+  const sections = [...new Set(summary.branches.filter((b) => !branch || b.name === branch).flatMap((b) => b.sections))].sort()
   const closed = summary.phase === "ended"
   const seeCode = (r: Row) => summary.has_coding && r.status !== "not_started"
   const actions = (r: Row) => {
@@ -227,8 +237,10 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {chosen && <p className="px-2 py-1.5 text-xs text-muted-foreground">Only the students chosen below</p>}
               <DropdownMenuItem onSelect={() => download("xlsx")} disabled={!summary.finished}><FileSpreadsheet className="h-4 w-4 mr-2" />Full report (Excel)</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => download("pdf")} disabled={!summary.finished}><FileText className="h-4 w-4 mr-2" />Report for the college (PDF)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => download("pdf", false)} disabled={!summary.finished}><FileText className="h-4 w-4 mr-2" />The same without student names (PDF)</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => download("csv")}><Download className="h-4 w-4 mr-2" />Student list (CSV)</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -247,11 +259,36 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
           <p role="status" className="mt-1 text-sm text-danger">
             Answers of {summary.unchecked} {summary.unchecked === 1 ? "student" : "students"} could not be checked. They have 0 marks for now, and the students can&apos;t see their result.{" "}
             {summary.can_manage ? 'Open "See the code" or "Written answers" in their row and choose "Check again" or "Mark again". ' : "Whoever conducted the exam can have them checked again. "}
-            {status !== "unchecked" && <button type="button" className="underline" onClick={() => setStatus("unchecked")}>Show them</button>}
+            {status !== "unchecked" && <button type="button" className="underline" onClick={() => showStudents("unchecked")}>Show them</button>}
           </p>
         )}
       </div>
 
+      <Tabs value={tab} onValueChange={setTab}>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <TabsList className="mr-auto bg-secondary/50">
+            <TabsTrigger value="report">Report</TabsTrigger>
+            <TabsTrigger value="questions">Questions</TabsTrigger>
+            <TabsTrigger value="students">Students</TabsTrigger>
+          </TabsList>
+          {summary.branches.length > 1 && (
+            <FilterSelect label="Branch" all="All branches" value={branch} onChange={(b) => { setBranch(b); setSection("") }} options={summary.branches.map((b) => ({ value: b.name, label: b.name }))} className="min-w-36 flex-1 sm:w-40 sm:flex-none" />
+          )}
+          {sections.length > 0 && <FilterSelect label="Section" all="All sections" value={section} onChange={setSection} options={sections.map((s) => ({ value: s, label: `Section ${s}` }))} className="min-w-36 flex-1 sm:w-40 sm:flex-none" />}
+          {summary.pass_percent !== null && (
+            <FilterSelect label="Result" all="Any result" value={result} onChange={setResult} options={[{ value: "passed", label: "Passed" }, { value: "not_passed", label: "Not passed" }]} className="min-w-36 flex-1 sm:w-40 sm:flex-none" />
+          )}
+          {chosen && <Button variant="ghost" size="sm" onClick={() => { setBranch(""); setSection(""); setResult("") }}>Clear</Button>}
+        </div>
+        <TabsContent value="report">
+          <ReportState {...report} onRetry={report.retry} filtered={chosen}>
+            {(r) => <ExamReport report={r} onAbsent={() => showStudents("not_started")} onBranch={branch && section ? undefined : (b, s) => { setBranch(b); setSection(s) }} />}
+          </ReportState>
+        </TabsContent>
+        <TabsContent value="questions">
+          <ReportState {...report} onRetry={report.retry} filtered={chosen}>{(r) => <QuestionReport report={r} filtered={chosen} />}</ReportState>
+        </TabsContent>
+        <TabsContent value="students" className="space-y-6">
       <GlassCard className="space-y-5">
         <dl className="grid grid-cols-3 gap-4 text-center sm:grid-cols-4 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none">
           {figures.map(([label, value]) => (
@@ -261,6 +298,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
             </div>
           ))}
         </dl>
+        {chosen && <p className="text-center text-xs text-muted-foreground">These figures are about all students. The report has them for the students you chose.</p>}
         {summary.finished > 0 && summary.sections.length > 1 && (
           <ul className="space-y-2 border-t border-border pt-4">
             {summary.sections.map((s, n) => {
@@ -269,29 +307,16 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
                 <li key={n} className="flex items-center gap-3 text-sm">
                   <span className="w-32 truncate text-foreground sm:w-48">{s.name}</span>
                   <span className="h-2 flex-1 overflow-hidden rounded-full bg-secondary"><span className="block h-full rounded-full bg-primary" style={{ width: `${percent}%` }} /></span>
-                  <span className="w-28 text-right tabular-nums text-muted-foreground">average {s.average} / {s.total}</span>
+                  <span className="w-36 text-right tabular-nums text-muted-foreground">average {s.average} / {s.total}</span>
                 </li>
               )
             })}
           </ul>
         )}
       </GlassCard>
-
-      <Tabs defaultValue="students">
-        <TabsList className="mb-4 bg-secondary/50">
-          <TabsTrigger value="students">Students</TabsTrigger>
-          <TabsTrigger value="report">Report</TabsTrigger>
-        </TabsList>
-        <TabsContent value="report"><ExamReport examId={id} refreshKey={reportKey} /></TabsContent>
-        <TabsContent value="students" className="space-y-6">
       <GlassCard className="space-y-4">
         <div className="flex flex-wrap gap-2">
           <SearchBox value={search} onChange={setSearch} placeholder="Search name or roll number..." />
-          {summary.branches.length > 1 && (
-            <FilterSelect label="Branch" all="All branches" value={branch} onChange={(b) => { setBranch(b); setSection("") }} options={summary.branches.map((b) => ({ value: b.name, label: b.name }))} />
-          )}
-          <FilterSelect label="Section" all="All sections" value={section} onChange={setSection}
-            options={[...new Set(summary.branches.filter((b) => !branch || b.name === branch).flatMap((b) => b.sections))].sort().map((s) => ({ value: s, label: `Section ${s}` }))} />
           <FilterSelect label="Status" all="Any status" value={status} onChange={setStatus} options={[...Object.entries(STATUS).map(([value, s]) => ({ value, label: s.label })), { value: "offline", label: "Disconnected" },
             ...(summary.has_coding || summary.has_written ? [{ value: "unchecked", label: "Not checked" }] : [])]} />
         </div>
