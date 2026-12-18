@@ -1,34 +1,28 @@
 "use client"
 
 import type { ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { useExamMeta } from "@/lib/exams"
+import { Skeleton } from "@/components/ui/skeleton"
+import { GroupLogo } from "@/components/exams/group-logo"
+import { useGet, type GroupInfo } from "@/lib/exams"
+import { cn } from "@/lib/utils"
 
 /** Same keys as `clean_access` in the backend's services/exam_access.py. null = no exams at all. */
 export interface ExamAccess {
   conduct: boolean
-  bank: boolean
-  /** Only papers of these companies. null = every bank paper. */
-  companies: number[] | null
+  /** The paper groups they may use */
+  groups: number[]
   edit: boolean
   own: boolean
 }
 
 export const toExamAccess = (saved: ExamAccess | null | undefined): ExamAccess =>
-  saved ?? { conduct: false, bank: false, companies: null, edit: false, own: false }
+  saved ?? { conduct: false, groups: [], edit: false, own: false }
 
 /** What is sent: nothing is kept for someone who can't conduct exams. */
 export const examAccessPayload = (a: ExamAccess): ExamAccess | null =>
-  a.conduct ? { ...a, companies: a.bank && a.companies ? [...a.companies].sort((x, y) => x - y) : null, edit: a.bank && a.edit } : null
-
-/** Why this can't be saved yet, or null. */
-export const examAccessProblem = (a: ExamAccess): string | null =>
-  !a.conduct ? null
-    : !a.bank && !a.own ? "Tick bank papers or own papers: without either there is nothing to conduct."
-    : a.bank && a.companies?.length === 0 ? "Choose at least one company, or allow every bank paper."
-    : null
+  a.conduct ? { ...a, groups: [...a.groups].sort((x, y) => x - y) } : null
 
 function Tick({ id, label, hint, checked, onChange, children }: {
   id: string; label: string; hint: string; checked: boolean; onChange: (on: boolean) => void; children?: ReactNode
@@ -47,34 +41,54 @@ function Tick({ id, label, hint, checked, onChange, children }: {
   )
 }
 
+function GroupTicks({ value, onChange }: { value: number[]; onChange: (ids: number[]) => void }) {
+  const { data: groups, failed, reload } = useGet<GroupInfo[]>("/exam-groups")
+  const chosen = new Set(value)
+  if (failed) return <p className="text-sm text-muted-foreground">Could not load the groups. <button type="button" className="text-primary underline" onClick={reload}>Try again</button></p>
+  if (!groups) return <Skeleton className="h-24" />
+  if (!groups.length) return <p className="text-sm text-muted-foreground">There are no paper groups yet. Make one in Exams, Papers.</p>
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium text-foreground">Paper groups <span className="font-normal text-muted-foreground">({groups.filter((g) => chosen.has(g.id)).length} of {groups.length})</span></h3>
+          <p className="text-xs text-muted-foreground">They can use every paper of a ticked group, also papers added to it later. They see the other groups as locked.</p>
+        </div>
+        <div className="flex gap-1">
+          <Button type="button" size="sm" variant="ghost" onClick={() => onChange(groups.map((g) => g.id))}>All</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => onChange([])}>None</Button>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {groups.map((g) => {
+          const on = chosen.has(g.id)
+          return (
+            <label key={g.id} className={cn("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
+              on ? "border-primary bg-primary/5" : "border-border hover:border-primary/40")}>
+              <Checkbox checked={on} onCheckedChange={(v) => onChange(v === true ? [...chosen, g.id] : value.filter((i) => i !== g.id))} />
+              <GroupLogo group={g} className="h-8 w-8" />
+              <span className="min-w-0">
+                <span className="block truncate text-sm text-foreground">{g.name}</span>
+                <span className="block text-xs text-muted-foreground">{g.ready} {g.ready === 1 ? "paper" : "papers"}</span>
+              </span>
+            </label>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 /** What a college admin, or a vendor at one college, may do with exams. */
 export function ExamAccessForm({ value, onChange }: { value: ExamAccess; onChange: (a: ExamAccess) => void }) {
-  const { meta } = useExamMeta()
   const set = (patch: Partial<ExamAccess>) => onChange({ ...value, ...patch })
-  const chosen = new Set(value.companies ?? [])
-  const problem = examAccessProblem(value)
   return (
     <Tick id="exam-conduct" label="Can conduct exams" hint="Choose students and time, and see the results. Turning this off stops new exams; those already scheduled still run."
-      checked={value.conduct} onChange={(conduct) => set({ conduct, ...(conduct && !value.bank && !value.own && { bank: true }) })}>
-      <Tick id="exam-bank" label="Use bank papers" hint="They see the questions of the papers they use, never the whole question bank." checked={value.bank} onChange={(bank) => set({ bank })}>
-        <RadioGroup value={value.companies ? "some" : "all"} onValueChange={(v) => set({ companies: v === "all" ? null : [] })} aria-label="Which bank papers">
-          <Label className="flex cursor-pointer items-center gap-2 font-normal"><RadioGroupItem value="all" />Every bank paper</Label>
-          <Label className="flex cursor-pointer items-center gap-2 font-normal"><RadioGroupItem value="some" />Only papers of chosen companies</Label>
-        </RadioGroup>
-        {value.companies && (
-          <div className="relative grid max-h-44 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-border p-3 sm:grid-cols-2">
-            {(meta?.companies ?? []).map((c) => (
-              <Label key={c.id} className="flex cursor-pointer items-center gap-2 font-normal">
-                <Checkbox checked={chosen.has(c.id)} onCheckedChange={(v) => set({ companies: v === true ? [...chosen, c.id] : [...chosen].filter((i) => i !== c.id) })} />
-                <span className="min-w-0 truncate">{c.name}</span>
-              </Label>
-            ))}
-          </div>
-        )}
-        <Tick id="exam-edit" label="Change the copy of a bank paper" hint="Questions, marks and time, for their exam only. They then also see its answers." checked={value.edit} onChange={(edit) => set({ edit })} />
-      </Tick>
+      checked={value.conduct} onChange={(conduct) => set({ conduct })}>
+      <GroupTicks value={value.groups} onChange={(groups) => set({ groups })} />
+      <Tick id="exam-edit" label="Change the copy of a paper" hint="Questions, marks and time, for their exam only. They then also see its answers." checked={value.edit} onChange={(edit) => set({ edit })} />
       <Tick id="exam-own" label="Create own papers" hint="Write or upload their own questions. These stay out of the bank." checked={value.own} onChange={(own) => set({ own })} />
-      {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
+      {!value.groups.length && !value.own && <p className="text-xs text-warning">Right now they have no paper to conduct an exam with.</p>}
     </Tick>
   )
 }

@@ -1,13 +1,12 @@
 "use client"
 
-import type { ReactNode } from "react"
-import { GlassCard } from "@/components/glass-card"
-import { Button } from "@/components/ui/button"
+import { useState, type ReactNode } from "react"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { NumberInput } from "@/components/exams/number-input"
 import type { ConductMeta, ExamSettings } from "@/lib/exams"
+import { cn } from "@/lib/utils"
 
 function Row({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
@@ -28,6 +27,24 @@ const CHOICES = {
   tab_switch: { ignore: "Ignore", count: "Count", submit: "Count, then submit the exam" },
   results_open: { after_end: "After everyone has finished", on_submit: "As soon as each student submits", manual: "When you open them" },
 } as const
+
+/** Same keys as PRESETS in the backend's services/exams.py */
+const PRESET_HINT: Record<string, string> = {
+  practice: "Relaxed. Nothing is watched, and students see their result as soon as they submit.",
+  lab: "For a supervised lab. Full screen, and leaving the exam tab is counted. Results open after everyone has finished.",
+  strict: "Camera and microphone must stay on. Leaving the tab too often submits the exam. Answers are not shown afterwards.",
+}
+
+/** The rules that matter most, in one line. */
+function inWords(s: ExamSettings): string {
+  const media = s.camera && s.mic ? "camera and microphone on" : s.camera ? "camera on" : s.mic ? "microphone on" : "no camera or microphone"
+  return [
+    media, s.full_screen ? "full screen" : "no full screen",
+    s.tab_switch === "ignore" ? "leaving the tab is ignored" : s.tab_switch === "count" ? "leaving the tab is counted" : `leaving the tab more than ${s.tab_limit} times submits the exam`,
+    s.results_open === "after_end" ? "results after everyone has finished" : s.results_open === "on_submit" ? "results right after submitting" : "results when you open them",
+    s.show_answers ? "with answers" : "without answers", s.pass_percent ? `pass mark ${s.pass_percent}%` : "no pass mark",
+  ].join(", ") + "."
+}
 
 /** Everything the conductor can switch on or off for one exam. */
 export function ExamSettingsForm({ value, presets, onChange }: {
@@ -50,19 +67,28 @@ export function ExamSettingsForm({ value, presets, onChange }: {
   // The pass mark is not part of a ready-made set, and choosing one keeps it
   const same = (s: ExamSettings) => (Object.keys(s) as (keyof ExamSettings)[]).every((k) => k === "pass_percent" || s[k] === value[k])
 
+  const chosen = presets.find((p) => same(p.settings))
+  const [details, setDetails] = useState(false)
+
   return (
-    <GlassCard className="space-y-6">
-      <div className="space-y-2">
-        <h3 className="text-sm font-semibold text-foreground">Ready-made settings</h3>
-        <div className="flex flex-wrap gap-2">
-          {presets.map((p) => (
-            <Button key={p.key} type="button" size="sm" variant={same(p.settings) ? "default" : "outline"} className={same(p.settings) ? "" : "border-border"}
-              aria-pressed={same(p.settings)} onClick={() => onChange({ ...p.settings, pass_percent: value.pass_percent ?? null })}>{p.name}</Button>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">Fills in everything below. You can then change any of it.</p>
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        {presets.map((p) => (
+          <button key={p.key} type="button" aria-pressed={same(p.settings)} onClick={() => onChange({ ...p.settings, pass_percent: value.pass_percent ?? null })}
+            className={cn("flex flex-col rounded-lg border p-4 text-left transition-colors", same(p.settings) ? "border-primary bg-primary/5" : "border-border hover:border-primary/40")}>
+            <span className="block text-sm font-semibold text-foreground">{p.name}</span>
+            <span className="mt-1 block text-xs text-soft-foreground">{PRESET_HINT[p.key]}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-4">
+        <p className="min-w-0 flex-1 basis-64 text-sm text-soft-foreground"><span className="font-medium text-foreground">{chosen ? chosen.name : "Your own choice"}: </span>{inWords(value)}</p>
+        {/* Not a form control, so the rules of an exam that can't be changed can still be read */}
+        <a role="button" tabIndex={0} aria-expanded={details} className="cursor-pointer text-sm font-medium text-primary hover:underline" onClick={() => setDetails(!details)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDetails(!details) } }}>{details ? "Hide the single rules" : "See or change single rules"}</a>
       </div>
 
+      {details && <>
       <div>
         <h3 className="text-sm font-semibold text-foreground">Camera and microphone</h3>
         <p className="text-xs text-muted-foreground">They only have to stay on. Nobody watches, and nothing is recorded or sent. Students are told this.</p>
@@ -114,6 +140,7 @@ export function ExamSettingsForm({ value, presets, onChange }: {
           </Row>
         </div>
       </div>
-    </GlassCard>
+      </>}
+    </div>
   )
 }

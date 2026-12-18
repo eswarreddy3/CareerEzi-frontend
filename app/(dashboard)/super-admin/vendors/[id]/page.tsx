@@ -13,7 +13,7 @@ import { ModalForm } from "@/components/modal-form"
 import { ConfirmDialog, type Confirmation } from "@/components/admin/confirm-dialog"
 import { LoginDetailsDialog, PasswordField, loginFields } from "@/components/admin/login-fields"
 import { TextField } from "@/components/admin/text-field"
-import { ExamAccessForm, examAccessPayload, examAccessProblem, toExamAccess } from "@/components/exams/exam-access-form"
+import { ExamAccessForm, examAccessPayload, toExamAccess } from "@/components/exams/exam-access-form"
 import { VendorNameDialog } from "@/components/admin/vendor-name-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -61,8 +61,6 @@ function CollegeDialog({ vendor, college, onClose, onSaved }: {
   const [exams, setExams] = useState(() => toExamAccess(college?.exam_access))
 
   const save = handleSubmit(async (v) => {
-    const problem = examAccessProblem(exams)
-    if (problem) { toast.error(problem); return }
     try {
       await api.put(`/super-admin/vendors/${vendor.id}/colleges/${v.college_id}`,
         { can_upload: v.can_upload, student_limit: Number(v.limit) || 0, exam_access: examAccessPayload(exams) })

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { GlassCard } from "@/components/glass-card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { ExamTargets } from "@/lib/exams"
@@ -24,8 +23,10 @@ const count = (groups: Group[]) => groups.reduce((n, g) => n + g.students, 0)
 const unique = <T,>(values: (T | null)[]) => [...new Set(values.filter((v): v is T => v !== null))].sort()
 
 /** Which students get the exam: by branch, section and passout year. Nothing ticked = everyone. */
-export function AudiencePicker({ collegeId, value, onChange }: {
+export function AudiencePicker({ collegeId, value, onChange, onCount }: {
   collegeId: number; value: ExamTargets; onChange: (t: ExamTargets) => void
+  /** How many students match now */
+  onCount?: (students: number) => void
 }) {
   const [groups, setGroups] = useState<Group[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -33,14 +34,17 @@ export function AudiencePicker({ collegeId, value, onChange }: {
     api.get(`/exam-manage/colleges/${collegeId}/audience`).then((r) => setGroups(r.data)).catch(() => setFailed(true))
   }, [collegeId])
 
-  if (failed) return <GlassCard className="text-sm text-muted-foreground">Could not load the college&apos;s students. Reload the page to try again.</GlassCard>
-  if (!groups) return <GlassCard><Skeleton className="h-40" /></GlassCard>
-
   const { branches, passout_years: years } = value
-  const inYears = groups.filter((g) => !years.length || (g.passout_year !== null && years.includes(g.passout_year)))
+  const inYears = (groups ?? []).filter((g) => !years.length || (g.passout_year !== null && years.includes(g.passout_year)))
   const limited = Object.keys(branches).length > 0
   const matching = inYears.filter((g) => !limited
     || (g.branch !== null && g.branch in branches && (branches[g.branch] === null || (g.section !== null && branches[g.branch]!.includes(g.section)))))
+
+  const students = groups && count(matching)
+  useEffect(() => { if (students !== null) onCount?.(students) }, [students, onCount])
+
+  if (failed) return <p className="text-sm text-muted-foreground">Could not load the college&apos;s students. Reload the page to try again.</p>
+  if (!groups) return <Skeleton className="h-40" />
 
   const setBranch = (name: string, sections: string[] | null | undefined) => {
     const next = { ...branches }
@@ -56,9 +60,9 @@ export function AudiencePicker({ collegeId, value, onChange }: {
   const names = unique([...groups.map((g) => g.branch), ...Object.keys(branches)])
 
   return (
-    <GlassCard className="space-y-6">
+    <div className="space-y-6">
       <p className="text-sm text-foreground">
-        <span className="text-2xl font-bold tabular-nums">{count(matching)}</span> students get this exam
+        <span className="text-2xl font-bold tabular-nums">{students}</span> {students === 1 ? "student gets" : "students get"} this exam
         {!limited && !years.length && <span className="text-muted-foreground"> (the whole college)</span>}
       </p>
       <div className="space-y-2">
@@ -94,6 +98,6 @@ export function AudiencePicker({ collegeId, value, onChange }: {
           })}
         </ul>
       </div>
-    </GlassCard>
+    </div>
   )
 }

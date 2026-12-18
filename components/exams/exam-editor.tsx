@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { BarChart3, Eye } from "lucide-react"
+import { ArrowLeft, BarChart3, CheckCircle2, Eye, ListChecks } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ConfirmDialog, type Confirmation } from "@/components/admin/confirm-dialog"
@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { AudiencePicker } from "@/components/exams/audience-picker"
 import { CheckList } from "@/components/exams/check-list"
@@ -25,6 +24,7 @@ import {
   errorText, formatWhen, fromLocalInput, paperTotals, PHASE_CHIP, toLocalInput, useConductMeta, useExamBase, useExamMeta, type ExamDetail,
 } from "@/lib/exams"
 import api from "@/lib/api"
+import { cn } from "@/lib/utils"
 
 /** What PUT /exams/<id> takes; also what "unsaved changes" compares. */
 const toBody = (e: ExamDetail) => ({
@@ -36,11 +36,22 @@ const toBody = (e: ExamDetail) => ({
   })),
 })
 
-/** An exam: its copy of the paper, students, time and settings. */
+/** One step of setting up an exam. `missing`: what still has to be done in it; null = not known yet. */
+interface Step { id: string; title: string; line: string; missing: string | null | undefined; body: ReactNode }
+
+const StepMark = ({ n, done }: { n: number; done: boolean }) => done
+  ? <CheckCircle2 aria-label="Done" className="h-6 w-6 flex-shrink-0 text-success" />
+  : <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border border-border bg-secondary text-xs font-semibold text-foreground">{n}</span>
+
+const HOUR = 3_600_000
+const OPEN_FOR = [{ label: "1 hour", hours: 1 }, { label: "3 hours", hours: 3 }, { label: "1 day", hours: 24 }]
+
+/** An exam on one page: paper, students, time, rules, then schedule. Its questions open in a view of their own. */
 export function ExamEditor() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
-  const LIST = useExamBase()
+  const base = useExamBase()
+  const LIST = `${base}?tab=exams`
   const { meta } = useConductMeta()
 
   const [saved, setSaved] = useState<ExamDetail | null>(null)
@@ -48,6 +59,8 @@ export function ExamEditor() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
+  const [questionsOpen, setQuestionsOpen] = useState(false)
+  const [students, setStudents] = useState<number | null>(null)          // matching the choice on the page, saved or not
 
   const { meta: bankMeta } = useExamMeta(!!saved?.can.add_questions)
 
@@ -73,14 +86,14 @@ export function ExamEditor() {
   const totals = paperTotals(exam)
   const set = (patch: Partial<ExamDetail>) => setExam((e) => e && { ...e, ...patch })
 
-  /** Any request that answers with the whole exam. True when it worked. */
-  const run = async (request: Promise<{ data: ExamDetail }>, done: string) => {
+  /** Any request that answers with the whole exam. The new version, or null when it failed. */
+  const send = async (request: Promise<{ data: ExamDetail }>) => {
     setConfirm(null)
     setBusy(true)
     try {
-      show((await request).data)
-      toast.success(done)
-      return true
+      const { data } = await request
+      show(data)
+      return data
     } catch (err: any) {
       const code = err?.response?.data?.code
       if (code === "stale" || code === "started") {
@@ -90,12 +103,18 @@ export function ExamEditor() {
           run: () => { setConfirm(null); load() },
         })
       } else toast.error(errorText(err, "Could not save the exam"), { description: err?.response?.data?.problems?.join(" · ") })
-      return false
+      return null
     } finally {
       setBusy(false)
     }
   }
-  const setStatus = (status: "draft" | "scheduled" | "cancelled", done: string) =>
+  const run = async (request: Promise<{ data: ExamDetail }>, done: string) => {
+    const worked = !!(await send(request))
+    if (worked) toast.success(done)
+    return worked
+  }
+  const put = () => api.put(`/exam-manage/exams/${id}`, toBody(exam))
+  const setStatus = (status: "draft" | "cancelled", done: string) =>
     run(api.post(`/exam-manage/exams/${id}/status`, { status, version: saved.version }), done)
   const remove = async () => {
     setConfirm(null)
@@ -108,11 +127,100 @@ export function ExamEditor() {
     }
   }
   const scheduled = saved.phase !== "draft" && saved.phase !== "cancelled"
-  const missing = [
-    ...saved.check.errors,
-    ...(!saved.starts_at || !saved.ends_at ? ["Set when the exam opens and closes"] : []),
-    ...(!saved.invited ? ["No student matches the chosen branches, sections and years"] : []),
+  const samePaper = JSON.stringify([exam.sections, exam.timer_mode, exam.duration_mins]) === JSON.stringify([saved.sections, saved.timer_mode, saved.duration_mins])
+  const opens = exam.starts_at ? Date.parse(exam.starts_at) : null
+  const closes = exam.ends_at ? Date.parse(exam.ends_at) : null
+  const timeMissing = !opens || !closes ? "Set when the exam opens and closes"
+    : closes <= opens ? "The closing time must be after the opening time"
+    : saved.phase === "draft" && closes < Date.now() ? "The closing time has already passed" : undefined
+
+  /** Saves first when needed, so what is confirmed is what students get. */
+  const schedule = async () => {
+    const e = dirty ? await send(put()) : saved
+    if (!e) return
+    setConfirm({
+      title: "Schedule exam?", label: "Schedule", tone: "success",
+      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}.`,
+      run: () => run(api.post(`/exam-manage/exams/${id}/status`, { status: "scheduled", version: e.version }), "Exam scheduled"),
+    })
+  }
+
+  const steps: Step[] = [
+    {
+      id: "paper", title: "Paper", line: `${totals.questions} questions, ${totals.marks} marks, ${totals.minutes ?? "–"} minutes`,
+      missing: !exam.title.trim() ? "The exam needs a title" : samePaper && saved.check.errors.length ? "The paper is not complete" : samePaper ? saved.blocked[0] : undefined,
+      body: (
+        <div className="space-y-4">
+          <fieldset disabled={!editable || busy} className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+            <TextField id="exam-title" label="Title students see" maxLength={200} value={exam.title} onChange={(e) => set({ title: e.target.value })} />
+            <TypeSelect id="exam-type" types={meta?.types ?? []} value={exam.type} onChange={(type) => set({ type })} />
+          </fieldset>
+          <ul className="divide-y divide-border rounded-lg border border-border">
+            {exam.sections.map((s, i) => {
+              const t = paperTotals({ timer_mode: "whole", duration_mins: null, sections: [s] })
+              return (
+                <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 px-3 py-2 text-sm">
+                  <span className="text-foreground">{s.name}</span>
+                  <span className="text-xs tabular-nums text-soft-foreground">{t.questions} questions · {t.marks} marks{exam.timer_mode === "section" && s.duration_mins && ` · ${s.duration_mins} min`}</span>
+                </li>
+              )
+            })}
+          </ul>
+          {(!samePaper || saved.check.errors.length + saved.check.warnings.length > 0) && (samePaper
+            ? <CheckList check={saved.check} /> : <p className="text-sm text-muted-foreground">You changed the paper. It is checked when you save.</p>)}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" className="border-border" onClick={() => setQuestionsOpen(true)}>
+              <ListChecks className="mr-2 h-4 w-4" />{editPaper ? "See or change questions, marks and time" : "See the questions"}
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              {saved.paper ? `From "${saved.paper.title}"${saved.is_modified ? ", changed for this exam only" : ""}` : "The paper it was made from is no longer there"}
+            </span>
+          </div>
+          <fieldset disabled={!editable || busy} className="min-w-0 space-y-1.5">
+            <Label htmlFor="exam-instructions">Instructions for students (optional)</Label>
+            <Textarea id="exam-instructions" rows={3} maxLength={5000} className="max-h-60 bg-secondary/50"
+              value={exam.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value })} />
+          </fieldset>
+        </div>
+      ),
+    },
+    {
+      id: "students", title: "Students", line: students === null ? "Counting..." : `${students} ${students === 1 ? "student" : "students"}`,
+      missing: students === null ? null : students === 0 ? "No student matches this choice" : undefined,
+      body: (
+        <fieldset disabled={!editable || busy} className="min-w-0">
+          <AudiencePicker collegeId={saved.college.id} value={exam.targets} onChange={(targets) => set({ targets })} onCount={setStudents} />
+        </fieldset>
+      ),
+    },
+    {
+      id: "time", title: "Date and time", line: opens && closes ? `${formatWhen(exam.starts_at)} to ${formatWhen(exam.ends_at)}` : "Not set", missing: timeMissing,
+      body: (
+        <fieldset disabled={!editable || busy} className="min-w-0 space-y-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <TextField id="exam-opens" label="Opens" type="datetime-local" value={toLocalInput(exam.starts_at)} onChange={(e) => set({ starts_at: fromLocalInput(e.target.value) })} />
+            <TextField id="exam-closes" label="Closes" type="datetime-local" value={toLocalInput(exam.ends_at)} onChange={(e) => set({ ends_at: fromLocalInput(e.target.value) })} />
+          </div>
+          {editable && <div className="flex flex-wrap items-center gap-2 text-sm text-soft-foreground">
+            Keep it open for
+            {OPEN_FOR.map((o) => (
+              <Button key={o.hours} type="button" size="sm" variant="outline" className="h-8 border-border" disabled={!opens} title={opens ? undefined : "Set when it opens first"}
+                aria-pressed={!!opens && closes === opens + o.hours * HOUR}
+                onClick={() => set({ ends_at: fromLocalInput(toLocalInput(new Date(opens! + o.hours * HOUR).toISOString())) })}>{o.label}</Button>
+            ))}
+          </div>}
+          <p className="text-xs text-muted-foreground">The closing time is the last moment to start. Everyone who started by then still gets the full {totals.minutes ?? ""} minutes.</p>
+        </fieldset>
+      ),
+    },
+    {
+      id: "rules", title: "Rules", line: (meta?.presets ?? []).find((p) => JSON.stringify({ ...p.settings, pass_percent: null }) === JSON.stringify({ ...exam.settings, pass_percent: null }))?.name ?? "Your own choice",
+      missing: undefined,
+      body: <fieldset disabled={!editable || busy} className="min-w-0"><ExamSettingsForm value={exam.settings} presets={meta?.presets ?? []} onChange={(settings) => set({ settings })} /></fieldset>,
+    },
   ]
+  const missing = steps.flatMap((s) => (s.missing ? [{ id: s.id, text: s.missing }] : []))
+  const isDraft = saved.phase === "draft"
 
   return (
     <div className="space-y-6">
@@ -136,7 +244,7 @@ export function ExamEditor() {
               })}>Delete</Button>
             )}
             <Button variant="outline" className="border-border" disabled={dirty} title={dirty ? "Save first" : undefined}
-              onClick={() => router.push(`${LIST}/conduct/${id}/preview`)}><Eye className="h-4 w-4 mr-2" />Preview</Button>
+              onClick={() => router.push(`${base}/conduct/${id}/preview`)}><Eye className="h-4 w-4 mr-2" />Preview</Button>
             {may.control && scheduled && !started && (
               <>
                 <Button variant="outline" className="border-border" disabled={busy || dirty} onClick={() => setConfirm({
@@ -148,15 +256,11 @@ export function ExamEditor() {
               </>
             )}
             {may.conduct && saved.phase === "draft" && (
-              <Button disabled={busy || dirty || missing.length > 0} title={dirty ? "Save first" : undefined} onClick={() => setConfirm({
-                title: "Schedule exam?", label: "Schedule", tone: "success",
-                text: `${saved.invited} students of ${saved.college.name} will see it now, and can start from ${formatWhen(saved.starts_at)} to ${formatWhen(saved.ends_at)}.`,
-                run: () => setStatus("scheduled", "Exam scheduled"),
-              })}>Schedule</Button>
+              <Button disabled={busy || missing.length > 0 || students === null} title={missing[0]?.text} onClick={schedule}>Schedule</Button>
             )}
             {may.control && saved.phase === "cancelled" && <Button disabled={busy} onClick={() => setStatus("draft", "Exam restored as a draft")}>Restore</Button>}
             {may.see_results && scheduled && (
-              <Button onClick={() => router.push(`${LIST}/conduct/${id}/results`)}><BarChart3 className="h-4 w-4 mr-2" />Live and results</Button>
+              <Button onClick={() => router.push(`${base}/conduct/${id}/results`)}><BarChart3 className="h-4 w-4 mr-2" />Live and results</Button>
             )}
           </div>
         </div>
@@ -170,25 +274,26 @@ export function ExamEditor() {
 
       {started && may.control && <StartedPanel exam={saved} busy={busy} run={run} />}
 
-      <Tabs defaultValue="details">
-        <TabsList className="bg-secondary/50 mb-4">
-          <TabsTrigger value="details">Details</TabsTrigger>
-          <TabsTrigger value="students">Students</TabsTrigger>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
-          <TabsTrigger value="questions">Questions</TabsTrigger>
-        </TabsList>
-
-        {/* Disables every control inside once the exam is locked */}
-        <fieldset disabled={!editable || busy} className="min-w-0">
-          <TabsContent value="details" className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <GlassCard className="xl:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <TextField id="exam-title" label="Title" maxLength={200} value={exam.title} onChange={(e) => set({ title: e.target.value })} />
-              <TypeSelect id="exam-type" types={meta?.types ?? []} value={exam.type} onChange={(type) => set({ type })} />
-              <TextField id="exam-opens" label="Opens" type="datetime-local" value={toLocalInput(exam.starts_at)} onChange={(e) => set({ starts_at: fromLocalInput(e.target.value) })} />
-              <div>
-                <TextField id="exam-closes" label="Closes" type="datetime-local" value={toLocalInput(exam.ends_at)} onChange={(e) => set({ ends_at: fromLocalInput(e.target.value) })} />
-                <p className="mt-1 text-xs text-muted-foreground">Last moment to start. Everyone who started still gets the full time.</p>
-              </div>
+      {questionsOpen ? (
+        <div className="space-y-4">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <Button variant="outline" className="border-border" onClick={() => setQuestionsOpen(false)}><ArrowLeft className="mr-2 h-4 w-4" />Back to the steps</Button>
+            {editPaper && may.update_paper && saved.is_modified && saved.paper && saved.paper.status !== "archived" && (
+              <Button type="button" variant="outline" className="border-border" disabled={busy || dirty || saved.check.errors.length > 0} title={dirty ? "Save first" : undefined}
+                onClick={() => setConfirm({
+                  title: "Update the paper too?", label: "Update paper", tone: "warning",
+                  text: "Future exams from this paper will get these questions, marks and time. Reworded questions also change in your question list, for every paper that uses them. Exams already created stay the same.",
+                  run: () => run(api.post(`/exam-manage/exams/${id}/update-paper`), "Paper updated"),
+                })}>Update the paper too</Button>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {editPaper ? "Changes here are for this exam only. The paper stays as it is."
+              : editable ? "You can use this paper as it is. Changing its questions, marks or time isn't turned on for you, so its answers aren't shown."
+              : "The questions can't be changed now."}
+          </p>
+          <fieldset disabled={!editPaper || busy} className="min-w-0 space-y-4">
+            <GlassCard className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="exam-timer">Timer</Label>
                 <Select disabled={!editPaper} value={exam.timer_mode} onValueChange={(v) => set({ timer_mode: v as ExamDetail["timer_mode"] })}>
@@ -203,60 +308,64 @@ export function ExamEditor() {
               {exam.timer_mode === "whole" && (
                 <div className="space-y-1.5">
                   <Label htmlFor="exam-time">Time (minutes)</Label>
-                  <NumberInput id="exam-time" disabled={!editPaper} className="bg-secondary/50" value={exam.duration_mins} onChange={(duration_mins) => set({ duration_mins })} />
+                  <NumberInput id="exam-time" className="bg-secondary/50" value={exam.duration_mins} onChange={(duration_mins) => set({ duration_mins })} />
                 </div>
               )}
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="exam-instructions">Instructions for students (optional)</Label>
-                <Textarea id="exam-instructions" rows={4} maxLength={5000} className="bg-secondary/50"
-                  value={exam.instructions ?? ""} onChange={(e) => set({ instructions: e.target.value })} />
-              </div>
             </GlassCard>
-            <GlassCard className="space-y-4">
-              <dl className="grid grid-cols-3 gap-2 text-center">
-                {[["Questions", totals.questions], ["Marks", totals.marks], ["Minutes", totals.minutes ?? "–"]].map(([label, value]) => (
-                  <div key={label}>
-                    <dd className="text-2xl font-bold tabular-nums text-foreground">{value}</dd>
-                    <dt className="text-xs text-muted-foreground">{label}</dt>
+            <SectionsPanel sections={exam.sections} ownTimer={exam.timer_mode === "section"} editable={editPaper} ownCopy canAdd={may.add_questions} meta={bankMeta}
+              onChange={(sections) => set({ sections })} />
+          </fieldset>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[15rem_minmax(0,1fr)] xl:items-start">
+          <nav aria-label="Steps" className="hidden xl:sticky xl:top-4 xl:block">
+            <ol className="space-y-1">
+              {steps.map((s, i) => (
+                <li key={s.id}>
+                  <a href={`#step-${s.id}`} className="flex items-start gap-3 rounded-lg px-3 py-2 transition-colors hover:bg-secondary/60">
+                    <StepMark n={i + 1} done={s.missing === undefined} />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-foreground">{s.title}</span>
+                      <span className={cn("block text-xs", s.missing ? "text-warning" : "text-muted-foreground")}>{s.missing ?? s.line}</span>
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+          <div className="min-w-0 space-y-4">
+            {steps.map((s, i) => (
+              <GlassCard key={s.id} id={`step-${s.id}`} className="scroll-mt-4 space-y-5 p-4 sm:p-6">
+                <div className="flex items-start gap-3">
+                  <StepMark n={i + 1} done={s.missing === undefined} />
+                  <div className="min-w-0">
+                    <h2 className="font-semibold text-foreground">{s.title}</h2>
+                    <p className={cn("text-sm", s.missing ? "text-warning" : "text-muted-foreground")}>{s.missing ?? s.line}</p>
                   </div>
-                ))}
-              </dl>
-              <div className="border-t border-border pt-4 space-y-2">
-                <h2 className="text-sm font-semibold text-foreground">Check{dirty && <span className="font-normal text-muted-foreground"> (last saved version)</span>}</h2>
-                <CheckList check={{ errors: missing, warnings: saved.check.warnings }} />
-              </div>
-              <p className="border-t border-border pt-4 text-xs text-muted-foreground">
-                {saved.paper ? `From the paper "${saved.paper.title}".` : "The paper it was made from is no longer there."}{" "}
-                {saved.is_modified ? "The questions, marks or time were changed for this exam only." : "Nothing in it was changed."}
-              </p>
-              {editPaper && may.update_paper && saved.is_modified && saved.paper && saved.paper.status !== "archived" && (
-                <Button type="button" variant="outline" size="sm" className="border-border" disabled={dirty || saved.check.errors.length > 0} title={dirty ? "Save first" : undefined}
-                  onClick={() => setConfirm({
-                    title: "Update the paper too?", label: "Update paper", tone: "warning",
-                    text: "Future exams from this paper will get these questions, marks and time. Reworded questions also change in your question list, for every paper that uses them. Exams already created stay the same.",
-                    run: () => run(api.post(`/exam-manage/exams/${id}/update-paper`), "Paper updated"),
-                  })}>Update the paper too</Button>
-              )}
-            </GlassCard>
-          </TabsContent>
-
-          <TabsContent value="students">
-            <AudiencePicker collegeId={saved.college.id} value={exam.targets} onChange={(targets) => set({ targets })} />
-          </TabsContent>
-          <TabsContent value="settings">
-            <ExamSettingsForm value={exam.settings} presets={meta?.presets ?? []} onChange={(settings) => set({ settings })} />
-          </TabsContent>
-          <TabsContent value="questions">
-            {editable && !may.edit_paper && <p className="mb-4 text-sm text-muted-foreground">You can use this paper as it is. Changing its questions, marks or time isn&apos;t turned on for you, so its answers aren&apos;t shown.</p>}
-            <fieldset disabled={!editPaper} className="min-w-0"><SectionsPanel sections={exam.sections} ownTimer={exam.timer_mode === "section"} editable={editPaper} ownCopy canAdd={may.add_questions} meta={bankMeta}
-              onChange={(sections) => set({ sections })} /></fieldset>
-          </TabsContent>
-        </fieldset>
-      </Tabs>
+                </div>
+                {s.body}
+              </GlassCard>
+            ))}
+            {isDraft && may.conduct && (
+              <GlassCard className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold text-foreground">{missing.length ? "Still to do" : "Ready to schedule"}</h2>
+                  {missing.length ? (
+                    <ul className="mt-1 space-y-0.5 text-sm">
+                      {missing.map((m) => <li key={m.id}><a href={`#step-${m.id}`} className="text-warning hover:underline">{m.text}</a></li>)}
+                    </ul>
+                  ) : <p className="text-sm text-muted-foreground">{steps[1].line} of {saved.college.name}, {steps[2].line}. Students see the exam once you schedule it.</p>}
+                </div>
+                <Button size="lg" disabled={busy || missing.length > 0 || students === null} onClick={schedule}>Schedule exam</Button>
+              </GlassCard>
+            )}
+          </div>
+        </div>
+      )}
 
       {editable && (
         <SaveBar summary={`${totals.questions} questions, ${totals.marks} marks`} dirty={dirty} saving={busy} saveLabel="Save exam"
-          onDiscard={() => setExam(saved)} onSave={() => run(api.put(`/exam-manage/exams/${id}`, toBody(exam)), "Exam saved")} />
+          onDiscard={() => setExam(saved)} onSave={() => run(put(), "Exam saved")} />
       )}
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
       {guard.dialog}

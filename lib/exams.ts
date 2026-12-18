@@ -84,8 +84,45 @@ export interface QuestionQuality {
 
 export type QuestionFields = Omit<ExamQuestion, "id" | "kind" | "title" | "code" | "set" | "is_active" | "papers" | "quality"> & { set_id: number | null }
 
+/** Bank papers are given to colleges and vendors in groups, never one by one (backend routes/exam_groups.py). */
+export interface PaperGroup {
+  id: number
+  name: string
+  description: string | null
+  /** Only for the logo */
+  company: { id: number; name: string; slug: string; logo_url: string | null; logo_color: string | null; logo_letter: string | null } | null
+}
+/** Who gets a paper that is in the group: college admins, and vendors at one of their colleges. CareerEzi only. */
+export interface GivenGroup extends PaperGroup { colleges: number; vendor_colleges: number }
+export interface GroupInfo extends GivenGroup { ready: number; draft: number }
+export interface GroupAccessRow { college_id: number; college: string; vendor: string | null; given: boolean; conducts: boolean }
+export interface GroupDetail extends GroupInfo { papers: PaperSummary[]; access: GroupAccessRow[] }
+
+/** "6 colleges and 2 vendors have this group", or that nobody does. */
+export function givenText({ colleges, vendor_colleges: vendors }: Pick<GivenGroup, "colleges" | "vendor_colleges">): string {
+  const parts = [colleges && `${colleges} ${colleges === 1 ? "college" : "colleges"}`,
+    vendors && `vendors at ${vendors} ${vendors === 1 ? "college" : "colleges"}`].filter(Boolean)
+  return parts.length ? parts.join(" and ") : ""
+}
+
+/** What someone may choose for an exam. A group that isn't `open` has only its name and number of papers. */
+export interface LibraryGroup extends PaperGroup { papers: number; open: boolean }
+export interface Library { own: number; groups: LibraryGroup[] }
+export interface PaperOutline extends Omit<PaperSummary, "sections"> {
+  /** Why this college can't have it yet, for example no AI marking */
+  blocked: string[]
+  instructions: string | null
+  timer_mode: "whole" | "section"
+  sections: {
+    name: string; type: QuestionKind; questions: number; out_of: number; marks: number; negative: boolean; minutes: number | null
+    topics: { topic: string; questions: number }[]; levels: Partial<Record<Difficulty, number>>
+  }[]
+}
+
 export interface ExamMeta {
   categories: string[]
+  /** Empty for vendors and colleges */
+  groups: GivenGroup[]
   topics: { category: string; topic: string; questions: number }[]
   companies: { id: number; name: string }[]
   /** The compiler server is connected: coding problems can be tested */
@@ -104,15 +141,14 @@ export interface Totals { questions: number; marks: number; minutes: number | nu
 export interface PaperSummary {
   id: number
   title: string
-  company: { id: number; name: string } | null
+  /** null: its own paper of a vendor or college, or a bank paper still to be put in a group */
+  group: { id: number; name: string } | null
   status: PaperStatus
   sections: string[]
   totals: Totals
   updated_at: string | null
   /** Super admin only: the vendor or college it belongs to. Empty for a bank paper. */
   owner_name?: string | null
-  /** When choosing a paper for an exam: their own, not from the bank. */
-  own?: boolean
 }
 
 export interface PaperItem {
@@ -138,7 +174,7 @@ export interface PaperSection {
 }
 
 export interface PaperDetail extends Omit<PaperSummary, "sections"> {
-  company_id: number | null
+  group_id: number | null
   instructions: string | null
   timer_mode: "whole" | "section"
   duration_mins: number | null
@@ -267,6 +303,8 @@ export interface ExamDetail extends ExamSummary {
   settings: ExamSettings
   sections: PaperSection[]
   check: PaperDetail["check"]
+  /** What CareerEzi has to turn on first, for the sections as last saved */
+  blocked: string[]
   paper: { id: number; title: string; status: PaperStatus } | null
   is_modified: boolean
   adjustments: Record<string, "cancel" | "full">
@@ -369,6 +407,24 @@ export function useExamMeta(enabled = true) {
   }, [enabled])
   useEffect(reload, [reload])
   return { meta, reload }
+}
+
+/** One thing from the server. `url` null: nothing to load yet. */
+export function useGet<T>(url: string | null) {
+  const [state, setState] = useState<{ url: string | null; data: T | null; failed: boolean }>({ url: null, data: null, failed: false })
+  const latest = useRef(0)
+  const reload = useCallback(() => {
+    const request = ++latest.current
+    if (!url) return
+    api.get(url).then((r) => ({ data: r.data as T, failed: false }), () => ({ data: null, failed: true }))
+      .then((answer) => { if (request === latest.current) setState({ url, ...answer }) })
+  }, [url])
+  useEffect(reload, [reload])
+  const current = state.url === url          // never show the last address's answer for this one
+  return {
+    data: current ? state.data : null, failed: current && state.failed, reload,
+    set: (data: T) => setState({ url, data, failed: false }),
+  }
 }
 
 /**

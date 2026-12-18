@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Shuffle } from "lucide-react"
 import { GlassCard } from "@/components/glass-card"
@@ -16,7 +16,13 @@ import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 
 /** A saved paper or exam as a student would get it. Nothing is timed, saved or marked. */
-export function PaperPreview({ url, back: backTo }: { url: string; back: string }) {
+export function PaperPreview({ url, back: backTo, action }: {
+  url: string
+  /** An address, or what to do when it is shown inside another page */
+  back: string | (() => void)
+  /** A button next to the title */
+  action?: ReactNode
+}) {
   const router = useRouter()
   const [paper, setPaper] = useState<StudentPaper | null>(null)
   const [failed, setFailed] = useState(false)
@@ -33,7 +39,7 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
   }, [url])
   useEffect(load, [load])
 
-  const back = () => router.push(backTo)
+  const back = () => (typeof backTo === "string" ? router.push(backTo) : backTo())
   if (failed) return <EditorLoadError message="Could not load the preview." onBack={back} onRetry={load} />
   if (!paper) return <EditorLoading />
 
@@ -57,7 +63,10 @@ export function PaperPreview({ url, back: backTo }: { url: string; back: string 
               {paper.totals.minutes && ` · ${paper.totals.minutes} minutes`}
             </p>
           </div>
-          <Button variant="outline" className="border-border" onClick={load}><Shuffle className="h-4 w-4 mr-2" />Show as another student</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="border-border" onClick={load}><Shuffle className="h-4 w-4 mr-2" />Show as another student</Button>
+            {action}
+          </div>
         </div>
       </div>
 

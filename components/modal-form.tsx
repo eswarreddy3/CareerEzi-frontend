@@ -53,7 +53,8 @@ export function ModalForm({
           )}
         </DialogHeader>
 
-        <form onSubmit={onSubmit} className="space-y-4 mt-2">
+        {/* min-w-0: the dialog is a grid, and a long line inside must not make the form wider than it */}
+        <form onSubmit={onSubmit} className="min-w-0 space-y-4 mt-2">
           {children}
 
           <div className={secondarySubmit ? "flex flex-col-reverse sm:flex-row gap-3 pt-2" : "flex gap-3 pt-2"}>

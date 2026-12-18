@@ -11,7 +11,7 @@ import {
   AccessEditor, LearningEditor, learningPayload, loadCatalog, toAccess, toLearning, toPayload,
   type Access, type Catalog, type LearningAccess,
 } from "@/components/admin/access-editor"
-import { ExamAccessForm, examAccessPayload, examAccessProblem, toExamAccess, type ExamAccess } from "@/components/exams/exam-access-form"
+import { ExamAccessForm, examAccessPayload, toExamAccess, type ExamAccess } from "@/components/exams/exam-access-form"
 import { EditorLoading, EditorLoadError, SaveBar, useLeaveGuard } from "@/components/admin/editor-page"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
@@ -122,8 +122,6 @@ export default function CollegeAccessPage() {
   }
 
   const save = async () => {
-    const problem = examAccessProblem(settings.exams)
-    if (problem) { toast.error(problem); return }
     setSaving(true)
     try {
       const res = await api.patch(`/super-admin/colleges/${college.id}`,

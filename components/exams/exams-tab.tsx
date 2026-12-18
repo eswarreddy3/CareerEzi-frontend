@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { BarChart3, Copy, Plus, Tags } from "lucide-react"
@@ -11,17 +11,15 @@ import { DataTable, type Column } from "@/components/data-table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ExamTypesDialog, TypeSelect } from "@/components/exams/exam-types"
+import { ExamTypesDialog } from "@/components/exams/exam-types"
 import { FilterSelect, SearchBox } from "@/components/exams/question-filters"
 import {
   errorText, formatWhen, PHASE_CHIP, useConductMeta, useExamBase, usePagedList, useSettled,
-  type ConductMeta, type ExamSummary, type ExamType, type PaperSummary,
+  type ConductMeta, type ExamSummary,
 } from "@/lib/exams"
 import { useAuthStore } from "@/store/authStore"
 import api from "@/lib/api"
-import { cn } from "@/lib/utils"
 
 const columns = (base: string): Column<ExamSummary>[] => [
   {
@@ -51,41 +49,19 @@ function CollegeSelect({ meta, value, onChange }: { meta: ConductMeta | null; va
   )
 }
 
-/** A new exam from a ready paper, or from an earlier exam when `from` is given. */
-function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from: ExamSummary | null; onClose: () => void }) {
+/** The same exam once more, as a new draft. */
+function AgainDialog({ meta, from, onClose }: { meta: ConductMeta | null; from: ExamSummary; onClose: () => void }) {
   const router = useRouter()
   const base = useExamBase()
-  const [search, setSearch] = useState("")
-  const [papers, setPapers] = useState<PaperSummary[] | "loading" | "failed">("loading")
-  const [paper, setPaper] = useState("")
   const only = meta?.colleges.length === 1 ? String(meta.colleges[0].id) : ""
-  const [college, setCollege] = useState(from && meta?.colleges.some((c) => c.id === from.college.id) ? String(from.college.id) : only)
-  const [type, setType] = useState<ExamType | null>(null)
+  const [college, setCollege] = useState(meta?.colleges.some((c) => c.id === from.college.id) ? String(from.college.id) : only)
   const [saving, setSaving] = useState(false)
-
-  // Which papers they may use can differ from college to college
-  useEffect(() => {
-    if (from || !college) return
-    let stop = false
-    setPapers("loading")
-    setPaper("")
-    api.get("/exam-manage/papers", { params: { college_id: college } })
-      .then((r) => { if (!stop) setPapers(r.data) })
-      .catch(() => { if (!stop) setPapers("failed") })
-    return () => { stop = true }
-  }, [from, college])
-  const word = search.trim().toLowerCase()
-  const chosen = Array.isArray(papers) ? papers.find((p) => String(p.id) === paper) : undefined
-  const found = Array.isArray(papers) ? papers.filter((p) => `${p.title} ${p.company?.name ?? ""}`.toLowerCase().includes(word)) : []
-
   const create = async (e: FormEvent) => {
     e.preventDefault()
-    if (!college || (!from && !paper)) { toast.error(from ? "Choose a college" : "Choose a paper and a college"); return }
+    if (!college) { toast.error("Choose a college"); return }
     setSaving(true)
     try {
-      const { data } = from
-        ? await api.post(`/exam-manage/exams/${from.id}/copy`, { college_id: Number(college) })
-        : await api.post("/exam-manage/exams", { paper_id: Number(paper), college_id: Number(college), type_id: type?.id ?? null })
+      const { data } = await api.post(`/exam-manage/exams/${from.id}/copy`, { college_id: Number(college) })
       router.push(`${base}/conduct/${data.id}`)
     } catch (err) {
       toast.error(errorText(err, "Could not create the exam"))
@@ -93,42 +69,9 @@ function NewExamDialog({ meta, from, onClose }: { meta: ConductMeta | null; from
     }
   }
   return (
-    <ModalForm title={from ? "Conduct Again" : "New Exam"} isOpen onClose={onClose} onSubmit={create} isLoading={saving} submitLabel="Create draft"
-      keepOpenOnOutsideClick
-      description={from ? `A new draft with the same questions and settings as "${from.title}".` : "You choose the students, time and settings next. Students see nothing until you schedule it."}>
+    <ModalForm title="Conduct Again" isOpen onClose={onClose} onSubmit={create} isLoading={saving} submitLabel="Create draft"
+      description={`A new draft with the same questions and settings as "${from.title}".`}>
       <CollegeSelect meta={meta} value={college} onChange={setCollege} />
-      {!from && college && (
-        <div className="space-y-2">
-          <Label>Paper</Label>
-          <SearchBox value={search} onChange={setSearch} placeholder="Search ready papers..." />
-          {Array.isArray(papers) && found.length > 0 && (
-            <p className="text-xs text-soft-foreground">
-              {chosen ? <>Chosen: <span className="font-medium text-foreground">{chosen.title}</span></> : "Choose one paper"}
-              {" · "}{found.length} {found.length === 1 ? "paper" : "papers"}{found.length > 4 && ", scroll to see all"}
-            </p>
-          )}
-          {/* relative: Radix puts a hidden absolute <input> in each radio; without it they spill out of the list and stretch the dialog */}
-          <RadioGroup value={paper} onValueChange={setPaper} aria-label="Paper"
-            className="relative max-h-64 gap-0 overflow-y-auto overscroll-contain rounded-lg border border-border [scrollbar-gutter:stable]">
-            {found.map((p) => (
-              <label key={p.id} className={cn("flex cursor-pointer items-center gap-3 border-b border-l-2 border-b-border px-3 py-2 last:border-b-0",
-                paper === String(p.id) ? "border-l-primary bg-primary/10" : "border-l-transparent hover:bg-secondary/60")}>
-                <RadioGroupItem value={String(p.id)} className="border-soft-foreground/70 data-[state=checked]:border-primary" />
-                <span className="min-w-0">
-                  <span className="block truncate text-sm text-foreground">{p.title}</span>
-                  <span className="block text-xs text-muted-foreground">{p.own && "My paper · "}{p.totals.questions} questions · {p.totals.marks} marks · {p.totals.minutes} min</span>
-                </span>
-              </label>
-            ))}
-            {found.length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                {papers === "loading" ? "Loading papers..." : papers === "failed" ? "Could not load the papers" : "No ready papers found"}
-              </p>
-            )}
-          </RadioGroup>
-        </div>
-      )}
-      {!from && <TypeSelect id="new-exam-type" types={meta?.types ?? []} value={type} onChange={setType} />}
     </ModalForm>
   )
 }
@@ -145,7 +88,7 @@ export function ExamsTab() {
   const [college, setCollege] = useState("")
   const [type, setType] = useState("")
   const list = usePagedList<ExamSummary>("/exam-manage/exams", "exams", { search: useSettled(search), phase, college_id: college, type_id: type, others })
-  const [dialog, setDialog] = useState<"new" | "types" | ExamSummary | null>(null)
+  const [dialog, setDialog] = useState<"types" | ExamSummary | null>(null)
 
   return (
     <GlassCard className="space-y-4">
@@ -159,7 +102,7 @@ export function ExamsTab() {
         </div>
         {canConduct && <div className="flex gap-2">
           <Button variant="outline" className="border-border" onClick={() => setDialog("types")}><Tags className="h-4 w-4 mr-2" />Test types</Button>
-          <Button onClick={() => setDialog("new")}><Plus className="h-4 w-4 mr-2" />New exam</Button>
+          <Button asChild><Link href={`${base}/new`}><Plus className="h-4 w-4 mr-2" />New exam</Link></Button>
         </div>}
       </div>
       <DataTable columns={columns(base)} data={list.rows} keyField="id" isLoading={list.loading} server={list.paging} itemLabel="exams"
@@ -178,7 +121,7 @@ export function ExamsTab() {
       {dialog === "types" ? (
         <ExamTypesDialog types={meta?.types ?? []} onClose={() => setDialog(null)} onChanged={() => { reloadMeta(); list.reload() }} />
       ) : dialog && (
-        <NewExamDialog meta={meta} from={dialog === "new" ? null : dialog} onClose={() => setDialog(null)} />
+        <AgainDialog meta={meta} from={dialog} onClose={() => setDialog(null)} />
       )}
     </GlassCard>
   )
