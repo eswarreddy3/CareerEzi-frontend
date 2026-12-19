@@ -6,6 +6,7 @@ import { Plus, Search, RefreshCw, Ban, CheckCircle2, Trash2, Loader2, LayoutGrid
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
+import { LoginChoice, LoginDetailsDialog, PasswordField, loginFields, type LoginDetails } from "@/components/admin/login-fields"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -79,6 +80,12 @@ const statusConfig = {
   inactive: { label: "Inactive", className: "chip chip-danger" },
 }
 
+/** What is wrong with a chosen password, if anything. While editing, empty keeps the current one. */
+function passwordProblem(password: string, editing: boolean): string | null {
+  const checked = loginFields(editing).password.safeParse(password)
+  return checked.success ? null : checked.error.issues[0].message
+}
+
 /** What a plan gives, shown under the plan pickers. */
 function PlanAccessNote({ plan }: { plan: Plan }) {
   return (
@@ -107,6 +114,10 @@ export default function CollegesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [selectedPackageId, setSelectedPackageId] = useState("")
+  // The admin's login: emailed, or a password chosen here and shown once to share
+  const [byHand, setByHand] = useState(false)
+  const [password, setPassword] = useState("")
+  const [handOver, setHandOver] = useState<LoginDetails | null>(null)
 
   // Social links modal
   const [socialCollege, setSocialCollege] = useState<College | null>(null)
@@ -125,6 +136,7 @@ export default function CollegesPage() {
   const [editFollowsPlan, setEditFollowsPlan] = useState(false)
   const [editAdminEmail, setEditAdminEmail] = useState("")
   const [editAdminName, setEditAdminName] = useState("")
+  const [editPassword, setEditPassword] = useState("")
   const [editLogoFile, setEditLogoFile] = useState<File | null>(null)
   const [editLogoPreview, setEditLogoPreview] = useState<string | null>(null)
   const [isSavingEdit, setIsSavingEdit] = useState(false)
@@ -169,10 +181,15 @@ export default function CollegesPage() {
 
   const selectedPlan = plans.find((p) => String(p.id) === selectedPackageId)
 
+  const closeCreate = () => { setIsModalOpen(false); setSelectedPackageId(""); setByHand(false); setPassword("") }
+
   const handleCreate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    const problem = byHand ? passwordProblem(password, false) : null
+    if (problem) { toast.error(problem); return }
     const form = e.currentTarget
     const data: Record<string, unknown> = Object.fromEntries(new FormData(form)) as Record<string, string>
+    if (byHand) data.admin_password = password
     if (selectedPackageId) {
       data.package_id = Number(selectedPackageId)
       data.follows_plan = true
@@ -180,13 +197,15 @@ export default function CollegesPage() {
     setIsSubmitting(true)
     try {
       const res = await api.post("/super-admin/colleges", data)
-      if (res.data.email_warning) {
+      if (byHand) {
+        toast.success("College created. No email was sent.")
+        setHandOver({ name: res.data.college.admin_name, email: res.data.college.admin_email, password })
+      } else if (res.data.email_warning) {
         toast.warning("College created", { description: res.data.email_warning })
       } else {
         toast.success("College created!", { description: "Activation email sent to admin" })
       }
-      setIsModalOpen(false)
-      setSelectedPackageId("")
+      closeCreate()
       form.reset()
       fetchColleges()
     } catch (err: any) {
@@ -243,6 +262,7 @@ export default function CollegesPage() {
     setEditFollowsPlan(college.follows_plan)
     setEditAdminEmail(college.admin_email || "")
     setEditAdminName(college.admin_name || "")
+    setEditPassword("")
     setEditLogoFile(null)
     setEditLogoPreview(college.logo_url || null)
   }
@@ -258,6 +278,8 @@ export default function CollegesPage() {
 
   const handleSaveEdit = async () => {
     if (!editCollege) return
+    const problem = passwordProblem(editPassword, true)
+    if (problem) { toast.error(problem); return }
     setIsSavingEdit(true)
     try {
       // Upload logo first if changed
@@ -278,10 +300,12 @@ export default function CollegesPage() {
       }
       if (editAdminEmail.trim()) payload.admin_email = editAdminEmail.trim()
       if (editAdminName.trim()) payload.admin_name = editAdminName.trim()
+      if (editPassword) payload.admin_password = editPassword
       const res = await api.patch(`/super-admin/colleges/${editCollege.id}`, payload)
       toast.success("College updated successfully")
       if (res.data.email_sent === false) toast.warning("The activation email could not be sent to the new address. Use Resend Activation.")
       else if (res.data.email_sent) toast.info("A new activation email was sent to the new address")
+      if (editPassword) setHandOver({ name: res.data.college.admin_name, email: res.data.college.admin_email, password: editPassword })
       setEditCollege(null)
       fetchColleges()
     } catch (err: any) {
@@ -937,15 +961,25 @@ export default function CollegesPage() {
               className="bg-secondary/50 border-border text-foreground"
             />
           </div>
+          {editCollege?.admin_email && (
+            <div className="space-y-1.5">
+              <PasswordField id="edit-admin-password" value={editPassword} onChange={setEditPassword} editing />
+              <p className="text-xs text-muted-foreground">
+                {getStatus(editCollege) === "pending"
+                  ? "Set one to share the login yourself. No email is sent, the college becomes active, and the activation link stops working."
+                  : "Only if you want to change it and share it yourself. No email is sent, and the admin is signed out."}
+              </p>
+            </div>
+          )}
         </div>
       </ModalForm>
 
       {/* Create College Modal */}
       <ModalForm
         title="Create College"
-        description="An activation email will be sent to the admin to set their password."
+        description={byHand ? "The college is active at once, and the admin can sign in with the password you set." : "An activation email will be sent to the admin to set their password."}
         isOpen={isModalOpen}
-        onClose={() => { setIsModalOpen(false); setSelectedPackageId("") }}
+        onClose={closeCreate}
         onSubmit={handleCreate}
         isLoading={isSubmitting}
         submitLabel="Create College"
@@ -959,6 +993,8 @@ export default function CollegesPage() {
             <Label className="text-foreground">Admin Email</Label>
             <Input name="admin_email" type="email" placeholder="admin@college.edu" className="bg-secondary/50 border-border text-foreground" required />
           </div>
+          <LoginChoice byHand={byHand} onChange={setByHand} emailHint="The admin gets a link to set a password" />
+          {byHand && <PasswordField id="college-admin-password" value={password} onChange={setPassword} editing={false} />}
           <div className="space-y-1.5">
             <Label className="text-foreground">College Name</Label>
             <Input name="college_name" placeholder="Sri Venkateswara Engineering College" className="bg-secondary/50 border-border text-foreground" required />
@@ -987,6 +1023,7 @@ export default function CollegesPage() {
         </div>
       </ModalForm>
 
+      {handOver && <LoginDetailsDialog {...handOver} onClose={() => setHandOver(null)} />}
       <CollegeBranchesDialog college={branchesCollege} onClose={() => setBranchesCollege(null)} />
     </div>
   )

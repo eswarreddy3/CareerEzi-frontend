@@ -1,6 +1,6 @@
 "use client"
 
-// Logins the super admin creates by hand (content creators, vendor logins):
+// Logins the super admin creates by hand (team, vendors, and college and branch admins when they choose to):
 // they choose the password and pass it on themselves, nothing is emailed.
 import { z } from "zod"
 import { Copy, RefreshCw } from "lucide-react"
@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
 const MIN_PASSWORD = 8
@@ -31,6 +32,31 @@ function generatePassword(): string {
   return out
 }
 
+/** What a person needs to sign in; shown once after the super admin set the password. */
+export interface LoginDetails { name: string; email: string; password: string }
+
+/** Email the login, or choose the password and share it. */
+export function LoginChoice({ byHand, onChange, emailHint }: { byHand: boolean; onChange: (byHand: boolean) => void; emailHint: string }) {
+  const options = [
+    { value: false, label: "Send by email", hint: emailHint },
+    { value: true, label: "Set it myself", hint: "You share it. No email is sent" },
+  ]
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-foreground">Login details</legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {options.map(({ value, label, hint }) => (
+          <label key={label} className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors focus-within:ring-2 focus-within:ring-primary",
+            byHand === value ? "border-primary bg-primary/5" : "border-border hover:border-primary/40")}>
+            <input type="radio" name="login-choice" checked={byHand === value} onChange={() => onChange(value)} className="mt-1 accent-primary" />
+            <span><span className="block text-sm font-medium text-foreground">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
 export function PasswordField({ id, value, onChange, editing, error }: {
   id: string; value: string; onChange: (v: string) => void; editing: boolean; error?: string
 }) {
@@ -52,9 +78,7 @@ export function PasswordField({ id, value, onChange, editing, error }: {
 }
 
 /** Shown right after a password was saved: the only moment it can be copied. */
-export function LoginDetailsDialog({ name, email, password, onClose }: {
-  name: string; email: string; password: string; onClose: () => void
-}) {
+export function LoginDetailsDialog({ name, email, password, onClose }: LoginDetails & { onClose: () => void }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(

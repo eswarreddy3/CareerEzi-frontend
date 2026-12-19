@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
-import { ArrowLeft, BarChart3, CheckCircle2, Eye, ListChecks } from "lucide-react"
+import { ArrowLeft, BarChart3, Bell, CheckCircle2, Eye, ListChecks } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ConfirmDialog, type Confirmation } from "@/components/admin/confirm-dialog"
@@ -64,6 +64,7 @@ export function ExamEditor() {
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
   const [questionsOpen, setQuestionsOpen] = useState(false)
   const [closing, setClosing] = useState(false)
+  const [notify, setNotify] = useState(false)                      // email the students when it is scheduled
   const [counted, setCounted] = useState<number | null>()          // matching the choice on the page, saved or not; null = could not be loaded
 
   const { meta: bankMeta } = useExamMeta(!!saved?.can.add_questions)
@@ -165,8 +166,14 @@ export function ExamEditor() {
     if (!e) return
     setConfirm({
       title: "Schedule exam?", label: "Schedule", tone: "success",
-      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${opens && opens <= Date.now() ? "now" : formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}. Once it opens, it can't be edited.`,
-      run: () => run(api.post(`/exam-manage/exams/${id}/status`, { status: "scheduled", version: e.version }), "Exam scheduled"),
+      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${opens && opens <= Date.now() ? "now" : formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}. Once it opens, it can't be edited. ${notify ? "They will also get an email about it." : "No email will be sent."}`,
+      run: async () => {
+        const done = await send(api.post(`/exam-manage/exams/${id}/status`, { status: "scheduled", version: e.version, notify_students: notify }))
+        if (!done) return
+        setNotify(false)
+        if (notify && !done.emailing) toast.warning("Exam scheduled, but the emails could not be sent")
+        else toast.success("Exam scheduled", { description: notify ? "Emails are being sent to the students" : undefined })
+      },
     })
   }
 
@@ -383,8 +390,8 @@ export function ExamEditor() {
               </GlassCard>
             ))}
             {isDraft && may.conduct && (
-              <GlassCard className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
-                <div className="min-w-0 flex-1">
+              <GlassCard className="space-y-4 p-4 sm:p-6">
+                <div className="min-w-0">
                   <h2 className="font-semibold text-foreground">{missing.length ? "Still to do" : "Ready to schedule"}</h2>
                   {missing.length ? (
                     <ul className="mt-1 space-y-0.5 text-sm">
@@ -392,7 +399,20 @@ export function ExamEditor() {
                     </ul>
                   ) : <p className="text-sm text-muted-foreground">{steps[1].line} of {saved.college.name}, {steps[2].line}. Students see the exam once you schedule it.</p>}
                 </div>
-                <Button size="lg" disabled={busy || missing.length > 0 || students === null} onClick={schedule}>Schedule exam</Button>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <button type="button" role="switch" aria-checked={notify} disabled={busy} onClick={() => setNotify((v) => !v)}
+                    className={cn("flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2 text-sm font-medium transition-all",
+                      notify ? "border-warning/40 bg-warning/15 text-warning" : "border-border text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
+                    <Bell className={cn("h-4 w-4 flex-shrink-0", notify && "fill-warning")} />
+                    <span className="flex-1 text-left">{notify
+                      ? `Email notification ON — ${students === null ? "invited students" : `${students} ${students === 1 ? "student" : "students"}`} will be notified`
+                      : "Notify students via email"}</span>
+                    <span className={cn("flex h-5 w-9 flex-shrink-0 items-center rounded-full border-2 px-0.5 transition-colors", notify ? "border-warning bg-warning" : "border-border")}>
+                      <span className={cn("h-3 w-3 rounded-full transition-transform duration-200", notify ? "translate-x-4 bg-background" : "bg-muted-foreground")} />
+                    </span>
+                  </button>
+                  <Button size="lg" disabled={busy || missing.length > 0 || students === null} onClick={schedule}>Schedule exam</Button>
+                </div>
               </GlassCard>
             )}
           </div>

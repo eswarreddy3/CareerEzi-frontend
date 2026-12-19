@@ -26,6 +26,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { LoginChoice, LoginDetailsDialog, PasswordField, loginFields, type LoginDetails } from "@/components/admin/login-fields"
 import { ModalForm } from "@/components/modal-form"
 import { ExamAccessForm, examAccessPayload, toExamAccess, type ExamAccess } from "@/components/exams/exam-access-form"
 import { BranchSelect } from "@/components/admin/branch-select"
@@ -56,12 +57,18 @@ const createSchema = z.object({
   email:      z.string().email("Enter a valid email"),
   branch:     z.string().min(1, "Branch is required"),
   college_id: z.string().min(1, "College is required"),
+  by_hand:    z.boolean(),
+  password:   z.string(),
+}).superRefine((v, ctx) => {
+  const checked = v.by_hand ? loginFields(false).password.safeParse(v.password) : null
+  if (checked && !checked.success) ctx.addIssue({ code: "custom", path: ["password"], message: checked.error.issues[0].message })
 })
 type CreateForm = z.infer<typeof createSchema>
 
 const editSchema = z.object({
   name:   z.string().min(1, "Name is required"),
   branch: z.string().min(1, "Branch is required"),
+  password: loginFields(true).password,
 })
 type EditForm = z.infer<typeof editSchema>
 
@@ -71,24 +78,28 @@ function CreateDialog({
   open: boolean
   onClose: () => void
   colleges: College[]
-  onCreated: (a: BranchAdmin) => void
+  /** `login` when the super admin chose the password: shown once, to share */
+  onCreated: (a: BranchAdmin, login?: LoginDetails) => void
 }) {
   const [saving, setSaving] = useState(false)
   const { register, handleSubmit, setValue, watch, reset, formState: { errors } } = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
+    defaultValues: { name: "", email: "", branch: "", college_id: "", by_hand: false, password: "" },
   })
+  const byHand = watch("by_hand")
 
   useEffect(() => { if (open) reset() }, [open, reset])
 
-  const onSubmit = async (data: CreateForm) => {
+  const onSubmit = async ({ by_hand, password, ...data }: CreateForm) => {
     setSaving(true)
     try {
       const res = await api.post("/super-admin/branch-admins", {
         ...data,
         college_id: Number(data.college_id),
+        ...(by_hand && { password }),
       })
-      toast.success("Branch admin created! Welcome email sent.")
-      onCreated(res.data)
+      toast.success(by_hand ? "Branch admin created. No email was sent." : "Branch admin created! Welcome email sent.")
+      onCreated(res.data, by_hand ? { name: res.data.name, email: res.data.email, password } : undefined)
       onClose()
     } catch (err: any) {
       toast.error(err?.response?.data?.error || "Failed to create branch admin")
@@ -151,13 +162,17 @@ function CreateDialog({
             {errors.branch && <p className="text-xs text-destructive">{errors.branch.message}</p>}
           </div>
 
+          <LoginChoice byHand={byHand} onChange={(v) => setValue("by_hand", v)} emailHint="We make a password and email it" />
+          {byHand && <PasswordField id="hod-password" editing={false} value={watch("password")} error={errors.password?.message}
+            onChange={(v) => setValue("password", v, { shouldValidate: !!errors.password })} />}
+
           <DialogFooter className="gap-2 flex-row justify-end pt-2">
             <Button type="button" variant="outline" onClick={onClose} className="border-white/10">
               Cancel
             </Button>
             <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-primary-foreground">
               {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Create & Send Email
+              {byHand ? "Create login" : "Create & Send Email"}
             </Button>
           </DialogFooter>
         </form>
@@ -172,7 +187,7 @@ function EditDialog({
   open: boolean
   onClose: () => void
   admin: BranchAdmin | null
-  onSaved: (a: BranchAdmin) => void
+  onSaved: (a: BranchAdmin, login?: LoginDetails) => void
 }) {
   const [saving, setSaving] = useState(false)
   const { register, handleSubmit, reset, setValue, watch, formState: { errors } } = useForm<EditForm>({
@@ -180,16 +195,16 @@ function EditDialog({
   })
 
   useEffect(() => {
-    if (open && admin) reset({ name: admin.name, branch: admin.branch ?? "" })
+    if (open && admin) reset({ name: admin.name, branch: admin.branch ?? "", password: "" })
   }, [open, admin, reset])
 
-  const onSubmit = async (data: EditForm) => {
+  const onSubmit = async ({ password, ...data }: EditForm) => {
     if (!admin) return
     setSaving(true)
     try {
-      const res = await api.patch(`/super-admin/branch-admins/${admin.id}`, data)
+      const res = await api.patch(`/super-admin/branch-admins/${admin.id}`, { ...data, ...(password && { password }) })
       toast.success("Branch admin updated")
-      onSaved(res.data)
+      onSaved(res.data, password ? { name: res.data.name, email: res.data.email, password } : undefined)
       onClose()
     } catch (err: any) {
       toast.error(err?.response?.data?.error || "Failed to update")
@@ -200,7 +215,7 @@ function EditDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="bg-popover border-border text-foreground max-w-sm">
+      <DialogContent className="bg-popover border-border text-foreground max-w-md">
         <DialogHeader>
           <DialogTitle className="font-serif">Edit Branch Admin</DialogTitle>
         </DialogHeader>
@@ -221,6 +236,11 @@ function EditDialog({
             />
             {errors.branch && <p className="text-xs text-destructive">{errors.branch.message}</p>}
             {!!admin?.exam_access && !!watch("branch") && watch("branch") !== admin.branch && <p className="text-xs text-warning">Exams they already gave to {admin.branch} will belong to the college admin. Their drafts change to the new branch.</p>}
+          </div>
+          <div className="space-y-1.5">
+            <PasswordField id="hod-new-password" editing value={watch("password") ?? ""} error={errors.password?.message}
+              onChange={(v) => setValue("password", v, { shouldValidate: !!errors.password })} />
+            <p className="text-xs text-muted-foreground">Only if you want to change it and share it yourself. No email is sent, and they are signed out.</p>
           </div>
           <DialogFooter className="gap-2 flex-row justify-end pt-2">
             <Button type="button" variant="outline" onClick={onClose} className="border-white/10">Cancel</Button>
@@ -269,6 +289,7 @@ export default function BranchAdminsPage() {
   const [collegeFilter, setCollegeFilter] = useState("all")
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<BranchAdmin | null>(null)
+  const [handOver, setHandOver] = useState<LoginDetails | null>(null)
   const [examTarget, setExamTarget] = useState<BranchAdmin | null>(null)
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
   const [actionLoading, setActionLoading] = useState<number | null>(null)
@@ -296,11 +317,13 @@ export default function BranchAdminsPage() {
       .catch(() => {})
   }, [])
 
-  function handleCreated(a: BranchAdmin) {
+  function handleCreated(a: BranchAdmin, login?: LoginDetails) {
+    setHandOver(login ?? null)
     setAdmins(prev => [a, ...prev])
   }
 
-  function handleSaved(a: BranchAdmin) {
+  function handleSaved(a: BranchAdmin, login?: LoginDetails) {
+    if (login) setHandOver(login)
     setAdmins(prev => prev.map(x => x.id === a.id ? a : x))
   }
 
@@ -486,7 +509,7 @@ export default function BranchAdminsPage() {
                 disabled={resendingId === row.id}
                 className="h-7 px-2 text-muted-foreground hover:text-warning"
                 onClick={() => handleResend(row.id, row.name)}
-                title="Resend credentials"
+                title="Email a new password"
               >
                 {resendingId === row.id
                   ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -545,6 +568,7 @@ export default function BranchAdminsPage() {
         onSaved={handleSaved}
       />
 
+      {handOver && <LoginDetailsDialog {...handOver} onClose={() => setHandOver(null)} />}
       {examTarget && <ExamAccessDialog admin={examTarget} onClose={() => setExamTarget(null)} onSaved={handleSaved} />}
 
       {/* Confirm dialog */}

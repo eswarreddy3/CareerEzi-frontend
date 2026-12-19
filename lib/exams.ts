@@ -328,6 +328,8 @@ export interface ExamDetail extends ExamSummary {
     see_results: boolean
   }
   version: number
+  /** Only after scheduling with the email switch on: false = the emails could not be started */
+  emailing?: boolean
 }
 
 export type StudentExamState = "upcoming" | "open" | "in_progress" | "submitted" | "missed"
