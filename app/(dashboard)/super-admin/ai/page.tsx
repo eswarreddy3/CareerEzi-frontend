@@ -84,7 +84,7 @@ const PACK_ICON: Record<string, typeof Bot> = {
 }
 
 // Each pack's per-student daily limit lives in a differently named field.
-// exam_ai has none: it marks answers after an exam, not on a student's click.
+// exam_ai has none: it works after an exam (marks, report insights), not on a student's click.
 const QUOTA_FIELD: Record<string, { field: keyof PackConfig; label: string }> = {
   ai_coach: { field: "daily_refresh_quota", label: "Refreshes / student / day" },
   mock_interview: { field: "daily_session_quota", label: "Sessions / student / day" },

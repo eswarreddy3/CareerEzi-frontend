@@ -96,7 +96,7 @@ export const AI_PACKS: { key: string; label: string; hint: string }[] = [
   {
     key: "exam_ai",
     label: "Exam AI marking",
-    hint: "Essays and spoken English answers in exams, marked by AI after the exam",
+    hint: "Essays and spoken English answers in exams, marked by AI after the exam, and AI insights in exam reports",
   },
 ]
 

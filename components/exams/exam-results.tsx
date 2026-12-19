@@ -282,7 +282,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
         </div>
         <TabsContent value="report">
           <ReportState {...report} onRetry={report.retry} filtered={chosen}>
-            {(r) => <ExamReport report={r} onAbsent={() => showStudents("not_started")} onBranch={branch && section ? undefined : (b, s) => { setBranch(b); setSection(s) }} />}
+            {(r) => <ExamReport examId={id} report={r} onQuestions={() => setTab("questions")} onRefresh={() => setReportKey((k) => k + 1)} onAbsent={() => showStudents("not_started")} onBranch={branch && section ? undefined : (b, s) => { setBranch(b); setSection(s) }} />}
           </ReportState>
         </TabsContent>
         <TabsContent value="questions">

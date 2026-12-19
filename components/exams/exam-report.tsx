@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import { Bar, BarChart, LabelList, XAxis } from "recharts"
 import { AlertTriangle, Check, CheckCircle2, Info } from "lucide-react"
+import { BranchHeat, DifficultyBars, QuestionMap, ShadeLegend, TimeAndMarks, type BranchSections } from "@/components/exams/report-charts"
+import { ReportInsights, type Insights } from "@/components/exams/report-insights"
 import { GlassCard } from "@/components/glass-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -57,7 +59,17 @@ export interface Report {
   compare: null | { ready: false; needed: number; colleges_needed: number }
     | { ready: true; students: number; colleges: number; average_percent: number; median_percent: number; top_quarter_percent: number; ours_in_top_quarter: number }
   left_to_mark: number
+  /** One dot per student: [minutes taken, percent] */
+  points: [number, number][]
+  difficulty: { difficulty: string; questions: number; percent: number | null }[]
+  /** No rows when there are not two branches to compare */
+  branch_sections: BranchSections
+  /** null for a part of the students, a branch admin, or a college without the AI pack */
+  ai: Insights | null
 }
+
+/** Fewer finished students than this: a chart would only repeat the figures at the top (exam_summary.MIN_STUDENTS) */
+const MIN_STUDENTS = 5
 
 export interface ReportFilters { branch: string; section: string; result: string }
 
@@ -71,8 +83,8 @@ export function useExamReport(examId: string, filters: ReportFilters, wanted: bo
     const stop = new AbortController()
     setState((s) => ({ ...s, failed: false, loading: true }))
     api.get(`/exam-results/exams/${examId}/report`, { params: { branch, section, result }, signal: stop.signal })
-      // A server from before this page was made sends no summary: say it could not load, don't crash
-      .then((r) => setState(r.data?.summary ? { report: r.data, failed: false, loading: false } : { report: null, failed: true, loading: false }))
+      // A server from before this page was made sends less: say it could not load, don't crash
+      .then((r) => setState(r.data?.summary && r.data.branch_sections ? { report: r.data, failed: false, loading: false } : { report: null, failed: true, loading: false }))
       .catch(() => { if (!stop.signal.aborted) setState({ report: null, failed: true, loading: false }) })
     return () => stop.abort()
   }, [examId, branch, section, result, wanted, refreshKey, tries])
@@ -195,14 +207,19 @@ export function ReportState({ report, failed, loading, onRetry, filtered, childr
 }
 
 /** The report of one exam: what stands out, attendance and results, marks, sections, topics, time, branches. */
-export function ExamReport({ report: r, onAbsent, onBranch }: {
+export function ExamReport({ examId, report: r, onAbsent, onBranch, onQuestions, onRefresh }: {
+  examId: string
   report: Report
   /** Show the students who did not take it */
   onAbsent: () => void
   /** Make the report about one branch; absent when it already is, or can't be */
   onBranch?: (branch: string, section: string) => void
+  onQuestions: () => void
+  /** Load the report again */
+  onRefresh: () => void
 }) {
   const [allTopics, setAllTopics] = useState(false)
+  const enough = r.finished >= MIN_STUDENTS, byDifficulty = enough && r.difficulty.length > 1, dots = enough && r.points.length > 0
   const a = r.attendance, passing = a !== null && r.pass_percent !== null
   const partly = r.sections.some((s) => s.partial), topicPartly = r.topics.some((t) => t.partial)
   const figures: { label: string; value: React.ReactNode }[] = [
@@ -254,6 +271,8 @@ export function ExamReport({ report: r, onAbsent, onBranch }: {
         </div>
       )}
 
+      {r.ai && r.finished > 0 && <ReportInsights examId={examId} insights={r.ai} onDone={onRefresh} />}
+
       {a && a.invited > 0 && (
         <div className={cn("grid grid-cols-1 gap-6", passing && r.finished > 0 && "lg:grid-cols-2")}>
           <GlassCard className="space-y-3">
@@ -304,6 +323,37 @@ export function ExamReport({ report: r, onAbsent, onBranch }: {
             </ul>
           </GlassCard>
 
+          {(byDifficulty || dots) && (
+            <div className={cn("grid grid-cols-1 gap-6", byDifficulty && dots && "lg:grid-cols-5")}>
+              {dots && (
+                <GlassCard className="space-y-3 lg:col-span-3">
+                  <Title note="Each dot is a student. Low marks in little time can mean guessing or giving up; low marks in the full time, missing basics.">Marks and time</Title>
+                  <TimeAndMarks points={r.points} passPercent={r.pass_percent} />
+                </GlassCard>
+              )}
+              {byDifficulty && (
+                <GlassCard className="space-y-4 lg:col-span-2">
+                  <Title note="Share of answers that were right">Easy, medium and hard questions</Title>
+                  <DifficultyBars rows={r.difficulty} />
+                </GlassCard>
+              )}
+            </div>
+          )}
+
+          {r.branch_sections.rows.length > 0 && (
+            <GlassCard className="space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2"><Title note="Share of the marks each branch earned">Branches in each section</Title><ShadeLegend /></div>
+              <BranchHeat table={r.branch_sections} />
+            </GlassCard>
+          )}
+
+          {enough && r.questions.length > 0 && (
+            <GlassCard className="space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><Title note="How many percent got each one right. Choose one to go to the questions.">Every question</Title><ShadeLegend /></div>
+              <QuestionMap questions={r.questions} onOpen={onQuestions} />
+            </GlassCard>
+          )}
+
           {r.topics.length > 0 && (
             <GlassCard className="space-y-3">
               <Title note="Share of the marks earned in each topic, and the answers of all students. Students see their own weak topics with a link to practise them.">Topics, weakest first</Title>
@@ -353,19 +403,13 @@ export function ExamReport({ report: r, onAbsent, onBranch }: {
         </GlassCard>
       )}
 
-      {r.compare && (
+      {r.compare?.ready && (
         <GlassCard className="space-y-2 text-sm">
           <Title>Compared with other colleges</Title>
-          {r.compare.ready ? (
-            <p className="text-foreground">
-              {r.compare.students} students at {r.compare.colleges} colleges took this paper: average {r.compare.average_percent}%, median {r.compare.median_percent}%.
-              {" "}{r.compare.ours_in_top_quarter} of your students are in the top quarter of all of them (at least {r.compare.top_quarter_percent}%). No college is ever named.
-            </p>
-          ) : (
-            <p className="text-muted-foreground">
-              This appears once {r.compare.needed} students in at least {r.compare.colleges_needed} colleges have taken the same paper. No college is ever named.
-            </p>
-          )}
+          <p className="text-foreground">
+            {r.compare.students} students at {r.compare.colleges} colleges took this paper: average {r.compare.average_percent}%, median {r.compare.median_percent}%.
+            {" "}{r.compare.ours_in_top_quarter} of your students are in the top quarter of all of them (at least {r.compare.top_quarter_percent}%). No college is ever named.
+          </p>
         </GlassCard>
       )}
     </>
