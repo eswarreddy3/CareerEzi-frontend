@@ -842,7 +842,7 @@ export default function AdminAnalyticsPage() {
           gradient="from-primary via-primary/50 to-transparent"
           iconClass="bg-primary/20 text-primary" bgClass="bg-gradient-to-r from-primary/8 to-transparent" borderClass="border-primary/20"
           right={<Button asChild size="sm" variant="outline" className="border-border"><Link href="/admin/exams">All results</Link></Button>} />
-        <ExamsOverview base="/admin/exams" />
+        <ExamsOverview base="/admin/exams" recent />
       </Section>
 
       {/* ── SECTION: Assessments ──────────────────────────────────────────── */}

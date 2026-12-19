@@ -3,13 +3,16 @@
 import { useState, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, ChevronDown, Clock, Eye, FileText, Loader2, Lock, NotebookPen } from "lucide-react"
+import { motion } from "framer-motion"
+import { ArrowLeft, ArrowRight, ChevronDown, Clock, Eye, FileText, Layers, Loader2, Lock, NotebookPen } from "lucide-react"
 import { toast } from "sonner"
+import { AdminStatCard } from "@/components/admin-stat-card"
 import { GlassCard } from "@/components/glass-card"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Num, plural, StatusPills } from "@/components/exams/card-parts"
 import { GroupLogo } from "@/components/exams/group-logo"
 import { PaperPreview } from "@/components/exams/paper-preview"
 import { SearchBox } from "@/components/exams/question-filters"
@@ -21,14 +24,16 @@ import api from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 type Open = LibraryGroup | "own"
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+
+const Go = () => <ArrowRight aria-hidden className="h-4 w-4 flex-shrink-0 text-muted-foreground transition-all group-hover:translate-x-1 group-hover:text-primary motion-reduce:transition-none" />
 
 /** One paper: what is in it. The questions are in the view. */
 function PaperCard({ paper, conduct, onView }: { paper: PaperOutline; conduct: ReactNode; onView: () => void }) {
   const [details, setDetails] = useState(false)
   const t = paper.totals
   return (
-    <GlassCard className="space-y-4 p-4 sm:p-5">
+    <GlassCard className="card-hover relative space-y-4 overflow-hidden p-4 sm:p-5">
+      <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-coding to-success" aria-hidden />
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0">
           <h3 className="font-semibold text-foreground">{paper.title}</h3>
@@ -53,6 +58,10 @@ function PaperCard({ paper, conduct, onView }: { paper: PaperOutline; conduct: R
                 {plural(s.questions, "question")} · {plural(s.marks, "mark")}{s.minutes && ` · ${s.minutes} min`}{s.negative && " · negative marking"}
               </span>
             </div>
+            {/* How much of the paper's marks this section is */}
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
+              <motion.span className="block h-full rounded-full bg-primary" initial={{ width: 0 }} animate={{ width: `${t.marks ? (100 * s.marks) / t.marks : 0}%` }} transition={{ delay: 0.1 + i * 0.05, duration: 0.7, ease: "easeOut" }} />
+            </span>
             {details && (
               <div className="mt-2 space-y-2">
                 <p className="text-sm text-soft-foreground">{s.topics.map((x) => `${x.topic} (${x.questions})`).join(", ")}</p>
@@ -125,13 +134,16 @@ function GroupPapers({ open, collegeId, onBack }: { open: Open; collegeId: strin
   )
 }
 
-/** The papers someone may conduct an exam with, by group. Groups they don't have are shown locked. */
-export function PaperLibrary({ meta }: { meta: ConductMeta }) {
+/** The papers someone may conduct an exam with, by group. Groups they don't have are shown locked.
+ *  `figures`: with the figures on top, for the tab; a new exam only needs the choice. */
+export function PaperLibrary({ meta, figures = false }: { meta: ConductMeta; figures?: boolean }) {
   const [college, setCollege] = useState(meta.colleges.length === 1 ? String(meta.colleges[0].id) : "")
   const [open, setOpen] = useState<Open | null>(null)
   const [search, setSearch] = useState("")
+  const [show, setShow] = useState("")
   const { data, failed, reload } = useGet<Library>(college ? `/exam-manage/library?college_id=${college}` : null)
-  const groups = data?.groups.filter((g) => g.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const groups = data?.groups.filter((g) => g.name.toLowerCase().includes(search.trim().toLowerCase()) && (!show || g.open === (show === "open")))
+  const yours = data?.groups.filter((g) => g.open) ?? [], locked = (data?.groups.length ?? 0) - yours.length
 
   if (!meta.colleges.length) return <GlassCard className="py-12 text-center text-sm text-muted-foreground">You can&apos;t conduct exams right now. Ask CareerEzi to allow it.</GlassCard>
   return (
@@ -150,27 +162,40 @@ export function PaperLibrary({ meta }: { meta: ConductMeta }) {
         : failed ? <GlassCard className="space-y-3 py-12 text-center text-sm text-muted-foreground"><p>Could not load the papers.</p><Button onClick={reload}>Try again</Button></GlassCard>
         : (
           <>
-            {(data?.groups.length ?? 0) > 6 && <SearchBox value={search} onChange={setSearch} placeholder="Search..." />}
+            {figures && data && (
+              <div className={cn("grid grid-cols-2 gap-4", meta.own_papers ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+                <AdminStatCard index={0} icon={FileText} label="Papers you can use" value={<Num value={yours.reduce((sum, g) => sum + g.papers, 0) + data.own} />} sub="Ready for an exam" />
+                <AdminStatCard index={2} icon={Layers} label="Groups you have" value={<Num value={yours.length} />} sub={`of ${plural(data.groups.length, "group")}`} delay={0.07} />
+                {meta.own_papers && <AdminStatCard index={1} icon={NotebookPen} label="My papers" value={<Num value={data.own} />} sub="Your own, marked ready" delay={0.14} />}
+                <AdminStatCard index={3} icon={Lock} label="Locked groups" value={<Num value={locked} />} sub={locked ? "Ask CareerEzi to open them" : "You have every group"} delay={0.21} />
+              </div>
+            )}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <StatusPills label="Groups" value={show} onChange={setShow} options={[{ value: "", label: "All", count: data?.groups.length ?? 0 }, { value: "open", label: "You can use", count: yours.length }, { value: "locked", label: "Locked", count: locked }]} />
+              {(data?.groups.length ?? 0) > 6 && <SearchBox value={search} onChange={setSearch} placeholder="Search groups..." />}
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {!groups ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />) : (
                 <>
-                  {data!.own > 0 && !search && (
+                  {data!.own > 0 && !search && show !== "locked" && (
                     <button type="button" onClick={() => setOpen("own")} className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      <GlassCard hover className="flex h-full items-center gap-3 p-4">
+                      <GlassCard hover className="group flex h-full items-center gap-3 p-4">
                         <span aria-hidden className="flex h-11 w-11 items-center justify-center rounded-lg bg-primary/10 text-primary"><NotebookPen className="h-5 w-5" /></span>
-                        <span><span className="block font-semibold text-foreground">My papers</span><span className="block text-sm text-soft-foreground">{plural(data!.own, "paper")}</span></span>
+                        <span className="flex-1"><span className="block font-semibold text-foreground">My papers</span><span className="block text-sm text-soft-foreground">{plural(data!.own, "paper")}</span></span>
+                        <Go />
                       </GlassCard>
                     </button>
                   )}
                   {groups.map((g) => g.open ? (
                     <button key={g.id} type="button" onClick={() => setOpen(g)} className="rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      <GlassCard hover className="flex h-full items-center gap-3 p-4">
+                      <GlassCard hover className="group flex h-full items-center gap-3 p-4">
                         <GroupLogo group={g} />
-                        <span className="min-w-0">
-                          <span className="block truncate font-semibold text-foreground">{g.name}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-foreground transition-colors group-hover:text-primary">{g.name}</span>
                           <span className="block text-sm text-soft-foreground">{plural(g.papers, "paper")}</span>
                           {g.description && <span className="line-clamp-1 text-xs text-muted-foreground">{g.description}</span>}
                         </span>
+                        <Go />
                       </GlassCard>
                     </button>
                   ) : (
@@ -186,7 +211,7 @@ export function PaperLibrary({ meta }: { meta: ConductMeta }) {
                 </>
               )}
             </div>
-            {groups?.length === 0 && (search || !data!.own) && <GlassCard className="py-12 text-center text-sm text-muted-foreground">{search ? "Nothing with this name" : "There are no papers yet"}</GlassCard>}
+            {groups?.length === 0 && (search || show === "locked" || !data!.own) && <GlassCard className="py-12 text-center text-sm text-muted-foreground">{search ? "Nothing with this name" : show === "locked" ? "Nothing is locked: you have every group" : show === "open" ? "You have no groups yet. Ask CareerEzi to open one." : "There are no papers yet"}</GlassCard>}
           </>
         )}
     </div>

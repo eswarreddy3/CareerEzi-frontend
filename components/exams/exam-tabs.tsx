@@ -1,7 +1,9 @@
 "use client"
 
-import { Suspense, useState, type ReactNode } from "react"
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "next/navigation"
+import { motion, useReducedMotion } from "framer-motion"
+import { BarChart3, CalendarClock, HelpCircle, Library, NotebookPen, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CodingTab } from "@/components/exams/coding-tab"
 import { PassagesTab } from "@/components/exams/passages-tab"
@@ -17,6 +19,8 @@ const KINDS = [
 ]
 const isKind = (tab: string | null) => KINDS.some((k) => k.key === tab)
 
+const ICONS: Record<string, LucideIcon> = { results: BarChart3, exams: CalendarClock, library: Library, papers: NotebookPen, bank: HelpCircle }
+
 export interface ExamTab { key: string; label: string; body: ReactNode }
 
 /**
@@ -25,6 +29,29 @@ export interface ExamTab { key: string; label: string; body: ReactNode }
  */
 export function ExamTabs(props: { tabs: ExamTab[]; questions: string | null }) {
   return <Suspense><Page {...props} /></Suspense>          // for useSearchParams
+}
+
+/** The bar the tabs are in. Scrolls sideways on a phone, with the open tab in view. */
+function TabBar({ tabs, active }: { tabs: { key: string; label: string }[]; active: string }) {
+  const bar = useRef<HTMLDivElement>(null)
+  const still = useReducedMotion()
+  useEffect(() => {
+    const list = bar.current, tab = list?.querySelector<HTMLElement>('[data-state="active"]')
+    if (list && tab) list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.offsetWidth) / 2, behavior: still ? "auto" : "smooth" })
+  }, [active, still])
+  return (
+    <TabsList ref={bar} className="relative mb-4 flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-1.5 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {tabs.map(({ key, label }) => {
+        const Icon = ICONS[key] ?? NotebookPen
+        return (
+          <TabsTrigger key={key} value={key} className="group relative h-11 flex-auto flex-shrink-0 rounded-xl border-0 px-4 font-semibold text-soft-foreground transition-colors hover:bg-secondary hover:text-foreground data-[state=active]:bg-transparent data-[state=active]:text-primary-foreground data-[state=active]:shadow-none dark:text-soft-foreground dark:data-[state=active]:bg-transparent dark:data-[state=active]:text-primary-foreground">
+            {key === active && <motion.span layoutId="exam-tab" className="absolute inset-0 rounded-xl bg-primary shadow-md shadow-primary/25" transition={still ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 36 }} aria-hidden />}
+            <Icon className="relative" aria-hidden /><span className="relative">{label}</span>
+          </TabsTrigger>
+        )
+      })}
+    </TabsList>
+  )
 }
 
 /** `questions`: the label of the question tab, or null when they have no questions of their own. */
@@ -41,10 +68,7 @@ function Page({ tabs, questions }: { tabs: ExamTab[]; questions: string | null }
   if (tabs.length === 1 && !questions) return tabs[0].body
   return (
     <Tabs value={isKind(tab) ? "bank" : tab} onValueChange={(v) => open(v === "bank" ? "questions" : v)}>
-      <TabsList className="mb-4 h-auto flex-wrap justify-start bg-secondary/50">
-        {tabs.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label}</TabsTrigger>)}
-        {questions && <TabsTrigger value="bank">{questions}</TabsTrigger>}
-      </TabsList>
+      <TabBar active={isKind(tab) ? "bank" : tab} tabs={[...tabs, ...(questions ? [{ key: "bank", label: questions }] : [])]} />
       {/* A tab loads when it is opened */}
       {tabs.map((t) => <TabsContent key={t.key} value={t.key}>{t.body}</TabsContent>)}
       {questions && (

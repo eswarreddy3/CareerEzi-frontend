@@ -1,14 +1,16 @@
 "use client"
 
 import type { ReactNode } from "react"
-import { FileCheck2, Loader2 } from "lucide-react"
+import Link from "next/link"
+import { FileCheck2, Loader2, Plus } from "lucide-react"
 import { AdminHero } from "@/components/admin-stat-card"
 import { GlassCard } from "@/components/glass-card"
 import { ExamTabs, type ExamTab } from "@/components/exams/exam-tabs"
 import { ExamsTab } from "@/components/exams/exams-tab"
 import { PaperLibrary } from "@/components/exams/paper-library"
 import { PapersList } from "@/components/exams/papers-tab"
-import { useConductMeta } from "@/lib/exams"
+import { Button } from "@/components/ui/button"
+import { useConductMeta, useExamBase } from "@/lib/exams"
 
 /**
  * Exams for a vendor or college admin. They see only what the super admin allowed.
@@ -16,16 +18,20 @@ import { useConductMeta } from "@/lib/exams"
  */
 export function OwnExams({ subtitle, results }: { subtitle: string; results?: ReactNode }) {
   const { meta, failed } = useConductMeta()
+  const base = useExamBase()
   const tabs: ExamTab[] = [
     ...(results ? [{ key: "results", label: "All exams and results", body: results }] : []),
     // Kept after the permission is taken away: an exam already scheduled still needs looking after
     ...(meta && (meta.colleges.length || meta.has_exams) ? [{ key: "exams", label: results ? "Conduct exams" : "Exams", body: <ExamsTab /> }] : []),
-    ...(meta?.colleges.length ? [{ key: "library", label: "Papers", body: <PaperLibrary meta={meta} /> }] : []),
+    ...(meta?.colleges.length ? [{ key: "library", label: "Papers", body: <PaperLibrary meta={meta} figures /> }] : []),
     ...(meta?.own_papers ? [{ key: "papers", label: "My papers", body: <PapersList /> }] : []),
   ]
   return (
     <div className="space-y-6">
-      <AdminHero eyebrow="Exams" title="Exams and results" icon={FileCheck2} subtitle={subtitle} />
+      <AdminHero eyebrow="Exams" title="Exams and results" icon={FileCheck2} subtitle={subtitle}
+        right={!!meta?.colleges.length && (
+          <Button asChild className="border-0 bg-white/20 text-white hover:bg-white/30"><Link href={`${base}/new`}><Plus className="mr-2 h-4 w-4" />Conduct an exam</Link></Button>
+        )} />
       {!meta && !failed ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="Loading" /></div>
       ) : tabs.length === 0 ? (

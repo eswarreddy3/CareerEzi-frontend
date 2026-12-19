@@ -291,6 +291,7 @@ export interface ExamSummary {
   targets: ExamTargets
   started: number
   finished: number
+  invited?: number
   /** Super admin only: who conducts it, when that isn't CareerEzi */
   owner_name?: string | null
 }
