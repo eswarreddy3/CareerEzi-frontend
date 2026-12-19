@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { Clock, Lock, Megaphone } from "lucide-react"
 import { GlassCard } from "@/components/glass-card"
+import type { Confirmation } from "@/components/admin/confirm-dialog"
 import { TextField } from "@/components/admin/text-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -15,18 +16,41 @@ import api from "@/lib/api"
 
 const NORMAL = "normal"
 
-/** What can still be done once a student has started: closing time, extra time, announcements, single questions, opening results. */
-export function StartedPanel({ exam, busy, run }: {
+type Run = (request: Promise<{ data: ExamDetail }>, done: string) => Promise<boolean>
+
+/** The one date that can change, and only while the exam is open. */
+function ClosingTime({ exam, busy, run, ask }: { exam: ExamDetail; busy: boolean; run: Run; ask: (c: Confirmation) => void }) {
+  const [closes, setCloses] = useState(toLocalInput(exam.ends_at))
+  const wanted = fromLocalInput(closes)
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-end gap-2">
+        <div className="flex-1"><TextField id="live-closes" label="Closing time" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></div>
+        <Button variant="outline" className="border-border" disabled={busy || !wanted || closes === toLocalInput(exam.ends_at)}
+          onClick={() => ask({
+            title: "Change the closing time?", label: "Change", tone: "warning",
+            text: `The last moment to start moves from ${formatWhen(exam.ends_at)} to ${formatWhen(wanted)}. Students who are writing keep their time. The change is noted below.`,
+            run: () => run(api.patch(`/exam-manage/exams/${exam.id}/window`, { ends_at: wanted, version: exam.version }), "Closing time changed"),
+          })}>Change</Button>
+      </div>
+      <p className="text-xs text-muted-foreground">The last moment to start. It can&apos;t change after the exam has closed.</p>
+    </div>
+  )
+}
+
+/** What can still be done once the exam has opened: closing time, extra time, announcements, single questions, opening results. */
+export function StartedPanel({ exam, busy, run, ask }: {
   exam: ExamDetail
   busy: boolean
-  run: (request: Promise<{ data: ExamDetail }>, done: string) => Promise<boolean>
+  run: Run
+  ask: (c: Confirmation) => void
 }) {
-  const [closes, setCloses] = useState(toLocalInput(exam.ends_at))
   const [question, setQuestion] = useState("")
   const [text, setText] = useState("")
   const [minutes, setMinutes] = useState<number | null>(10)
   const [pass, setPass] = useState<number | null>(exam.settings.pass_percent ?? null)
   const writing = exam.started > exam.finished || exam.phase === "live"
+  const started = exam.started > 0, closed = exam.phase === "ended"
   const url = `/exam-manage/exams/${exam.id}`
   const all = exam.sections.flatMap((s) => s.questions.map((q, n) => ({ id: String(q.question.id), name: `${s.name}, question ${n + 1}`, text: questionName(q.question), pick: !!s.pick_count })))
   const chosen = all.find((q) => q.id === question)
@@ -36,15 +60,19 @@ export function StartedPanel({ exam, busy, run }: {
   return (
     <GlassCard className="space-y-5">
       <p className="flex items-center gap-2 text-sm text-foreground">
-        <Lock className="h-4 w-4 text-muted-foreground" />The paper and settings are locked because a student has started. You can still do this:
+        <Lock className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
+        {closed ? `The exam closed on ${formatWhen(exam.ends_at)}, so its times, paper and settings can't change.`
+          : "The exam has opened, so its opening time, paper, students and settings are locked."}
+        {started ? " You can still do this:" : !closed && " Nobody has started yet."}
       </p>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="space-y-2">
-          <div className="flex items-end gap-2">
-            <div className="flex-1"><TextField id="live-closes" label="Closing time" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></div>
-            <Button variant="outline" className="border-border" disabled={busy || !closes || closes === toLocalInput(exam.ends_at)}
-              onClick={() => run(api.patch(`${url}/window`, { ends_at: fromLocalInput(closes) }), "Closing time changed")}>Change</Button>
-          </div>
+          {closed ? (
+            <p className="text-sm text-muted-foreground">
+              {exam.can.see_results && <>Did one student miss it? Let them start late from Live and results. </>}
+              To give it to everyone on another date, use &quot;Conduct again&quot; in the list of exams.
+            </p>
+          ) : <ClosingTime key={exam.ends_at} exam={exam} busy={busy} run={run} ask={ask} />}
           <div className="flex items-end gap-2 pt-2">
             <div className="space-y-2">
               <Label htmlFor="live-pass">Pass mark (%)</Label>
@@ -63,7 +91,7 @@ export function StartedPanel({ exam, busy, run }: {
             </div>
           )}
         </div>
-        <div className="space-y-2">
+        {started && <div className="space-y-2">
           <p className="text-sm font-medium text-foreground">Fix a wrong question</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Select value={question} onValueChange={setQuestion}>
@@ -94,7 +122,7 @@ export function StartedPanel({ exam, busy, run }: {
               ))}
             </ul>
           )}
-        </div>
+        </div>}
       </div>
       {writing && (
         <div className="grid grid-cols-1 gap-6 border-t border-border pt-5 lg:grid-cols-2">
@@ -126,7 +154,7 @@ export function StartedPanel({ exam, busy, run }: {
       )}
       {exam.log.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted-foreground">Changes since it started ({exam.log.length})</summary>
+          <summary className="cursor-pointer text-muted-foreground">Changes since it opened ({exam.log.length})</summary>
           <ul className="mt-2 space-y-1 text-muted-foreground">
             {[...exam.log].reverse().map((l, i) => <li key={i}>{formatWhen(l.at)} · {l.by}: {l.text}</li>)}
           </ul>

@@ -34,7 +34,7 @@ interface Row {
   status: "not_started" | "in_progress" | "submitted"
   place: number | null; score: number | null; total: number | null
   sections: { score: number; total: number; correct: number; partial?: number; wrong: number; blank: number }[]
-  started_at: string | null; submitted_at: string | null; submitted_by: "student" | "time" | "tabs" | null
+  started_at: string | null; submitted_at: string | null; submitted_by: "student" | "time" | "tabs" | "staff" | null
   events: Record<string, number>
   /** A program of theirs could not be checked: it has 0 marks until it is run again */
   unchecked: boolean
@@ -65,7 +65,7 @@ function notes(r: Row): string[] {
     ...(r.unchecked ? ["Not all answers could be checked"] : []),
     ...(a?.retake ? [`May take it again${until}${a.extra_mins ? ` with ${a.extra_mins} extra minutes` : ""}`] : until ? [`May start late${until}`] : []),
     ...(r.extra_mins ? [`${r.extra_mins} extra minutes`] : a?.extra_mins && r.status === "not_started" ? [`Will get ${a.extra_mins} extra minutes`] : []),
-    ...(r.submitted_by === "tabs" ? ["Submitted for leaving the tab"] : r.submitted_by === "time" ? ["Time ran out"] : []),
+    ...(r.submitted_by === "tabs" ? ["Submitted for leaving the tab"] : r.submitted_by === "time" ? ["Time ran out"] : r.submitted_by === "staff" ? ["Exam was ended for everyone"] : []),
     ...times(n("tab_switch"), "Left the tab"), ...times(n("left_window"), "Used another window"), ...times(n("left_page"), "Closed the exam page"), ...times(n("left_full_screen"), "Left full screen"),
     ...(n("no_full_screen") ? ["No full screen"] : []), ...(n("no_camera") ? ["No camera"] : []), ...(n("no_mic") ? ["No mic"] : []),
     ...times(n("camera_stopped"), "Camera stopped"), ...times(n("mic_stopped"), "Mic stopped"), ...times(n("copy_blocked"), "Tried to copy"), ...times(n("paste_blocked"), "Tried to paste code"),

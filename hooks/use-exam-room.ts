@@ -38,7 +38,7 @@ export interface Room {
 
 export interface Announcement { at: string; text: string }
 
-interface Clock { state: "in_progress" | "submitted"; section_index: number; seconds_left: number; submitted_by: "student" | "time" | "tabs" | null }
+interface Clock { state: "in_progress" | "submitted"; section_index: number; seconds_left: number; submitted_by: "student" | "time" | "tabs" | "staff" | null }
 
 interface Unsent { key: string; answers: Answers; events: { id: string; kind: string }[] }
 

@@ -21,7 +21,7 @@ interface Result {
   waiting_for?: "after_end" | "manual" | "on_submit"
   /** Some of their code could not be checked; staff have to run it again */
   unchecked?: boolean
-  submitted_at: string; submitted_by: "student" | "time" | "tabs"
+  submitted_at: string; submitted_by: "student" | "time" | "tabs" | "staff"
   // Only when results are open:
   minutes_taken: number; score: number; total: number; place: number; finished: number; is_over: boolean
   sections: { name: string; score: number; total: number; correct: number; partial?: number; wrong: number; blank: number }[]
@@ -138,6 +138,7 @@ export default function ExamResultPage() {
         <p className="mt-1 text-sm text-muted-foreground">
           Submitted {formatWhen(result.submitted_at)}
           {result.submitted_by === "time" && ", when your time ran out"}
+          {result.submitted_by === "staff" && ", when the exam was ended for everyone"}
           {result.submitted_by === "tabs" && ", because you left the exam tab too many times"}
         </p>
       </div>

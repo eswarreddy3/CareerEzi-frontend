@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft, BarChart3, CheckCircle2, Eye, ListChecks } from "lucide-react"
 import { toast } from "sonner"
@@ -19,6 +19,7 @@ import { ExamSettingsForm } from "@/components/exams/exam-settings"
 import { TypeSelect } from "@/components/exams/exam-types"
 import { NumberInput } from "@/components/exams/number-input"
 import { SectionsPanel } from "@/components/exams/sections-panel"
+import { CloseExamDialog } from "@/components/exams/close-exam-dialog"
 import { StartedPanel } from "@/components/exams/started-panel"
 import {
   errorText, formatWhen, fromLocalInput, paperTotals, PHASE_CHIP, toLocalInput, useConductMeta, useExamBase, useExamMeta, type ExamDetail,
@@ -60,6 +61,7 @@ export function ExamEditor() {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
   const [questionsOpen, setQuestionsOpen] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [counted, setCounted] = useState<number | null>()          // matching the choice on the page, saved or not; null = could not be loaded
 
   const { meta: bankMeta } = useExamMeta(!!saved?.can.add_questions)
@@ -76,13 +78,33 @@ export function ExamEditor() {
   const dirty = !!exam && !!saved && JSON.stringify(toBody(exam)) !== JSON.stringify(toBody(saved))
   const guard = useLeaveGuard(dirty, () => router.push(LIST))
 
+  // Opening, closing and students starting change what can be done here: look again by itself, never over unsaved changes
+  const page = useRef({ quiet: false, version: 0 })
+  page.current = { quiet: !dirty && !busy, version: saved?.version ?? 0 }
+  const onStage = saved?.phase === "upcoming" || saved?.phase === "live" || (!!saved && saved.started > saved.finished)
+  const nextChange = saved?.phase === "upcoming" ? saved.starts_at : saved?.phase === "live" ? saved.ends_at : null
+  useEffect(() => {
+    if (!onStage) return
+    const look = () => {
+      if (!page.current.quiet || document.hidden) return
+      api.get<ExamDetail>(`/exam-manage/exams/${id}`).then(({ data }) => {
+        if (page.current.quiet && data.version >= page.current.version) { setSaved(data); setExam(data) }
+      }).catch(() => { /* the next look */ })
+    }
+    const wait = nextChange ? Date.parse(nextChange) - Date.now() + 1500 : 0
+    const change = wait > 0 && wait < 86_400_000 ? setTimeout(look, wait) : undefined
+    const timer = setInterval(look, 30_000)
+    return () => { clearTimeout(change); clearInterval(timer) }
+  }, [id, onStage, nextChange])
+
   if (loadError) return <EditorLoadError message={loadError} onBack={() => router.push(LIST)} onRetry={load} />
   if (!exam || !saved) return <EditorLoading />
 
   const students = counted === undefined ? null : counted ?? saved.invited
   const started = saved.started > 0
   const may = saved.can
-  const editable = may.conduct && !started && saved.phase !== "cancelled"
+  const opened = saved.phase === "live" || saved.phase === "ended"
+  const editable = may.conduct && !started && (saved.phase === "draft" || saved.phase === "upcoming")
   const editPaper = editable && may.edit_paper
   const totals = paperTotals(exam)
   const set = (patch: Partial<ExamDetail>) => setExam((e) => e && { ...e, ...patch })
@@ -97,9 +119,9 @@ export function ExamEditor() {
       return data
     } catch (err: any) {
       const code = err?.response?.data?.code
-      if (code === "stale" || code === "started") {
+      if (code === "stale" || code === "started" || code === "opened") {
         setConfirm({
-          title: code === "stale" ? "Someone else changed this exam" : "A student has already started",
+          title: code === "stale" ? "Someone else changed this exam" : code === "opened" ? "This exam has already opened" : "A student has already started",
           text: "Load the latest version? Your unsaved changes will be lost.", label: "Load latest", tone: "warning",
           run: () => { setConfirm(null); load() },
         })
@@ -141,7 +163,7 @@ export function ExamEditor() {
     if (!e) return
     setConfirm({
       title: "Schedule exam?", label: "Schedule", tone: "success",
-      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}.`,
+      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${opens && opens <= Date.now() ? "now" : formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}. Once it opens, it can't be edited.`,
       run: () => run(api.post(`/exam-manage/exams/${id}/status`, { status: "scheduled", version: e.version }), "Exam scheduled"),
     })
   }
@@ -210,6 +232,7 @@ export function ExamEditor() {
                 onClick={() => set({ ends_at: fromLocalInput(toLocalInput(new Date(opens! + o.hours * HOUR).toISOString())) })}>{o.label}</Button>
             ))}
           </div>}
+          {editable && opens && opens <= Date.now() && <p className="text-sm text-warning">The opening time has passed, so the exam opens as soon as you {scheduled ? "save" : "schedule it"}. It can&apos;t be edited after that.</p>}
           <p className="text-xs text-muted-foreground">The closing time is the last moment to start. Everyone who started by then still gets the full {totals.minutes ?? ""} minutes.</p>
         </fieldset>
       ),
@@ -252,14 +275,23 @@ export function ExamEditor() {
                   title: "Cancel exam?", text: "Students no longer see it. You can restore it as a draft.", label: "Cancel exam", tone: "danger",
                   run: () => setStatus("cancelled", "Exam cancelled"),
                 })}>Cancel exam</Button>
-                <Button variant="outline" className="border-border" disabled={busy || dirty} title="Hide it from students while you work on it"
-                  onClick={() => setStatus("draft", "Exam is a draft again")}>Back to draft</Button>
+                {saved.phase !== "ended" && <Button variant="outline" className="border-border" disabled={busy || dirty} title="Hide it from students while you work on it"
+                  onClick={() => (opened ? setConfirm({
+                    title: "Take the exam back?", label: "Back to draft", tone: "warning",
+                    text: "The exam is open now. Nobody has started, so it can be hidden from students while you change it. Schedule it again when it is ready.",
+                    run: () => setStatus("draft", "Exam is a draft again"),
+                  }) : setStatus("draft", "Exam is a draft again"))}>Back to draft</Button>}
               </>
             )}
             {may.conduct && saved.phase === "draft" && (
               <Button disabled={busy || missing.length > 0 || students === null} title={missing[0]?.text} onClick={schedule}>Schedule</Button>
             )}
             {may.control && saved.phase === "cancelled" && <Button disabled={busy} onClick={() => setStatus("draft", "Exam restored as a draft")}>Restore</Button>}
+            {may.control && (saved.phase === "live" || (saved.phase === "ended" && saved.started > saved.finished)) && (
+              <Button variant="outline" className="border-danger/40 text-danger hover:text-danger" disabled={busy} onClick={() => setClosing(true)}>
+                {saved.phase === "live" ? "Close exam" : "End for everyone"}
+              </Button>
+            )}
             {may.see_results && scheduled && (
               <Button onClick={() => router.push(`${base}/conduct/${id}/results`)}><BarChart3 className="h-4 w-4 mr-2" />Live and results</Button>
             )}
@@ -273,7 +305,7 @@ export function ExamEditor() {
         <GlassCard className="p-4 text-sm text-muted-foreground">You can no longer conduct exams here, so this exam can&apos;t be edited. If it is scheduled, it still runs.</GlassCard>
       )}
 
-      {started && may.control && <StartedPanel exam={saved} busy={busy} run={run} />}
+      {(started || opened) && may.control && <StartedPanel exam={saved} busy={busy} run={run} ask={setConfirm} />}
 
       {questionsOpen ? (
         <div className="space-y-4">
@@ -368,6 +400,7 @@ export function ExamEditor() {
         <SaveBar summary={`${totals.questions} questions, ${totals.marks} marks`} dirty={dirty} saving={busy} saveLabel="Save exam"
           onDiscard={() => setExam(saved)} onSave={() => run(put(), "Exam saved")} />
       )}
+      {closing && <CloseExamDialog exam={saved} busy={busy} run={run} onClose={() => setClosing(false)} />}
       <ConfirmDialog confirm={confirm} onClose={() => setConfirm(null)} />
       {guard.dialog}
     </div>
