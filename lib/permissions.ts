@@ -19,8 +19,8 @@ const EXAM_MANAGER_PERMISSIONS = ["content.exams", EXAMS_PUBLISH, EXAMS_CONDUCT]
 
 type Viewer = Pick<User, "role" | "permissions"> | null | undefined
 
-/** Vendors and college admins: on the exam pages everything they can open is their own. */
-export const isExamOwner = (user: Viewer) => user?.role === "vendor" || user?.role === "college_admin"
+/** Vendors, college admins and branch admins: on the exam pages everything they can open is their own. */
+export const isExamOwner = (user: Viewer) => !!user && ["vendor", "college_admin", "branch_admin"].includes(user.role)
 
 export function can(user: Viewer, permission: string): boolean {
   if (user?.role === "super_admin") return true

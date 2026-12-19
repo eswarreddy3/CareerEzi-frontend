@@ -79,7 +79,7 @@ function GroupTicks({ value, onChange }: { value: number[]; onChange: (ids: numb
   )
 }
 
-/** What a college admin, or a vendor at one college, may do with exams. */
+/** What a college admin, a vendor at one college, or a branch admin may do with exams. */
 export function ExamAccessForm({ value, onChange }: { value: ExamAccess; onChange: (a: ExamAccess) => void }) {
   const set = (patch: Partial<ExamAccess>) => onChange({ ...value, ...patch })
   return (

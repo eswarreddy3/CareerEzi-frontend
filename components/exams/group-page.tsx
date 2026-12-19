@@ -102,11 +102,12 @@ export function GroupPage() {
       <Tabs defaultValue="papers">
         <TabsList className="mb-4 bg-secondary/50">
           <TabsTrigger value="papers">Papers ({group.ready + group.draft})</TabsTrigger>
-          <TabsTrigger value="access">Who has it ({group.colleges + group.vendor_colleges})</TabsTrigger>
+          <TabsTrigger value="access">Who has it ({group.colleges + group.vendor_colleges + group.hods})</TabsTrigger>
         </TabsList>
         <TabsContent value="papers"><PapersList key={listVersion} groupId={group.id} onChanged={reload} /></TabsContent>
         <TabsContent value="access" className="space-y-4">
           <AccessList rows={group.access} changes={changes} editable={isSuperAdmin} onChange={setChanges} />
+          {group.hod_names.length > 0 && <p className="text-sm text-soft-foreground"><span className="font-medium text-foreground">HODs who have it:</span> {group.hod_names.join(", ")}. {isSuperAdmin && "Change this on the Branch Admins page."}</p>}
           {isSuperAdmin && <SaveBar summary={dirty ? `${Object.keys(changes).length} changed` : given ? `Given to ${given}` : "No college has this yet"}
             dirty={dirty} saving={saving} saveLabel="Save access" onDiscard={() => setChanges({})} onSave={save} />}
         </TabsContent>

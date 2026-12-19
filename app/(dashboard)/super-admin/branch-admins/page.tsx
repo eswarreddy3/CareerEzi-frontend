@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, type FormEvent } from "react"
 import { GlassCard } from "@/components/glass-card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,11 +21,13 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { DataTable, type Column } from "@/components/data-table"
 import {
-  Plus, Pencil, Trash2, UserX, UserCheck, Loader2, GitBranch, Mail,
+  Plus, Pencil, Trash2, UserX, UserCheck, Loader2, GitBranch, Mail, FileCheck2,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { ModalForm } from "@/components/modal-form"
+import { ExamAccessForm, examAccessPayload, toExamAccess, type ExamAccess } from "@/components/exams/exam-access-form"
 import { BranchSelect } from "@/components/admin/branch-select"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -39,6 +41,8 @@ interface BranchAdmin {
   college_id: number | null
   college_name: string | null
   is_active: boolean
+  /** What they may do with exams; null = nothing */
+  exam_access: ExamAccess | null
   created_at: string | null
 }
 
@@ -216,6 +220,7 @@ function EditDialog({
               className="bg-secondary/50"
             />
             {errors.branch && <p className="text-xs text-destructive">{errors.branch.message}</p>}
+            {!!admin?.exam_access && !!watch("branch") && watch("branch") !== admin.branch && <p className="text-xs text-warning">Exams they already gave to {admin.branch} will belong to the college admin. Their drafts change to the new branch.</p>}
           </div>
           <DialogFooter className="gap-2 flex-row justify-end pt-2">
             <Button type="button" variant="outline" onClick={onClose} className="border-white/10">Cancel</Button>
@@ -230,6 +235,31 @@ function EditDialog({
   )
 }
 
+/** What one HOD may do with exams, always for students of their own branch. Mounted only while open. */
+function ExamAccessDialog({ admin, onClose, onSaved }: { admin: BranchAdmin; onClose: () => void; onSaved: (a: BranchAdmin) => void }) {
+  const [access, setAccess] = useState(() => toExamAccess(admin.exam_access))
+  const [saving, setSaving] = useState(false)
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await api.patch(`/super-admin/branch-admins/${admin.id}`, { exam_access: examAccessPayload(access) })
+      toast.success("Exam access saved")
+      onSaved(res.data)
+      onClose()
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Could not save the exam access")
+      setSaving(false)
+    }
+  }
+  return (
+    <ModalForm title="Exam access" isOpen onClose={onClose} onSubmit={save} isLoading={saving} submitLabel="Save" keepOpenOnOutsideClick
+      description={`${admin.name} can give exams only to ${admin.branch ?? "their branch"} students of ${admin.college_name ?? "their college"}.`}>
+      <ExamAccessForm value={access} onChange={setAccess} />
+    </ModalForm>
+  )
+}
+
 type ConfirmAction = { type: "activate" | "deactivate" | "delete"; admin: BranchAdmin }
 
 export default function BranchAdminsPage() {
@@ -239,6 +269,7 @@ export default function BranchAdminsPage() {
   const [collegeFilter, setCollegeFilter] = useState("all")
   const [createOpen, setCreateOpen] = useState(false)
   const [editTarget, setEditTarget] = useState<BranchAdmin | null>(null)
+  const [examTarget, setExamTarget] = useState<BranchAdmin | null>(null)
   const [confirm, setConfirm] = useState<ConfirmAction | null>(null)
   const [actionLoading, setActionLoading] = useState<number | null>(null)
   const [resendingId, setResendingId] = useState<number | null>(null)
@@ -326,7 +357,7 @@ export default function BranchAdminsPage() {
     },
     delete: {
       title: "Delete Branch Admin?",
-      description: `This will permanently delete "${confirm.admin.name}" (${confirm.admin.email}). This cannot be undone.`,
+      description: `This will permanently delete "${confirm.admin.name}" (${confirm.admin.email}) with their own papers and draft exams. Exams already given to students stay with the college. This cannot be undone.`,
       actionLabel: "Delete",
       actionClass: "bg-danger hover:bg-danger/90 text-white",
     },
@@ -363,6 +394,11 @@ export default function BranchAdminsPage() {
           <GitBranch className="h-3 w-3 mr-1" />{row.branch || "—"}
         </Badge>
       ),
+    },
+    {
+      key: "exam_access",
+      header: "Exams",
+      render: (row) => <Badge variant="outline" className={cn("chip", row.exam_access?.conduct ? "chip-success" : "chip-neutral")}>{row.exam_access?.conduct ? "Can conduct" : "Results only"}</Badge>,
     },
     {
       key: "is_active",
@@ -437,6 +473,16 @@ export default function BranchAdminsPage() {
               <Button
                 size="sm"
                 variant="ghost"
+                className="h-7 px-2 text-muted-foreground hover:text-primary"
+                onClick={() => setExamTarget(row)}
+                title="Exam access"
+                aria-label={`Exam access: ${row.name}`}
+              >
+                <FileCheck2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
                 disabled={resendingId === row.id}
                 className="h-7 px-2 text-muted-foreground hover:text-warning"
                 onClick={() => handleResend(row.id, row.name)}
@@ -498,6 +544,8 @@ export default function BranchAdminsPage() {
         admin={editTarget}
         onSaved={handleSaved}
       />
+
+      {examTarget && <ExamAccessDialog admin={examTarget} onClose={() => setExamTarget(null)} onSaved={handleSaved} />}
 
       {/* Confirm dialog */}
       <AlertDialog open={!!confirm} onOpenChange={(open) => { if (!open) setConfirm(null) }}>

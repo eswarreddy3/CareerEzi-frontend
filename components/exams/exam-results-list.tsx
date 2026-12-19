@@ -3,8 +3,8 @@
 import { useState } from "react"
 import Link from "next/link"
 import { motion } from "framer-motion"
-import { ArrowRight, CalendarClock, FileCheck2, ListChecks } from "lucide-react"
-import { AdminHero, SectionHeading, adminCardColor } from "@/components/admin-stat-card"
+import { ArrowRight, CalendarClock, ListChecks } from "lucide-react"
+import { SectionHeading, adminCardColor } from "@/components/admin-stat-card"
 import { PaginationBar } from "@/components/pagination-bar"
 import { CARD_LINK, CardGrid, EdgeCard, inWords, PHASE_EDGE, PhaseBadge, plural, StatusPills, TurnoutBar, useLiveRefresh } from "@/components/exams/card-parts"
 import { ExamsOverview } from "@/components/exams/exams-overview"
@@ -102,15 +102,6 @@ export function ExamResultsTable({ base }: { base: string }) {
         </CardGrid>
         <PaginationBar {...list.paging} disabled={list.loading} itemLabel="exams" />
       </section>
-    </div>
-  )
-}
-
-export function ExamResultsList({ base, subtitle }: { base: string; subtitle: string }) {
-  return (
-    <div className="space-y-6">
-      <AdminHero eyebrow="Exams" title="Exams and results" icon={FileCheck2} subtitle={subtitle} />
-      <ExamResultsTable base={base} />
     </div>
   )
 }

@@ -109,7 +109,7 @@ export function PapersList({ groupId, startWith = "", onChanged }: { groupId?: n
             <FilterSelect label="Group" all="All groups" value={group} onChange={setGroup}
               options={[{ value: NO_GROUP, label: "No group" }, ...groups.map((g) => ({ value: String(g.id), label: g.name }))]} />
           )}
-          {isSuperAdmin && !groupId && <FilterSelect label="Whose papers" all="Bank papers" value={others} onChange={setOthers} options={[{ value: "1", label: "Of vendors and colleges" }]} />}
+          {isSuperAdmin && !groupId && <FilterSelect label="Whose papers" all="Bank papers" value={others} onChange={setOthers} options={[{ value: "1", label: "Of vendors, colleges and HODs" }]} />}
       </div>
       <CardGrid loading={list.loading} failed={list.failed} empty={!list.rows.length} noun="paper" chosen={!!(search || status || (group && !others))} onRetry={list.reload} onClear={clear}>
         {list.rows.map((p, i) => <PaperCard key={p.id} paper={p} base={base} index={i} showGroup={!groupId && !isExamOwner(user)} actions={

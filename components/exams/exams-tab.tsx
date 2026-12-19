@@ -145,7 +145,7 @@ export function ExamsTab() {
             <SearchBox value={search} onChange={setSearch} placeholder="Search exams..." />
             <FilterSelect label="Test type" all="All types" value={type} onChange={setType} options={(meta?.types ?? []).map((t) => ({ value: String(t.id), label: t.name }))} />
             {(meta?.colleges.length ?? 0) > 1 && <FilterSelect label="College" all="All colleges" value={college} onChange={setCollege} options={(meta?.colleges ?? []).map((c) => ({ value: String(c.id), label: c.name }))} />}
-            {isSuperAdmin && <FilterSelect label="Conducted by" all="By CareerEzi" value={others} onChange={setOthers} options={[{ value: "1", label: "By vendors and colleges" }]} />}
+            {isSuperAdmin && <FilterSelect label="Conducted by" all="By CareerEzi" value={others} onChange={setOthers} options={[{ value: "1", label: "By vendors, colleges and HODs" }]} />}
           </div>
         </div>
         <CardGrid loading={list.loading} failed={list.failed} empty={!list.rows.length} noun="exam" chosen={!!(search || phase || college || type)} onRetry={list.reload} onClear={clear}>

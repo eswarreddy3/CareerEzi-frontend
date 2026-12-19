@@ -21,11 +21,13 @@ function Choice({ label, count, checked, onChange }: {
 const count = (groups: Group[]) => groups.reduce((n, g) => n + g.students, 0)
 const unique = <T,>(values: (T | null)[]) => [...new Set(values.filter((v): v is T => v !== null))].sort()
 
-/** Which students get the exam: by branch, section and passout year. Nothing ticked = everyone. */
-export function AudiencePicker({ collegeId, value, onChange, onCount }: {
+/** Which students get the exam: by branch, section and passout year. Nothing ticked = everyone.
+ *  `ownBranch`: a branch admin, who has one branch and chooses only its sections. */
+export function AudiencePicker({ collegeId, value, onChange, onCount, ownBranch = false }: {
   collegeId: number; value: ExamTargets; onChange: (t: ExamTargets) => void
   /** How many students match now; null when the students could not be loaded */
   onCount?: (students: number | null) => void
+  ownBranch?: boolean
 }) {
   const { data: groups, failed, reload } = useGet<Group[]>(`/exam-manage/colleges/${collegeId}/audience`)
 
@@ -43,7 +45,10 @@ export function AudiencePicker({ collegeId, value, onChange, onCount }: {
 
   const setBranch = (name: string, sections: string[] | null | undefined) => {
     const next = { ...branches }
-    if (sections === undefined || sections?.length === 0) delete next[name]
+    if (sections === undefined || sections?.length === 0) {
+      if (ownBranch) next[name] = null          // their branch always stays: nothing ticked = all of it
+      else delete next[name]
+    }
     else next[name] = sections
     onChange({ ...value, branches: next })
   }
@@ -71,8 +76,8 @@ export function AudiencePicker({ collegeId, value, onChange, onCount }: {
         </div>
       </div>
       <div className="space-y-2">
-        <h3 className="text-sm font-semibold text-foreground">Branches and sections</h3>
-        <Choice label="All branches" checked={!limited} onChange={(on) => on && onChange({ ...value, branches: {} })} />
+        <h3 className="text-sm font-semibold text-foreground">{ownBranch ? "Your branch" : "Branches and sections"}</h3>
+        {!ownBranch && <Choice label="All branches" checked={!limited} onChange={(on) => on && onChange({ ...value, branches: {} })} />}
         <ul className="divide-y divide-border rounded-lg border border-border">
           {names.map((b) => {
             const rows = inYears.filter((g) => g.branch === b)

@@ -24,6 +24,7 @@ import { StartedPanel } from "@/components/exams/started-panel"
 import {
   errorText, formatWhen, fromLocalInput, paperTotals, PHASE_CHIP, toLocalInput, useConductMeta, useExamBase, useExamMeta, type ExamDetail,
 } from "@/lib/exams"
+import { useAuthStore } from "@/store/authStore"
 import api from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -52,6 +53,7 @@ export function ExamEditor() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
   const base = useExamBase()
+  const role = useAuthStore((s) => s.user?.role)
   const LIST = `${base}?tab=exams`
   const { meta } = useConductMeta()
 
@@ -212,7 +214,8 @@ export function ExamEditor() {
       missing: students === null ? null : students === 0 ? "No student matches this choice" : undefined,
       body: (
         <fieldset disabled={!editable || busy} className="min-w-0">
-          <AudiencePicker collegeId={saved.college.id} value={exam.targets} onChange={(targets) => set({ targets })} onCount={setCounted} />
+          <AudiencePicker collegeId={saved.college.id} value={exam.targets} onChange={(targets) => set({ targets })} onCount={setCounted}
+            ownBranch={role === "branch_admin"} />
         </fieldset>
       ),
     },

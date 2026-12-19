@@ -92,17 +92,17 @@ export interface PaperGroup {
   /** Only for the logo */
   company: { id: number; name: string; slug: string; logo_url: string | null; logo_color: string | null; logo_letter: string | null } | null
 }
-/** Who gets a paper that is in the group: college admins, and vendors at one of their colleges. CareerEzi only. */
-export interface GivenGroup extends PaperGroup { colleges: number; vendor_colleges: number }
+/** Who gets a paper that is in the group: college admins, vendors at one of their colleges, and HODs. CareerEzi only. */
+export interface GivenGroup extends PaperGroup { colleges: number; vendor_colleges: number; hods: number }
 export interface GroupInfo extends GivenGroup { ready: number; draft: number }
 export interface GroupAccessRow { college_id: number; college: string; vendor: string | null; given: boolean; conducts: boolean }
-export interface GroupDetail extends GroupInfo { papers: PaperSummary[]; access: GroupAccessRow[] }
+export interface GroupDetail extends GroupInfo { papers: PaperSummary[]; access: GroupAccessRow[]; hod_names: string[] }
 
 /** "6 colleges and 2 vendors have this group", or that nobody does. */
-export function givenText({ colleges, vendor_colleges: vendors }: Pick<GivenGroup, "colleges" | "vendor_colleges">): string {
+export function givenText({ colleges, vendor_colleges: vendors, hods }: Pick<GivenGroup, "colleges" | "vendor_colleges" | "hods">): string {
   const parts = [colleges && `${colleges} ${colleges === 1 ? "college" : "colleges"}`,
-    vendors && `vendors at ${vendors} ${vendors === 1 ? "college" : "colleges"}`].filter(Boolean)
-  return parts.length ? parts.join(" and ") : ""
+    vendors && `vendors at ${vendors} ${vendors === 1 ? "college" : "colleges"}`, hods && `${hods} ${hods === 1 ? "HOD" : "HODs"}`].filter(Boolean)
+  return parts.join(", ").replace(/, ([^,]*)$/, " and $1")
 }
 
 /** What someone may choose for an exam. A group that isn't `open` has only its name and number of papers. */
@@ -387,9 +387,10 @@ export function useConductMeta() {
   return { meta, failed, reload }
 }
 
-/** Where this person's exam pages are: the same pages serve the CareerEzi team, vendors and college admins. */
+/** Where this person's exam pages are: the same pages serve the CareerEzi team, vendors, college admins and branch admins. */
 export function useExamBase(): string {
   const path = usePathname()
+  if (path.startsWith("/branch-admin")) return "/branch-admin/exams"
   return path.startsWith("/vendor") ? "/vendor/exams" : path.startsWith("/admin") ? "/admin/exams" : "/super-admin/exams"
 }
 

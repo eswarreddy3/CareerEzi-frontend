@@ -13,8 +13,8 @@ import { Button } from "@/components/ui/button"
 import { useConductMeta, useExamBase } from "@/lib/exams"
 
 /**
- * Exams for a vendor or college admin. They see only what the super admin allowed.
- * `results`: what a college admin always has, the results of every exam at the college.
+ * Exams for a vendor, college admin or branch admin (HOD). They see only what the super admin allowed.
+ * `results`: what college and branch admins always have, the results of every exam of their students.
  */
 export function OwnExams({ subtitle, results }: { subtitle: string; results?: ReactNode }) {
   const { meta, failed } = useConductMeta()
