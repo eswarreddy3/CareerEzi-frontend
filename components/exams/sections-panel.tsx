@@ -144,7 +144,7 @@ export function SectionsPanel({ sections, ownTimer, editable, ownCopy = false, c
             // Its own page. In a new tab: this one may have unsaved changes
             else window.open(`${base}/coding/${q.id}`, "_blank")
           }} canOpenProblems={canAdd} />
-      ) : current !== DETAILS && (
+      ) : !(current === DETAILS && details) && (      // no sections: current is -1 too
         <GlassCard className="py-12 text-center text-sm text-muted-foreground">Add a section such as Aptitude or Technical to start.</GlassCard>
       )}
       {aside && <div className="lg:hidden">{aside}</div>}

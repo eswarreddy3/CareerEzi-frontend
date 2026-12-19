@@ -285,6 +285,27 @@ export default function ExamRoomPage() {
     </div>
   )
 
+  // Below the options or the answer; in a bar at the bottom for a coding problem, whose panels fill the screen
+  const wide = cn("hidden", !q.passage && "sm:inline")         // beside a passage there is only room for short labels
+  const buttons = (
+    <>
+      <Button variant="outline" className="border-border" aria-label="Previous question" disabled={shown.index === 0} onClick={() => go(shown.index - 1)}>
+        <ChevronLeft className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Previous</span>
+      </Button>
+      <div className="flex flex-1 justify-center gap-1 sm:gap-2">
+        <Button variant="ghost" aria-pressed={!!mine?.marked} onClick={mark}
+          className={mine?.marked ? "bg-warning/10 text-warning hover:bg-warning/15 hover:text-warning" : "text-soft-foreground"}>
+          <Flag className={cn("mr-1.5 h-4 w-4", mine?.marked && "fill-current")} /><span>{mine?.marked ? "Marked" : "Mark"}<span className={wide}> for review</span></span>
+        </Button>
+        {mine?.selected != null && (
+          <Button variant="ghost" className="text-soft-foreground" onClick={() => exam.answer(q.id, { selected: null })}><X className="mr-1.5 h-4 w-4" /><span>Clear<span className={wide}> answer</span></span></Button>
+        )}
+      </div>
+      {isEnd ? <Button onClick={() => setAsking(finalWord)}>{finalLabel}</Button>
+        : <Button aria-label="Next question" onClick={() => go(shown.index + 1)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>}
+    </>
+  )
+
   return (
     <div className={cn("flex h-dvh flex-col overflow-hidden print:hidden", blockCopy && "select-none")}>
       <header className="shrink-0 border-b border-border bg-card">
@@ -381,6 +402,7 @@ export default function ExamRoomPage() {
                         onChange={(text) => exam.answer(q.id, { text })}
                         onPasteBlocked={() => { note("paste_blocked"); setWarning("Pasting text from outside your answer is not allowed in this exam. This was noted.") }} />
                     )}
+                    <div style={{ zoom: 1 / TEXT_SIZES[size] }} className="flex flex-wrap items-center gap-2 border-t border-border pt-5">{buttons}</div>
                   </div>
                 </div>
                 {choices && (
@@ -401,24 +423,9 @@ export default function ExamRoomPage() {
           )}
         </div>
 
-        <footer className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-4 py-3">
-          <Button variant="outline" className="border-border" aria-label="Previous question" disabled={shown.index === 0} onClick={() => go(shown.index - 1)}>
-            <ChevronLeft className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Previous</span>
-          </Button>
-          <div className="flex flex-1 justify-center gap-1 sm:gap-2">
-            <Button variant="ghost" aria-pressed={!!mine?.marked} onClick={mark}
-              className={mine?.marked ? "bg-warning/10 text-warning hover:bg-warning/15 hover:text-warning" : "text-soft-foreground"}>
-              <Flag className={cn("mr-1.5 h-4 w-4", mine?.marked && "fill-current")} /><span>{mine?.marked ? "Marked" : "Mark"}<span className="hidden sm:inline"> for review</span></span>
-            </Button>
-            {mine?.selected != null && (
-              <Button variant="ghost" className="text-soft-foreground" onClick={() => exam.answer(q.id, { selected: null })}><X className="mr-1.5 h-4 w-4" /><span>Clear<span className="hidden sm:inline"> answer</span></span></Button>
-            )}
-          </div>
-          {isEnd ? <Button onClick={() => setAsking(finalWord)}>{finalLabel}</Button>
-            : <Button aria-label="Next question" onClick={() => go(shown.index + 1)}>Next<ChevronRight className="ml-1 h-4 w-4" /></Button>}
-        </footer>
+        {problem && <footer className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-4 py-3">{buttons}</footer>}
         {/* On a wide screen it is beside the question numbers, or in the header for a coding problem */}
-        {picture("fixed bottom-20 right-4 z-30 w-20 shadow-lg sm:w-28 lg:hidden")}
+        {picture(cn("fixed right-4 z-30 w-20 shadow-lg sm:w-28 lg:hidden", problem ? "bottom-20" : "bottom-4"))}
       </>}
 
       <Sheet open={palette} onOpenChange={setPalette}>

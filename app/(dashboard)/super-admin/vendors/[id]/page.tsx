@@ -58,12 +58,16 @@ function CollegeDialog({ vendor, college, onClose, onSaved }: {
   const canUpload = watch("can_upload")
   const limit = watch("limit")
   const used = college?.used ?? 0
-  const [exams, setExams] = useState(() => toExamAccess(college?.exam_access))
+  const [savedExams] = useState(() => toExamAccess(college?.exam_access))
+  const [exams, setExams] = useState(savedExams)
 
   const save = handleSubmit(async (v) => {
+    const access = examAccessPayload(exams)
+    // Only when changed here: the paper groups are also given on the group's own page
+    const changed = JSON.stringify(access) !== JSON.stringify(examAccessPayload(savedExams))
     try {
       await api.put(`/super-admin/vendors/${vendor.id}/colleges/${v.college_id}`,
-        { can_upload: v.can_upload, student_limit: Number(v.limit) || 0, exam_access: examAccessPayload(exams) })
+        { can_upload: v.can_upload, student_limit: Number(v.limit) || 0, ...(changed && { exam_access: access }) })
       toast.success(college ? "Changes saved" : "College added")
       onSaved()
       onClose()

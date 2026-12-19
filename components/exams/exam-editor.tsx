@@ -60,7 +60,7 @@ export function ExamEditor() {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<Confirmation | null>(null)
   const [questionsOpen, setQuestionsOpen] = useState(false)
-  const [students, setStudents] = useState<number | null>(null)          // matching the choice on the page, saved or not
+  const [counted, setCounted] = useState<number | null>()          // matching the choice on the page, saved or not; null = could not be loaded
 
   const { meta: bankMeta } = useExamMeta(!!saved?.can.add_questions)
 
@@ -79,6 +79,7 @@ export function ExamEditor() {
   if (loadError) return <EditorLoadError message={loadError} onBack={() => router.push(LIST)} onRetry={load} />
   if (!exam || !saved) return <EditorLoading />
 
+  const students = counted === undefined ? null : counted ?? saved.invited
   const started = saved.started > 0
   const may = saved.can
   const editable = may.conduct && !started && saved.phase !== "cancelled"
@@ -189,7 +190,7 @@ export function ExamEditor() {
       missing: students === null ? null : students === 0 ? "No student matches this choice" : undefined,
       body: (
         <fieldset disabled={!editable || busy} className="min-w-0">
-          <AudiencePicker collegeId={saved.college.id} value={exam.targets} onChange={(targets) => set({ targets })} onCount={setStudents} />
+          <AudiencePicker collegeId={saved.college.id} value={exam.targets} onChange={(targets) => set({ targets })} onCount={setCounted} />
         </fieldset>
       ),
     },

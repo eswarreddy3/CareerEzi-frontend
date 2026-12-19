@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 import { can, CONTENT_DELETE } from "@/lib/permissions"
 import { useAuthStore } from "@/store/authStore"
+import { CourseQuestionsPanel, type QuestionSource } from "@/components/admin/course-questions"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -41,21 +42,6 @@ interface LessonRow {
   points: number
   is_active: boolean
   mcq_count: number
-}
-
-interface MCQQuestionRow {
-  id: number
-  question: string
-  option_a: string
-  option_b: string
-  option_c: string
-  option_d: string
-  option_e?: string | null
-  correct_option: string
-  correct_answer: string
-  explanation?: string | null
-  difficulty: "Easy" | "Medium" | "Hard"
-  points: number
 }
 
 interface UploadResult {
@@ -73,6 +59,7 @@ interface LevelRow {
   description: string
   order: number
   lesson_count: number
+  assignment_count?: number
   lessons: LessonRow[]
 }
 
@@ -842,303 +829,20 @@ function AssignmentUploadModal({ level, onClose, onSuccess }: {
   )
 }
 
-// ── MCQ Manage Panel ──────────────────────────────────────────────────────────
-
-const diffMCQ: Record<string, string> = {
-  Easy:   "chip chip-success",
-  Medium: "chip chip-warning",
-  Hard:   "chip chip-danger",
-}
-
-function MCQManagePanel({ lesson, onClose, onUploadClick, onChanged }: {
-  lesson: LessonRow
-  onClose: () => void
-  onUploadClick: () => void
-  onChanged: () => void
+/** Opens the questions of a lesson or level; says how many there are, or that there are none. */
+function QuestionsButton({ icon: Icon, label, count, onClick }: {
+  icon: React.ElementType; label: string; count: number; onClick: () => void
 }) {
-  const [questions, setQuestions]   = useState<MCQQuestionRow[]>([])
-  const [loading, setLoading]       = useState(true)
-  const [search, setSearch]         = useState("")
-  const [deleteTarget, setDeleteTarget] = useState<MCQQuestionRow | null>(null)
-  const canDelete = can(useAuthStore((s) => s.user), CONTENT_DELETE)
-  const [clearConfirm, setClearConfirm] = useState(false)
-  const [deleting, setDeleting]     = useState(false)
-  const [expandedId, setExpandedId] = useState<number | null>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = await api.get(`/super-admin/lessons/${lesson.id}/mcq`)
-      setQuestions(res.data)
-    } catch {
-      toast.error("Failed to load questions")
-    } finally {
-      setLoading(false)
-    }
-  }, [lesson.id])
-
-  useEffect(() => { load() }, [load])
-
-  const filtered = questions.filter(q =>
-    q.question.toLowerCase().includes(search.toLowerCase())
-  )
-
-  const handleDelete = async () => {
-    if (!deleteTarget) return
-    setDeleting(true)
-    try {
-      await api.delete(`/super-admin/mcq/${deleteTarget.id}`)
-      setQuestions(prev => prev.filter(q => q.id !== deleteTarget.id))
-      setDeleteTarget(null)
-      onChanged()
-      toast.success("Question deleted")
-    } catch {
-      toast.error("Delete failed")
-    } finally {
-      setDeleting(false)
-    }
-  }
-
-  const handleClearAll = async () => {
-    setDeleting(true)
-    try {
-      await api.delete(`/super-admin/lessons/${lesson.id}/mcq`)
-      setQuestions([])
-      setClearConfirm(false)
-      onChanged()
-      toast.success("All questions cleared")
-    } catch {
-      toast.error("Clear failed")
-    } finally {
-      setDeleting(false)
-    }
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/60 overflow-y-auto">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        transition={{ duration: 0.15 }}
-        className="w-full max-w-3xl bg-popover border border-border rounded-2xl shadow-2xl flex flex-col max-h-[calc(100vh-1.5rem)] sm:max-h-[88vh] my-auto"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border flex-shrink-0">
-          <div>
-            <h3 className="text-base font-semibold text-foreground">MCQ Questions</h3>
-            <p className="text-xs text-muted-foreground mt-0.5">{lesson.title}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground bg-white/5 px-2.5 py-1 rounded-full">
-              {questions.length} question{questions.length !== 1 ? "s" : ""}
-            </span>
-            <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors ml-1">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Action bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 px-4 sm:px-6 py-3 border-b border-border flex-shrink-0">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search questions…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm bg-secondary/50 border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-            />
-          </div>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="border-border h-9 text-xs gap-1.5 flex-1 sm:flex-none"
-              onClick={onUploadClick}
-            >
-              <Upload className="h-3.5 w-3.5" />Upload More
-            </Button>
-            {canDelete && questions.length > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-danger/30 text-danger hover:bg-danger/10 h-9 text-xs gap-1.5 flex-1 sm:flex-none"
-                onClick={() => setClearConfirm(true)}
-              >
-                <Trash2 className="h-3.5 w-3.5" />Clear All
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Question list */}
-        <div className="flex-1 overflow-y-auto">
-          {loading ? (
-            <div className="space-y-2 p-6">
-              {[1, 2, 3, 4, 5].map(i => (
-                <div key={i} className="h-14 rounded-lg bg-white/5 animate-pulse" />
-              ))}
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <Brain className="h-10 w-10 text-muted-foreground mb-3" />
-              <p className="text-sm text-muted-foreground">
-                {search ? "No questions match your search" : "No questions uploaded yet"}
-              </p>
-              {!search && (
-                <Button
-                  size="sm"
-                  className="mt-4 bg-primary text-primary-foreground text-xs"
-                  onClick={onUploadClick}
-                >
-                  <Upload className="h-3.5 w-3.5 mr-1.5" />Upload CSV
-                </Button>
-              )}
-            </div>
-          ) : (
-            <div className="divide-y divide-border/50">
-              {filtered.map((q, idx) => (
-                <div key={q.id}>
-                  <div
-                    className="flex items-start gap-3 px-6 py-3.5 hover:bg-white/[0.02] transition-colors cursor-pointer group"
-                    onClick={() => setExpandedId(expandedId === q.id ? null : q.id)}
-                  >
-                    {/* Index */}
-                    <span className="text-xs text-muted-foreground w-6 text-right flex-shrink-0 mt-0.5 font-mono">
-                      {idx + 1}
-                    </span>
-
-                    {/* Question text */}
-                    <div className="flex-1 min-w-0">
-                      <p className={cn(
-                        "text-sm text-foreground leading-snug",
-                        expandedId !== q.id && "line-clamp-2"
-                      )}>
-                        {q.question}
-                      </p>
-                      {expandedId === q.id && (
-                        <div className="mt-3 space-y-1.5">
-                          {(["a","b","c","d","e"] as const).map(letter => {
-                            const opt = q[`option_${letter}` as keyof MCQQuestionRow] as string
-                            if (!opt) return null
-                            const isCorrect = q.correct_option === letter.toUpperCase()
-                            return (
-                              <div key={letter} className={cn(
-                                "flex items-start gap-2 text-xs px-2.5 py-1.5 rounded-lg",
-                                isCorrect
-                                  ? "bg-success/10 border border-success/20"
-                                  : "bg-white/[0.03] border border-border/50"
-                              )}>
-                                <span className={cn(
-                                  "font-bold flex-shrink-0 w-4",
-                                  isCorrect ? "text-success" : "text-muted-foreground"
-                                )}>{letter.toUpperCase()}.</span>
-                                <span className={isCorrect ? "text-success" : "text-muted-foreground"}>{opt}</span>
-                                {isCorrect && <CheckCircle2 className="h-3.5 w-3.5 text-success ml-auto flex-shrink-0 mt-0.5" />}
-                              </div>
-                            )
-                          })}
-                          {q.explanation && (
-                            <div className="mt-2 px-2.5 py-2 rounded-lg bg-primary/5 border border-primary/20">
-                              <p className="text-xs text-muted-foreground"><span className="text-primary font-medium">Explanation: </span>{q.explanation}</p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Meta */}
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", diffMCQ[q.difficulty])}>
-                        {q.difficulty}
-                      </Badge>
-                      <span className="text-[10px] text-muted-foreground hidden sm:block">
-                        {q.points}pt{q.points !== 1 ? "s" : ""}
-                      </span>
-                      <ChevronDown className={cn(
-                        "h-3.5 w-3.5 text-muted-foreground transition-transform flex-shrink-0",
-                        expandedId === q.id && "rotate-180"
-                      )} />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 w-7 p-0 text-muted-foreground hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                        onClick={e => { e.stopPropagation(); setDeleteTarget(q) }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Footer count */}
-        {!loading && filtered.length > 0 && (
-          <div className="px-6 py-3 border-t border-border flex-shrink-0 flex items-center justify-between">
-            <p className="text-xs text-muted-foreground">
-              {search ? `${filtered.length} of ${questions.length}` : questions.length} question{questions.length !== 1 ? "s" : ""}
-            </p>
-            <p className="text-xs text-muted-foreground">Click a row to expand options</p>
-          </div>
-        )}
-      </motion.div>
-
-      {/* Delete single question confirm */}
-      <AlertDialog open={!!deleteTarget} onOpenChange={o => !o && setDeleteTarget(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-danger" />Delete Question
-            </AlertDialogTitle>
-            <AlertDialogDescription className="line-clamp-3">
-              {deleteTarget?.question}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              disabled={deleting}
-              className="bg-danger hover:bg-danger/90 text-white"
-            >
-              {deleting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Clear all confirm */}
-      <AlertDialog open={clearConfirm} onOpenChange={o => !o && setClearConfirm(false)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-danger" />Clear All Questions
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Delete all <strong>{questions.length} questions</strong> for <strong>{lesson.title}</strong>?
-              Student attempt history will also be removed. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleClearAll}
-              disabled={deleting}
-              className="bg-danger hover:bg-danger/90 text-white"
-            >
-              {deleting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Clear All
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    <Button size="sm" variant="ghost" onClick={onClick}
+      title={count ? `View and edit (${count})` : "None yet: open to upload"}
+      className={cn(
+        "h-7 px-2 text-xs gap-1.5 border",
+        count ? "border-primary/30 bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary"
+              : "border-dashed border-border text-muted-foreground hover:text-foreground"
+      )}>
+      <Icon className="h-3 w-3" />{label}<span className="tabular-nums">{count}</span>
+    </Button>
   )
 }
 
@@ -1149,6 +853,7 @@ export default function CoursesPage() {
   const [courses, setCourses]             = useState<CourseRow[]>([])
   const [loading, setLoading]             = useState(true)
   const [selectedId, setSelectedId]       = useState<string | null>(null)
+  const [search, setSearch]               = useState("")
   const [expandedLevels, setExpandedLevels] = useState<Set<number>>(new Set())
 
   // Modals
@@ -1163,17 +868,17 @@ export default function CoursesPage() {
 
   const [deleting, setDeleting]           = useState(false)
 
-  // MCQ modals
-  const [mcqManage, setMcqManage]         = useState<LessonRow | null>(null)
+  // Question list (MCQs of a lesson, assignment of a level) and the uploads opened from it
+  const [questions, setQuestions]         = useState<QuestionSource | null>(null)
   const [mcqUpload, setMcqUpload]         = useState<LessonRow | null>(null)
 
-  // Assignment upload modal
   const [assignmentUpload, setAssignmentUpload] = useState<LevelRow | null>(null)
 
   const fetchCourses = useCallback(async () => {
     try {
       const res = await api.get("/super-admin/courses?manage=true")
       setCourses(res.data)
+      return res.data as CourseRow[]
     } catch {
       toast.error("Failed to load courses")
     } finally {
@@ -1181,9 +886,21 @@ export default function CoursesPage() {
     }
   }, [])
 
-  useEffect(() => { fetchCourses() }, [fetchCourses])
+  const selectCourse = (course: CourseRow) => {
+    setSelectedId(course.id)
+    setExpandedLevels(new Set(course.levels.slice(0, 1).map(l => l.id)))
+  }
+
+  useEffect(() => {
+    fetchCourses().then(list => {
+      // Small screens show the list first, then one course at a time
+      if (list?.length && window.matchMedia("(min-width: 1024px)").matches) selectCourse(list[0])
+    })
+  }, [fetchCourses])
 
   const selected = courses.find(c => c.id === selectedId) ?? null
+  const needle = search.trim().toLowerCase()
+  const shownCourses = courses.filter(c => `${c.title} ${c.id}`.toLowerCase().includes(needle))
 
   const toggleLevel = (id: number) => setExpandedLevels(prev => {
     const next = new Set(prev)
@@ -1323,14 +1040,14 @@ export default function CoursesPage() {
   // ── Render ───────────────────────────────────────────────────────────────────
 
   return (
-    <div className="space-y-6">
+    // From lg up the page is exactly one screen high (the layout pads it by 4rem):
+    // the course list and the open course scroll on their own.
+    <div className="flex flex-col gap-4 lg:h-[calc(100dvh-4rem)]">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className={cn("items-center justify-between gap-4 flex-shrink-0", selected ? "hidden lg:flex" : "flex")}>
         <div>
-          <h1 className="text-3xl font-bold font-serif text-foreground">Courses</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Manage course structure — levels and lessons. Content files live in <code className="text-primary text-xs">frontend/content/courses/</code>
-          </p>
+          <h1 className="text-2xl font-bold font-serif text-foreground">Courses</h1>
+          <p className="text-muted-foreground mt-0.5 text-sm">Levels, lessons, MCQs and assignments</p>
         </div>
         <Button onClick={() => setCourseModal("create")} className="bg-primary text-primary-foreground">
           <Plus className="h-4 w-4 mr-2" />New Course
@@ -1338,8 +1055,9 @@ export default function CoursesPage() {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {[1,2,3].map(i => <Skeleton key={i} className="h-32 rounded-xl" />)}
+        <div className="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] gap-4 flex-1 min-h-0">
+          <Skeleton className="h-64 lg:h-full rounded-xl" />
+          <Skeleton className="h-64 lg:h-full rounded-xl" />
         </div>
       ) : courses.length === 0 ? (
         <GlassCard className="p-12 text-center">
@@ -1347,313 +1065,222 @@ export default function CoursesPage() {
           <p className="text-muted-foreground">No courses yet. Create your first course.</p>
         </GlassCard>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[20rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] gap-4 flex-1 min-h-0">
 
           {/* ── Course list ─────────────────────────────────────── */}
-          <div className="space-y-2">
-            {courses.map(course => (
-              <motion.div key={course.id} layout>
-                <GlassCard
+          <GlassCard className={cn("p-0 flex-col overflow-hidden min-h-0", selected ? "hidden lg:flex" : "flex")}>
+            <div className="p-3 border-b border-border flex-shrink-0">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input placeholder={`Search ${courses.length} courses…`} aria-label="Search courses"
+                  className="pl-9 h-9 bg-secondary/50" value={search} onChange={e => setSearch(e.target.value)} />
+              </div>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-0.5">
+              {shownCourses.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-8">No course matches your search</p>
+              )}
+              {shownCourses.map(course => (
+                <button
+                  key={course.id}
+                  type="button"
+                  aria-current={selectedId === course.id}
+                  onClick={() => selectCourse(course)}
                   className={cn(
-                    "p-4 cursor-pointer transition-all border",
-                    selectedId === course.id
-                      ? "border-primary/60 bg-primary/5"
-                      : "border-border hover:border-border/80 hover:bg-white/[0.03]"
+                    "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors",
+                    selectedId === course.id ? "bg-primary/10" : "hover:bg-secondary/60"
                   )}
-                  onClick={() => {
-                    setSelectedId(selectedId === course.id ? null : course.id)
-                    setExpandedLevels(new Set())
-                  }}
                 >
-                  <div className="flex items-start gap-3">
-                    <div className={cn("w-9 h-9 rounded-lg bg-white/5 flex items-center justify-center flex-shrink-0", course.icon_color)}>
-                      <BookOpen className="h-4 w-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-semibold text-foreground truncate">{course.title}</p>
-                        <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0", difficultyColor[course.difficulty])}>
-                          {course.difficulty}
-                        </Badge>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground font-mono mt-0.5">{course.id}</p>
-                      <div className="flex items-center gap-3 mt-1.5">
-                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <Layers className="h-3 w-3" />{course.level_count} levels
-                        </span>
-                        <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                          <FileText className="h-3 w-3" />{course.lesson_count} lessons
-                        </span>
-                      </div>
-                    </div>
-                    <ChevronRight className={cn("h-4 w-4 text-muted-foreground flex-shrink-0 transition-transform", selectedId === course.id && "rotate-90")} />
-                  </div>
-                </GlassCard>
-              </motion.div>
-            ))}
-          </div>
+                  <BookOpen className={cn("h-4 w-4 flex-shrink-0", course.icon_color)} />
+                  <span className="flex-1 min-w-0">
+                    <span className={cn("block text-sm font-medium truncate", selectedId === course.id ? "text-primary" : "text-foreground")}>
+                      {course.title}
+                    </span>
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      {course.difficulty} · {course.level_count} levels · {course.lesson_count} lessons
+                    </span>
+                  </span>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0 lg:hidden" />
+                </button>
+              ))}
+            </div>
+          </GlassCard>
 
           {/* ── Course detail ────────────────────────────────────── */}
-          <div className="lg:col-span-2">
-            <AnimatePresence mode="wait">
-              {selected ? (
-                <motion.div
-                  key={selected.id}
-                  initial={{ opacity: 0, x: 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -12 }}
-                  transition={{ duration: 0.18 }}
-                  className="space-y-4"
-                >
-                  {/* Course header */}
-                  <GlassCard className="p-5 border border-border">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <div className={cn("w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center", selected.icon_color)}>
-                          <BookOpen className="h-5 w-5" />
-                        </div>
-                        <div>
-                          <h2 className="text-lg font-bold font-serif text-foreground">{selected.title}</h2>
-                          <p className="text-xs text-muted-foreground font-mono">{selected.id}</p>
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline" className="border-border h-8"
-                          onClick={() => setCourseModal(selected)}>
-                          <Pencil className="h-3.5 w-3.5 mr-1.5" />Edit
-                        </Button>
-                        {canDelete && (
-                          <Button size="sm" variant="outline"
-                            className="border-danger/30 text-danger hover:bg-danger/10 h-8"
-                            onClick={() => setDeleteCourse(selected)}>
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-
+          {selected ? (
+            <GlassCard className="p-0 flex flex-col overflow-hidden min-h-0">
+              {/* Course header: stays in place while the levels scroll */}
+              <div className="px-4 sm:px-5 py-4 border-b border-border flex-shrink-0">
+                <button type="button" onClick={() => setSelectedId(null)}
+                  className="lg:hidden flex items-center gap-1 text-xs text-muted-foreground mb-3">
+                  <ChevronRight className="h-3.5 w-3.5 rotate-180" />All courses
+                </button>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-bold font-serif text-foreground">{selected.title}</h2>
                     {selected.description && (
-                      <p className="text-sm text-muted-foreground mt-3">{selected.description}</p>
+                      <p className="text-sm text-muted-foreground mt-0.5 line-clamp-2" title={selected.description}>{selected.description}</p>
                     )}
+                  </div>
+                  <div className="flex gap-2 flex-shrink-0">
+                    <Button size="sm" variant="outline" className="border-border h-8"
+                      onClick={() => setLevelModal({ courseId: selected.id })}>
+                      <Plus className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">Add Level</span>
+                    </Button>
+                    <Button size="sm" variant="outline" className="border-border h-8"
+                      onClick={() => setCourseModal(selected)}>
+                      <Pencil className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">Edit</span>
+                    </Button>
+                    {canDelete && (
+                      <Button size="sm" variant="outline" aria-label="Delete course" title="Delete course"
+                        className="border-danger/30 text-danger hover:bg-danger/10 h-8"
+                        onClick={() => setDeleteCourse(selected)}>
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-3">
+                  <Badge variant="outline" className={cn("text-xs", difficultyColor[selected.difficulty])}>{selected.difficulty}</Badge>
+                  <Badge variant="outline" className="text-xs border-border text-muted-foreground">{selected.category}</Badge>
+                  <Badge variant="outline" className="text-xs border-border text-muted-foreground">
+                    <Star className="h-3 w-3 mr-1" />{selected.points_per_lesson} pts/lesson
+                  </Badge>
+                  {selected.prerequisite_id && (
+                    <Badge variant="outline" className="text-xs border-warning/30 text-warning">Requires: {selected.prerequisite_id}</Badge>
+                  )}
+                  <code className="text-[11px] text-muted-foreground break-all" title="Content file">content/courses/{selected.id}.ts</code>
+                </div>
+              </div>
 
-                    <div className="flex flex-wrap gap-2 mt-3">
-                      <Badge variant="outline" className={cn("text-xs", difficultyColor[selected.difficulty])}>
-                        {selected.difficulty}
-                      </Badge>
-                      <Badge variant="outline" className="text-xs border-border text-muted-foreground">
-                        {selected.category}
-                      </Badge>
-                      <Badge variant="outline" className="text-xs border-border text-muted-foreground">
-                        <Star className="h-3 w-3 mr-1" />{selected.points_per_lesson} pts/lesson
-                      </Badge>
-                      {selected.prerequisite_id && (
-                        <Badge variant="outline" className="text-xs border-warning/30 text-warning">
-                          Requires: {selected.prerequisite_id}
-                        </Badge>
+              {/* Levels & lessons */}
+              <div key={selected.id} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-4 space-y-3">
+                {selected.levels.length === 0 ? (
+                  <div className="py-12 text-center">
+                    <Layers className="h-7 w-7 text-muted-foreground mx-auto mb-2" />
+                    <p className="text-sm text-muted-foreground">No levels yet. Add the first one to start.</p>
+                  </div>
+                ) : selected.levels.map(level => {
+                  const open = expandedLevels.has(level.id)
+                  return (
+                    <div key={level.id} className="rounded-lg border border-border overflow-hidden">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 bg-secondary/40">
+                        <button type="button" aria-expanded={open} onClick={() => toggleLevel(level.id)}
+                          className="flex items-center gap-2 flex-1 min-w-40 text-left py-1">
+                          <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform flex-shrink-0", !open && "-rotate-90")} />
+                          <span className="min-w-0">
+                            <span className="text-sm font-semibold text-foreground">{level.name}</span>
+                            <span className="text-xs text-muted-foreground ml-2 whitespace-nowrap">
+                              {level.lesson_count} lesson{level.lesson_count !== 1 ? "s" : ""}
+                            </span>
+                            {level.description && (
+                              <span className="block text-xs text-muted-foreground truncate">{level.description}</span>
+                            )}
+                          </span>
+                        </button>
+                        <div className="flex items-center gap-1 ml-auto">
+                          <QuestionsButton icon={FileText} label="Assignment" count={level.assignment_count ?? 0}
+                            onClick={() => setQuestions({ kind: "assignment", id: level.id, title: `${selected.title} · ${level.name}` })} />
+                          <Button size="sm" variant="ghost" aria-label={`Edit ${level.name}`} title="Edit level"
+                            className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                            onClick={() => setLevelModal({ courseId: selected.id, level })}>
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          {canDelete && (
+                            <Button size="sm" variant="ghost" aria-label={`Delete ${level.name}`} title="Delete level"
+                              className="h-7 w-7 p-0 text-muted-foreground hover:text-danger"
+                              onClick={() => setDeleteLevel({ courseId: selected.id, level })}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+
+                      {open && (
+                        <div className="border-t border-border divide-y divide-border/50">
+                          {level.lessons.length === 0 && (
+                            <p className="px-4 py-3 text-xs text-muted-foreground">No lessons yet.</p>
+                          )}
+                          {level.lessons.map(lesson => (
+                            <div key={lesson.id} className="flex items-center gap-2 sm:gap-3 pl-3 sm:pl-4 pr-3 py-1.5 hover:bg-secondary/30">
+                              <span className="text-xs text-muted-foreground w-5 text-right flex-shrink-0">{lesson.order}</span>
+                              <span className="flex-1 min-w-0 text-sm text-foreground sm:truncate" title={lesson.title}>{lesson.title}</span>
+                              <span className="hidden sm:flex items-center gap-3 text-xs text-muted-foreground flex-shrink-0">
+                                <span className="flex items-center gap-1" title="Duration"><Clock className="h-3 w-3" />{lesson.duration_mins}m</span>
+                                <span className="flex items-center gap-1" title="Points"><Star className="h-3 w-3" />{lesson.points}</span>
+                              </span>
+                              <div className="flex items-center gap-1 flex-shrink-0">
+                                <QuestionsButton icon={Brain} label="MCQ" count={lesson.mcq_count}
+                                  onClick={() => setQuestions({ kind: "mcq", id: lesson.id, title: lesson.title })} />
+                                <Button size="sm" variant="ghost" aria-label={`Edit ${lesson.title}`} title="Edit lesson"
+                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
+                                  onClick={() => setLessonModal({ courseId: selected.id, levelId: level.id, lesson })}>
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                {canDelete && (
+                                  <Button size="sm" variant="ghost" aria-label={`Delete ${lesson.title}`} title="Delete lesson"
+                                    className="h-7 w-7 p-0 text-muted-foreground hover:text-danger"
+                                    onClick={() => setDeleteLesson({ courseId: selected.id, lesson })}>
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                          <div className="px-3 py-1.5">
+                            <Button size="sm" variant="ghost"
+                              className="h-7 text-xs text-primary hover:text-primary hover:bg-primary/10"
+                              onClick={() => setLessonModal({ courseId: selected.id, levelId: level.id })}>
+                              <Plus className="h-3 w-3 mr-1" />Add Lesson
+                            </Button>
+                          </div>
+                        </div>
                       )}
                     </div>
-
-                    <div className="mt-3 px-3 py-2 rounded-lg bg-primary/5 border border-primary/20 flex items-center gap-2">
-                      <FileText className="h-3.5 w-3.5 text-primary flex-shrink-0" />
-                      <p className="text-[11px] text-muted-foreground">
-                        Content file: <code className="text-primary">frontend/content/courses/{selected.id}.ts</code>
-                      </p>
-                    </div>
-                  </GlassCard>
-
-                  {/* Levels & Lessons */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold text-foreground">Levels & Lessons</h3>
-                      <Button size="sm" variant="outline" className="border-border h-7 text-xs"
-                        onClick={() => setLevelModal({ courseId: selected.id })}>
-                        <Plus className="h-3 w-3 mr-1" />Add Level
-                      </Button>
-                    </div>
-
-                    {selected.levels.length === 0 ? (
-                      <GlassCard className="p-6 text-center border border-dashed border-border">
-                        <Layers className="h-7 w-7 text-muted-foreground mx-auto mb-2" />
-                        <p className="text-sm text-muted-foreground">No levels yet.</p>
-                        <Button size="sm" className="mt-3 bg-primary text-primary-foreground text-xs"
-                          onClick={() => setLevelModal({ courseId: selected.id })}>
-                          <Plus className="h-3 w-3 mr-1" />Add First Level
-                        </Button>
-                      </GlassCard>
-                    ) : (
-                      selected.levels.map(level => (
-                        <GlassCard key={level.id} className="border border-border overflow-hidden">
-                          {/* Level header */}
-                          <div
-                            className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
-                            onClick={() => toggleLevel(level.id)}
-                          >
-                            <ChevronDown className={cn(
-                              "h-4 w-4 text-muted-foreground transition-transform flex-shrink-0",
-                              !expandedLevels.has(level.id) && "-rotate-90"
-                            )} />
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-foreground">{level.name}</span>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {level.lesson_count} lesson{level.lesson_count !== 1 ? "s" : ""}
-                                </span>
-                              </div>
-                              {level.description && (
-                                <p className="text-xs text-muted-foreground truncate">{level.description}</p>
-                              )}
-                            </div>
-                            <div className="flex gap-1" onClick={e => e.stopPropagation()}>
-                              <Button size="sm" variant="ghost"
-                                className="h-7 px-2 text-[11px] text-muted-foreground hover:text-warning gap-1"
-                                title="Upload Assignments"
-                                onClick={() => setAssignmentUpload(level)}>
-                                <Upload className="h-3 w-3" />
-                                <span className="hidden sm:inline">Assignments</span>
-                              </Button>
-                              <Button size="sm" variant="ghost"
-                                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
-                                onClick={() => setLevelModal({ courseId: selected.id, level })}>
-                                <Pencil className="h-3 w-3" />
-                              </Button>
-                              {canDelete && (
-                                <Button size="sm" variant="ghost"
-                                  className="h-7 w-7 p-0 text-muted-foreground hover:text-danger"
-                                  onClick={() => setDeleteLevel({ courseId: selected.id, level })}>
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Lessons list */}
-                          <AnimatePresence>
-                            {expandedLevels.has(level.id) && (
-                              <motion.div
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: "auto", opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                transition={{ duration: 0.2 }}
-                                className="overflow-hidden border-t border-border"
-                              >
-                                {level.lessons.length === 0 ? (
-                                  <div className="px-4 py-3 text-xs text-muted-foreground">
-                                    No lessons yet.
-                                  </div>
-                                ) : (
-                                  level.lessons.map((lesson, idx) => (
-                                    <div
-                                      key={lesson.id}
-                                      className={cn(
-                                        "flex items-center gap-3 px-4 py-2.5 group",
-                                        idx !== level.lessons.length - 1 && "border-b border-border/50"
-                                      )}
-                                    >
-                                      <span className="text-[11px] text-muted-foreground w-5 text-right flex-shrink-0">
-                                        {lesson.order}
-                                      </span>
-                                      <span className="flex-1 text-sm text-foreground truncate">{lesson.title}</span>
-                                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground flex-shrink-0">
-                                        <span className="flex items-center gap-1">
-                                          <Clock className="h-3 w-3" />{lesson.duration_mins}m
-                                        </span>
-                                        <span className="flex items-center gap-1">
-                                          <Star className="h-3 w-3" />{lesson.points}
-                                        </span>
-                                      </div>
-                                      {/* MCQ count badge — always visible when > 0 */}
-                                      {lesson.mcq_count > 0 && (
-                                        <button
-                                          onClick={() => setMcqManage(lesson)}
-                                          className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-coding/15 border border-coding/30 text-[10px] text-coding hover:bg-coding/25 transition-colors flex-shrink-0"
-                                        >
-                                          <Brain className="h-3 w-3" />
-                                          {lesson.mcq_count} MCQ
-                                        </button>
-                                      )}
-                                      {/* Action buttons — appear on hover */}
-                                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
-                                        <Button size="sm" variant="ghost"
-                                          className="h-6 w-6 p-0 text-muted-foreground hover:text-coding"
-                                          title="Upload MCQ"
-                                          onClick={() => setMcqUpload(lesson)}>
-                                          <Upload className="h-3 w-3" />
-                                        </Button>
-                                        <Button size="sm" variant="ghost"
-                                          className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                                          onClick={() => setLessonModal({
-                                            courseId: selected.id,
-                                            levelId: level.id,
-                                            lesson,
-                                          })}>
-                                          <Pencil className="h-3 w-3" />
-                                        </Button>
-                                        {canDelete && (
-                                          <Button size="sm" variant="ghost"
-                                            className="h-6 w-6 p-0 text-muted-foreground hover:text-danger"
-                                            onClick={() => setDeleteLesson({ courseId: selected.id, lesson })}>
-                                            <Trash2 className="h-3 w-3" />
-                                          </Button>
-                                        )}
-                                      </div>
-                                    </div>
-                                  ))
-                                )}
-                                <div className="px-4 py-2.5 border-t border-border/50">
-                                  <Button size="sm" variant="ghost"
-                                    className="h-7 text-xs text-primary hover:text-primary hover:bg-primary/10"
-                                    onClick={() => setLessonModal({ courseId: selected.id, levelId: level.id })}>
-                                    <Plus className="h-3 w-3 mr-1" />Add Lesson
-                                  </Button>
-                                </div>
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </GlassCard>
-                      ))
-                    )}
-                  </div>
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="empty"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="h-64 flex items-center justify-center"
-                >
-                  <div className="text-center">
-                    <ChevronRight className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                    <p className="text-sm text-muted-foreground">Select a course to manage its structure</p>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+                  )
+                })}
+              </div>
+            </GlassCard>
+          ) : (
+            <GlassCard className="hidden lg:flex items-center justify-center">
+              <p className="text-sm text-muted-foreground">Select a course to manage it</p>
+            </GlassCard>
+          )}
         </div>
       )}
 
       {/* ── Modals ────────────────────────────────────────────────────────── */}
-      {/* ── MCQ Panels ───────────────────────────────────────────────────────── */}
+      {/* ── Questions ── */}
       <AnimatePresence>
-        {mcqManage && (
-          <MCQManagePanel
-            lesson={mcqManage}
-            onClose={() => setMcqManage(null)}
-            onUploadClick={() => { setMcqUpload(mcqManage); setMcqManage(null) }}
+        {questions && (
+          <CourseQuestionsPanel
+            key="questions"
+            source={questions}
+            onClose={() => setQuestions(null)}
+            onUploadClick={() => {
+              if (questions.kind === "mcq") {
+                setMcqUpload(selected?.levels.flatMap(l => l.lessons).find(l => l.id === questions.id) ?? null)
+              } else {
+                setAssignmentUpload(selected?.levels.find(l => l.id === questions.id) ?? null)
+              }
+              setQuestions(null)
+            }}
             onChanged={fetchCourses}
           />
         )}
         {mcqUpload && (
           <MCQUploadModal
+            key="mcq-upload"
             lesson={mcqUpload}
-            onClose={() => setMcqUpload(null)}
+            onClose={() => { setQuestions({ kind: "mcq", id: mcqUpload.id, title: mcqUpload.title }); setMcqUpload(null) }}
             onSuccess={() => fetchCourses()}
           />
         )}
         {assignmentUpload && (
           <AssignmentUploadModal
+            key="assignment-upload"
             level={assignmentUpload}
-            onClose={() => setAssignmentUpload(null)}
+            onClose={() => { setQuestions({ kind: "assignment", id: assignmentUpload.id, title: assignmentUpload.name }); setAssignmentUpload(null) }}
             onSuccess={() => fetchCourses()}
           />
         )}

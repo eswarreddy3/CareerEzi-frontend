@@ -1,10 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { ExamTargets } from "@/lib/exams"
-import api from "@/lib/api"
+import { useGet, type ExamTargets } from "@/lib/exams"
 
 interface Group { branch: string | null; section: string | null; passout_year: number | null; students: number }
 
@@ -25,14 +24,10 @@ const unique = <T,>(values: (T | null)[]) => [...new Set(values.filter((v): v is
 /** Which students get the exam: by branch, section and passout year. Nothing ticked = everyone. */
 export function AudiencePicker({ collegeId, value, onChange, onCount }: {
   collegeId: number; value: ExamTargets; onChange: (t: ExamTargets) => void
-  /** How many students match now */
-  onCount?: (students: number) => void
+  /** How many students match now; null when the students could not be loaded */
+  onCount?: (students: number | null) => void
 }) {
-  const [groups, setGroups] = useState<Group[] | null>(null)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    api.get(`/exam-manage/colleges/${collegeId}/audience`).then((r) => setGroups(r.data)).catch(() => setFailed(true))
-  }, [collegeId])
+  const { data: groups, failed, reload } = useGet<Group[]>(`/exam-manage/colleges/${collegeId}/audience`)
 
   const { branches, passout_years: years } = value
   const inYears = (groups ?? []).filter((g) => !years.length || (g.passout_year !== null && years.includes(g.passout_year)))
@@ -41,9 +36,9 @@ export function AudiencePicker({ collegeId, value, onChange, onCount }: {
     || (g.branch !== null && g.branch in branches && (branches[g.branch] === null || (g.section !== null && branches[g.branch]!.includes(g.section)))))
 
   const students = groups && count(matching)
-  useEffect(() => { if (students !== null) onCount?.(students) }, [students, onCount])
+  useEffect(() => { if (students !== null || failed) onCount?.(students) }, [students, failed, onCount])
 
-  if (failed) return <p className="text-sm text-muted-foreground">Could not load the college&apos;s students. Reload the page to try again.</p>
+  if (failed) return <p className="text-sm text-muted-foreground">Could not load the college&apos;s students. <button type="button" className="text-primary underline" onClick={reload}>Try again</button></p>
   if (!groups) return <Skeleton className="h-40" />
 
   const setBranch = (name: string, sections: string[] | null | undefined) => {
