@@ -73,7 +73,7 @@ export function ExamEditor() {
   const load = useCallback(() => {
     setLoadError(null)
     api.get(`/exam-manage/exams/${id}`)
-      .then((r) => show(r.data))
+      .then((r) => { show(r.data); setNotify(r.data.email_on) })
       .catch((err) => setLoadError(err?.response?.status === 404 ? "This exam no longer exists." : "Could not load the exam."))
   }, [id])
   useEffect(load, [load])
@@ -112,6 +112,11 @@ export function ExamEditor() {
   const totals = paperTotals(exam)
   const set = (patch: Partial<ExamDetail>) => setExam((e) => e && { ...e, ...patch })
 
+  /** `emailing`: whether students are being emailed about it; undefined when they don't have to be. */
+  const said = (done: string, emailing?: boolean) => emailing === false
+    ? toast.warning(done, { description: "But the emails to the students could not be sent. Please tell them yourself." })
+    : toast.success(done, { description: emailing ? "Emails are being sent to the students" : undefined })
+
   /** Any request that answers with the whole exam. The new version, or null when it failed. */
   const send = async (request: Promise<{ data: ExamDetail }>) => {
     setConfirm(null)
@@ -135,9 +140,9 @@ export function ExamEditor() {
     }
   }
   const run = async (request: Promise<{ data: ExamDetail }>, done: string) => {
-    const worked = !!(await send(request))
-    if (worked) toast.success(done)
-    return worked
+    const data = await send(request)
+    if (data) said(done, data.emailing)
+    return !!data
   }
   const put = () => api.put(`/exam-manage/exams/${id}`, toBody(exam))
   const setStatus = (status: "draft" | "cancelled", done: string) =>
@@ -145,8 +150,8 @@ export function ExamEditor() {
   const remove = async () => {
     setConfirm(null)
     try {
-      await api.delete(`/exam-manage/exams/${id}`)
-      toast.success("Exam deleted")
+      const { data } = await api.delete<{ emailing?: boolean }>(`/exam-manage/exams/${id}`)
+      said("Exam deleted", data.emailing)
       router.push(LIST)
     } catch (err) {
       toast.error(errorText(err, "Could not delete the exam"))
@@ -166,14 +171,8 @@ export function ExamEditor() {
     if (!e) return
     setConfirm({
       title: "Schedule exam?", label: "Schedule", tone: "success",
-      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${opens && opens <= Date.now() ? "now" : formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}. Once it opens, it can't be edited. ${notify ? "They will also get an email about it." : "No email will be sent."}`,
-      run: async () => {
-        const done = await send(api.post(`/exam-manage/exams/${id}/status`, { status: "scheduled", version: e.version, notify_students: notify }))
-        if (!done) return
-        setNotify(false)
-        if (notify && !done.emailing) toast.warning("Exam scheduled, but the emails could not be sent")
-        else toast.success("Exam scheduled", { description: notify ? "Emails are being sent to the students" : undefined })
-      },
+      text: `${e.invited} ${e.invited === 1 ? "student" : "students"} of ${e.college.name} will see it now, and can start from ${opens && opens <= Date.now() ? "now" : formatWhen(e.starts_at)} to ${formatWhen(e.ends_at)}. Once it opens, it can't be edited. ${notify ? "They get an email now, a reminder an hour before it opens, and another email if the time changes or it is cancelled." : "No email will be sent."}`,
+      run: () => run(api.post(`/exam-manage/exams/${id}/status`, { status: "scheduled", version: e.version, notify_students: notify }), "Exam scheduled"),
     })
   }
 
@@ -243,6 +242,7 @@ export function ExamEditor() {
             ))}
           </div>}
           {editable && opens && opens <= Date.now() && <p className="text-sm text-warning">The opening time has passed, so the exam opens as soon as you {scheduled ? "save" : "schedule it"}. It can&apos;t be edited after that.</p>}
+          {scheduled && editable && saved.email_on && <p className="text-sm text-soft-foreground">Students get an email when you save a new time.</p>}
           <p className="text-xs text-muted-foreground">The closing time is the last moment to start. Everyone who started by then still gets the full {totals.minutes ?? ""} minutes.</p>
         </fieldset>
       ),
@@ -268,13 +268,14 @@ export function ExamEditor() {
             </div>
             <p className="text-sm text-muted-foreground">
               {[saved.type?.name, saved.college.name].filter(Boolean).join(" · ")}
+              {scheduled && saved.phase !== "ended" && saved.email_on && " · email updates on"}
               {started && ` · ${saved.started} of ${saved.invited} started, ${saved.finished} finished`}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             {may.control && !scheduled && !started && (
               <Button variant="ghost" className="text-danger" disabled={busy} onClick={() => setConfirm({
-                title: "Delete exam?", text: `"${saved.title}" will be deleted. The paper it came from stays.`, label: "Delete", tone: "danger", run: remove,
+                title: "Delete exam?", text: `"${saved.title}" will be deleted. The paper it came from stays.${saved.email_on && closes && closes > Date.now() ? " Students got an email about this exam, so they will get one that it is cancelled." : ""}`, label: "Delete", tone: "danger", run: remove,
               })}>Delete</Button>
             )}
             <Button variant="outline" className="border-border" disabled={dirty} title={dirty ? "Save first" : undefined}
@@ -282,13 +283,13 @@ export function ExamEditor() {
             {may.control && scheduled && !started && (
               <>
                 <Button variant="outline" className="border-border" disabled={busy || dirty} onClick={() => setConfirm({
-                  title: "Cancel exam?", text: "Students no longer see it. You can restore it as a draft.", label: "Cancel exam", tone: "danger",
+                  title: "Cancel exam?", text: `Students no longer see it${saved.email_on && saved.phase !== "ended" ? " and get an email that it is cancelled" : ""}. You can restore it as a draft.`, label: "Cancel exam", tone: "danger",
                   run: () => setStatus("cancelled", "Exam cancelled"),
                 })}>Cancel exam</Button>
                 {saved.phase !== "ended" && <Button variant="outline" className="border-border" disabled={busy || dirty} title="Hide it from students while you work on it"
                   onClick={() => (opened ? setConfirm({
                     title: "Take the exam back?", label: "Back to draft", tone: "warning",
-                    text: "The exam is open now. Nobody has started, so it can be hidden from students while you change it. Schedule it again when it is ready.",
+                    text: "The exam is open now. Nobody has started, so it can be hidden from students while you change it. No email is sent about this. Schedule it again when it is ready.",
                     run: () => setStatus("draft", "Exam is a draft again"),
                   }) : setStatus("draft", "Exam is a draft again"))}>Back to draft</Button>}
               </>
@@ -399,7 +400,7 @@ export function ExamEditor() {
                     </ul>
                   ) : <p className="text-sm text-muted-foreground">{steps[1].line} of {saved.college.name}, {steps[2].line}. Students see the exam once you schedule it.</p>}
                 </div>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
                   <button type="button" role="switch" aria-checked={notify} disabled={busy} onClick={() => setNotify((v) => !v)}
                     className={cn("flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2 text-sm font-medium transition-all",
                       notify ? "border-warning/40 bg-warning/15 text-warning" : "border-border text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
@@ -413,6 +414,7 @@ export function ExamEditor() {
                   </button>
                   <Button size="lg" disabled={busy || missing.length > 0 || students === null} onClick={schedule}>Schedule exam</Button>
                 </div>
+                {notify && <p className="text-xs text-muted-foreground">An email now, a reminder an hour before it opens, and one if the time changes or the exam is cancelled.</p>}
               </GlassCard>
             )}
           </div>

@@ -29,7 +29,7 @@ function ClosingTime({ exam, busy, run, ask }: { exam: ExamDetail; busy: boolean
         <Button variant="outline" className="border-border" disabled={busy || !wanted || closes === toLocalInput(exam.ends_at)}
           onClick={() => ask({
             title: "Change the closing time?", label: "Change", tone: "warning",
-            text: `The last moment to start moves from ${formatWhen(exam.ends_at)} to ${formatWhen(wanted)}. Students who are writing keep their time. The change is noted below.`,
+            text: `The last moment to start moves from ${formatWhen(exam.ends_at)} to ${formatWhen(wanted)}. Students who are writing keep their time. The change is noted below.${exam.email_on ? " Students who have not started get an email." : ""}`,
             run: () => run(api.patch(`/exam-manage/exams/${exam.id}/window`, { ends_at: wanted, version: exam.version }), "Closing time changed"),
           })}>Change</Button>
       </div>

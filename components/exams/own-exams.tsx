@@ -6,6 +6,7 @@ import { FileCheck2, Loader2, Plus } from "lucide-react"
 import { AdminHero } from "@/components/admin-stat-card"
 import { GlassCard } from "@/components/glass-card"
 import { ExamTabs, type ExamTab } from "@/components/exams/exam-tabs"
+import { ExamProgress } from "@/components/exams/exam-progress"
 import { ExamsTab } from "@/components/exams/exams-tab"
 import { PaperLibrary } from "@/components/exams/paper-library"
 import { PapersList } from "@/components/exams/papers-tab"
@@ -23,6 +24,8 @@ export function OwnExams({ subtitle, results }: { subtitle: string; results?: Re
     ...(results ? [{ key: "results", label: "All exams and results", body: results }] : []),
     // Kept after the permission is taken away: an exam already scheduled still needs looking after
     ...(meta && (meta.colleges.length || meta.has_exams) ? [{ key: "exams", label: results ? "Conduct exams" : "Exams", body: <ExamsTab /> }] : []),
+    // Colleges and HODs always have it; a vendor once there are exams of theirs
+    ...(results || meta?.has_exams ? [{ key: "progress", label: "Progress", body: <ExamProgress examLink={(id) => `${base}/${results ? id : `conduct/${id}/results`}`} /> }] : []),
     ...(meta?.colleges.length ? [{ key: "library", label: "Papers", body: <PaperLibrary meta={meta} figures /> }] : []),
     ...(meta?.own_papers ? [{ key: "papers", label: "My papers", body: <PapersList /> }] : []),
   ]

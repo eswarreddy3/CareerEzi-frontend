@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "next/navigation"
 import { motion, useReducedMotion } from "framer-motion"
-import { BarChart3, CalendarClock, HelpCircle, Library, NotebookPen, type LucideIcon } from "lucide-react"
+import { BarChart3, CalendarClock, HelpCircle, Library, LineChart, NotebookPen, type LucideIcon } from "lucide-react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CodingTab } from "@/components/exams/coding-tab"
 import { PassagesTab } from "@/components/exams/passages-tab"
@@ -19,7 +19,7 @@ const KINDS = [
 ]
 const isKind = (tab: string | null) => KINDS.some((k) => k.key === tab)
 
-const ICONS: Record<string, LucideIcon> = { results: BarChart3, exams: CalendarClock, library: Library, papers: NotebookPen, bank: HelpCircle }
+const ICONS: Record<string, LucideIcon> = { results: BarChart3, progress: LineChart, exams: CalendarClock, library: Library, papers: NotebookPen, bank: HelpCircle }
 
 export interface ExamTab { key: string; label: string; body: ReactNode }
 

@@ -72,6 +72,16 @@ export interface ExamQuestion {
   papers?: number
   /** How it went in every exam that used it unchanged: totals only (question lists only) */
   quality?: QuestionQuality | null
+  /** The first question of its family, when AI wrote it from another one */
+  variant_of_id?: number | null
+  // Question lists only:
+  /** Written by AI and not approved yet: no paper can use it */
+  is_draft?: boolean
+  source?: "human" | "ai"
+  /** AI solved the draft again without its answer. `answer`: the option it found; null for none */
+  ai_check?: { agrees: boolean; answer: number | null; why: string | null; missing?: boolean; edited?: boolean } | null
+  /** AI versions can be made from it */
+  can_vary?: boolean
 }
 
 /** A question or problem in one line. */
@@ -127,6 +137,8 @@ export interface ExamMeta {
   companies: { id: number; name: string }[]
   /** The compiler server is connected: coding problems can be tested */
   compiler_ready: boolean
+  /** May make papers ready and approve AI drafts */
+  can_publish: boolean
 }
 
 export type PaperStatus = "draft" | "ready" | "archived"
@@ -328,7 +340,9 @@ export interface ExamDetail extends ExamSummary {
     see_results: boolean
   }
   version: number
-  /** Only after scheduling with the email switch on: false = the emails could not be started */
+  /** Students get an email when it is scheduled, moved or cancelled, and a reminder */
+  email_on: boolean
+  /** Only right after a change students are emailed about: false = the emails could not be started */
   emailing?: boolean
 }
 

@@ -140,7 +140,7 @@ export default function ExamStartPage() {
     if (exam.settings.full_screen) document.documentElement.requestFullscreen?.().catch(() => {})
     setStarting(true)
     try {
-      await api.post(`/exams/${id}/start`, { ...media.on, events: missing.map((d) => ({ id: `no_${d}`, kind: `no_${d}` })) })
+      await api.post(`/exams/${id}/start`, { ...media.on, agreed, events: missing.map((d) => ({ id: `no_${d}`, kind: `no_${d}` })) })
       router.push(`/exam/${id}`)
     } catch (err) {
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {})

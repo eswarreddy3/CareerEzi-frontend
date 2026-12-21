@@ -34,6 +34,8 @@ interface Row {
   status: "not_started" | "in_progress" | "submitted"
   place: number | null; score: number | null; total: number | null
   sections: { score: number; total: number; correct: number; partial?: number; wrong: number; blank: number }[]
+  /** When they ticked "I agree" to the exam rules; null for exams started before this was saved */
+  agreed_at?: string | null
   started_at: string | null; submitted_at: string | null; submitted_by: "student" | "time" | "tabs" | "staff" | null
   events: Record<string, number>
   /** A program of theirs could not be checked: it has 0 marks until it is run again */
@@ -213,6 +215,7 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
     })),
     { key: "status", header: "Status", render: (r) => (r.offline ? <Badge variant="outline" className="chip chip-warning">Disconnected</Badge>
       : <Badge variant="outline" className={STATUS[r.status].className}>{STATUS[r.status].label}</Badge>) },
+    { key: "agreed", header: "Agreed to the rules", className: "whitespace-nowrap text-xs text-muted-foreground", render: (r) => (r.agreed_at ? formatWhen(r.agreed_at) : "–") },
     { key: "notes", header: "Notes", className: "whitespace-normal min-w-48 text-xs text-muted-foreground", render: (r) => notes(r).join(", ") },
   ]
 

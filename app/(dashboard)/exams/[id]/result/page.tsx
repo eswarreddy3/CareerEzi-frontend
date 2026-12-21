@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AnswerReview, answerKind, type Kind, type ReviewQuestion, type Written } from "@/components/exams/answer-review"
+import { StudyNote, type Note } from "@/components/exams/study-note"
 import { formatWhen, type ExamType, type StudentSection, type Totals } from "@/lib/exams"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
@@ -30,6 +31,8 @@ interface Result {
   /** Among every college that took the same paper; null until enough have */
   standing: { percentile: number; students: number; colleges: number } | null
   plan: Plan
+  /** Their own AI study note; null when it is not offered */
+  note?: Note | null
   review: StudentSection<ReviewQuestion>[] | null
   /** Their essays and spoken answers with the AI's feedback: shown whenever results are open */
   written: Written[]
@@ -218,6 +221,7 @@ export default function ExamResultPage() {
             </GlassCard>
 
             {result.plan && <PlanCard plan={result.plan} />}
+            {result.note && <StudyNote examId={id} first={result.note} />}
 
             {result.review ? wrong > 0 && (
               <Button variant="outline" className="border-border" onClick={() => { setShow("wrong"); setTab("answers") }}>
