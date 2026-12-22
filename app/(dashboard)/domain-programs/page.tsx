@@ -15,6 +15,7 @@ import {
   Cpu, LineChart, Globe, Star, Lock, Loader2,
   CheckCircle2, BookOpen, Zap, Trophy, Target,
   ChevronRight, Briefcase, Sparkles, Play,
+  Heart, PenLine, MessageSquare, Mic, FileText, Users, Rocket,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
@@ -49,6 +50,7 @@ interface DomainDetail { domain: Domain; courses: Course[] }
 // ── Static maps ──────────────────────────────────────────────────────────────
 const iconMap: Record<string, LucideIcon> = {
   Database, Brain, BarChart3, Cpu, LineChart, Globe, Star,
+  Heart, Target, PenLine, MessageSquare, Mic, FileText, Briefcase, Users, Rocket,
 }
 
 const difficultyConfig = {
@@ -68,6 +70,7 @@ const DOMAIN_THEME: Record<string, DomainTheme> = {
   "data-science":     { hex: "#3b82f6", textCls: "text-blue-600 dark:text-blue-400", bgCls: "bg-blue-500/10", borderCls: "border-blue-500/40", glowCss: "rgba(59,130,246,0.25)", gradFrom: "#2563eb", gradVia: "#1d4ed8", gradTo: "#1e3a8a" },
   "machine-learning": { hex: "#8b5cf6", textCls: "text-violet-600 dark:text-violet-400", bgCls: "bg-violet-500/10", borderCls: "border-violet-500/40", glowCss: "rgba(139,92,246,0.25)", gradFrom: "#7c3aed", gradVia: "#6d28d9", gradTo: "#312e81" },
   "web-development":  { hex: "#06b6d4", textCls: "text-cyan-600 dark:text-cyan-400", bgCls: "bg-cyan-500/10", borderCls: "border-cyan-500/40", glowCss: "rgba(6,182,212,0.25)", gradFrom: "#0891b2", gradVia: "#0e7490", gradTo: "#164e63" },
+  "professional-skills": { hex: "#f59e0b", textCls: "text-amber-600 dark:text-amber-400", bgCls: "bg-amber-500/10", borderCls: "border-amber-500/40", glowCss: "rgba(245,158,11,0.25)", gradFrom: "#d97706", gradVia: "#b45309", gradTo: "#7c2d12" },
 }
 
 // Domains created in super-admin that aren't in the map above still get a
@@ -146,6 +149,18 @@ const DOMAIN_META: Record<string, {
     ],
     roles: ["Frontend Developer", "Full Stack Developer", "UI Engineer", "JavaScript Developer"],
     outcome: "Ship a full-stack project as your capstone and walk into interviews with live, working code.",
+  },
+  "professional-skills": {
+    tagline: "The skills that get you hired, and help you do well once you are.",
+    about: "Technical knowledge gets you into the room. How you communicate, present yourself, work with people and handle problems decides what happens next. This path covers the personal, communication, career, leadership and business skills that employers look for in every role and every branch.",
+    bullets: [
+      "Write a resume and LinkedIn profile that recruiters shortlist",
+      "Handle HR, behavioural, technical and group discussion rounds with confidence",
+      "Write and speak clear, professional English at work",
+      "Work in teams, lead projects, and understand how a business runs",
+    ],
+    roles: ["Graduate Trainee", "Business Analyst", "Project Coordinator", "Management Trainee"],
+    outcome: "Complete this path and you'll be ready for placement rounds and for your first months in a professional job.",
   },
 }
 

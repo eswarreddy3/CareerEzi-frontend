@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Lock, Star, ArrowRight, Code, Database, Globe, Terminal, Braces, Server, Loader2, BookOpen, Search, X } from "lucide-react"
+import { Lock, Star, ArrowRight, Code, Database, Globe, Terminal, Braces, Server, Loader2, BookOpen, Search, X, Heart, Target, PenLine, MessageSquare, Mic, FileText, Briefcase, Users, Rocket } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
@@ -35,6 +35,15 @@ const iconMap: Record<string, LucideIcon> = {
   Terminal,
   Braces,
   Server,
+  Heart,
+  Target,
+  PenLine,
+  MessageSquare,
+  Mic,
+  FileText,
+  Briefcase,
+  Users,
+  Rocket,
 }
 
 // Per-course cover themes — rich but desaturated gradients confined to the

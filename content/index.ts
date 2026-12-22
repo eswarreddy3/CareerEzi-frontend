@@ -41,6 +41,15 @@ import agenticWorkflowsLanggraphContent from "./courses/agentic-workflows-langgr
 import agenticAdvancedArchitecturesContent from "./courses/agentic-advanced-architectures"
 import agenticMultiAgentSystemsContent from "./courses/agentic-multi-agent-systems"
 import agenticSecurityEvaluationGuardrailsContent from "./courses/agentic-security-evaluation-guardrails"
+import professionalCommunicationContent from "./courses/professional-communication"
+import businessEnglishWritingContent from "./courses/business-english-writing"
+import selfDevelopmentContent from "./courses/self-development"
+import productivityProblemSolvingContent from "./courses/productivity-problem-solving"
+import leadershipTeamworkContent from "./courses/leadership-teamwork"
+import businessEntrepreneurshipContent from "./courses/business-entrepreneurship"
+import publicSpeakingGdContent from "./courses/public-speaking-gd"
+import resumeLinkedinCareerContent from "./courses/resume-linkedin-career"
+import interviewCorporateReadinessContent from "./courses/interview-corporate-readiness"
 
 const courseContent: Record<string, Record<number, string>> = {
   python: pythonContent,
@@ -76,6 +85,15 @@ const courseContent: Record<string, Record<number, string>> = {
   "agentic-advanced-architectures": agenticAdvancedArchitecturesContent,
   "agentic-multi-agent-systems": agenticMultiAgentSystemsContent,
   "agentic-security-evaluation-guardrails": agenticSecurityEvaluationGuardrailsContent,
+  "professional-communication": professionalCommunicationContent,
+  "business-english-writing": businessEnglishWritingContent,
+  "self-development": selfDevelopmentContent,
+  "productivity-problem-solving": productivityProblemSolvingContent,
+  "leadership-teamwork": leadershipTeamworkContent,
+  "business-entrepreneurship": businessEntrepreneurshipContent,
+  "public-speaking-gd": publicSpeakingGdContent,
+  "resume-linkedin-career": resumeLinkedinCareerContent,
+  "interview-corporate-readiness": interviewCorporateReadinessContent,
 }
 
 export function getLessonContent(courseId: string, lessonOrder: number): string | null {
