@@ -8,6 +8,8 @@ import { Logo } from "@/components/logo"
 import { ThemeToggle } from "@/components/theme-toggle"
 
 interface TopNavProps {
+  /** Landing ink theme: light logo, no theme toggle (the page has one fixed theme) */
+  ink?: boolean
   onScrollTo?: (id: string) => void
 }
 
@@ -21,7 +23,7 @@ const navLinks = [
   { label: "Contact",      id: "contact" },
 ]
 
-export function TopNav({ onScrollTo }: TopNavProps) {
+export function TopNav({ onScrollTo, ink = false }: TopNavProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [activeId, setActiveId] = useState<string>("")
@@ -73,7 +75,7 @@ export function TopNav({ onScrollTo }: TopNavProps) {
               whileTap={{ scale: 0.97 }}
               transition={{ type: "spring", stiffness: 400, damping: 20 }}
             >
-              <Logo size={56} />
+              <Logo size={56} variant={ink ? "ink" : "default"} />
             </motion.div>
           </Link>
 
@@ -135,7 +137,7 @@ export function TopNav({ onScrollTo }: TopNavProps) {
             transition={{ delay: 0.4 }}
             className="hidden md:flex items-center gap-3"
           >
-            <ThemeToggle collapsed />
+            {!ink && <ThemeToggle collapsed />}
             <Link
               href="/login"
               className="px-5 py-2 rounded-xl text-sm font-semibold gradient-bg text-white transition-opacity hover:opacity-90"
@@ -179,9 +181,9 @@ export function TopNav({ onScrollTo }: TopNavProps) {
               className="fixed top-0 right-0 bottom-0 z-[61] w-72 bg-background border-l border-border flex flex-col md:hidden shadow-2xl"
             >
               <div className="flex items-center justify-between px-5 h-16 border-b border-border flex-shrink-0">
-                <Logo size={40} />
+                <Logo size={40} variant={ink ? "ink" : "default"} />
                 <div className="flex items-center gap-2">
-                  <ThemeToggle collapsed />
+                  {!ink && <ThemeToggle collapsed />}
                   <motion.button
                     whileTap={{ scale: 0.9 }}
                     onClick={() => setMenuOpen(false)}

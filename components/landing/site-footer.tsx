@@ -20,7 +20,7 @@ function SectionLink({ id, onScrollTo, children }: {
 }
 
 /** Site-wide public footer — shared by the landing page and /about. */
-export function SiteFooter({ onScrollTo }: { onScrollTo?: (id: string) => void }) {
+export function SiteFooter({ onScrollTo, ink = false }: { onScrollTo?: (id: string) => void; ink?: boolean }) {
   return (
     <footer className="border-t border-border bg-background pt-14 pb-8 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto">
@@ -30,7 +30,7 @@ export function SiteFooter({ onScrollTo }: { onScrollTo?: (id: string) => void }
 
           {/* Brand col */}
           <div className="col-span-2 sm:col-span-4 lg:col-span-2">
-            <div className="mb-4"><Logo size={32} /></div>
+            <div className="mb-4"><Logo size={32} variant={ink ? "ink" : "default"} /></div>
             <p className="text-muted-foreground text-sm leading-relaxed max-w-xs mb-6">
               India's campus placement preparation platform. Structured learning, practice, and community — all in one place.
             </p>

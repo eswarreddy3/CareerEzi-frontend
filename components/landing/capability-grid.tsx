@@ -3,22 +3,21 @@
 /**
  * The full shipped inventory, grouped by who uses it.
  *
- * The bento grid above sells the nine headline features (plus the exams section) with mockups; this
- * section is the completeness proof — every surface that actually exists in the
+ * The sections above sell the headline features; this section is the completeness proof — every surface that actually exists in the
  * app, so an evaluating college can tick boxes instead of guessing. Every entry
  * here maps to a real route.
  */
 
-import { motion } from "framer-motion"
+import { useState } from "react"
+import { AnimatePresence, motion } from "framer-motion"
 import {
   GraduationCap, Building2, ShieldCheck,
   FileText, Terminal, Briefcase, Trophy, Award, UserSquare2,
   ClipboardCheck, CalendarCheck, BarChart3, Users, Bell, MessageSquare,
   Layers, Code2, Globe2, KeyRound,
-  BookOpen, Brain, ScrollText, Building, LineChart, QrCode, IdCard, ListChecks,
+  BookOpen, Brain, ScrollText, Building, LineChart, QrCode, IdCard, ListChecks, Search,
   Library, Mic,
 } from "lucide-react"
-import { FadeIn } from "./primitives"
 
 type Item = { icon: React.ElementType; label: string; desc: string }
 
@@ -31,7 +30,6 @@ const groups: {
   bg: string       // icon chip bg
   border: string   // card + chip border
   glow: string     // gradient background
-  wide?: string    // long lists: span both columns, this class lays the items out in columns
   items: Item[]
 }[] = [
   {
@@ -83,7 +81,6 @@ const groups: {
     bg: "bg-emerald-500/10",
     border: "border-emerald-500/25",
     glow: "linear-gradient(160deg,rgba(52,211,153,0.08) 0%,transparent 70%)",
-    wide: "md:grid-cols-2",
     items: [
       { icon: BarChart3,     label: "Live analytics dashboard", desc: "Lesson completion, MCQ scores, and coding activity as it happens." },
       { icon: Users,         label: "Student management",       desc: "Full roster with search, filters, and per-student drill-down." },
@@ -102,7 +99,6 @@ const groups: {
   },
   {
     key: "platform",
-    wide: "md:grid-cols-2 lg:grid-cols-3",
     icon: ShieldCheck,
     title: "Platform & Credentials",
     subtitle: "Content control, and proof that survives the campus",
@@ -120,76 +116,95 @@ const groups: {
   },
 ]
 
+const CHIPS = [
+  { key: "all", label: "Everything" },
+  { key: "learn", label: "Learn & practice" },
+  { key: "hired", label: "Get hired" },
+  { key: "colleges", label: "For colleges" },
+  { key: "platform", label: "Credentials" },
+]
+
 export function CapabilityGrid() {
+  const [chip, setChip] = useState("all")
+  const [q, setQ] = useState("")
+  const [all, setAll] = useState(false)
   const total = groups.reduce((n, g) => n + g.items.length, 0)
+  const needle = q.trim().toLowerCase()
+  const shown = groups
+    .filter((g) => chip === "all" || g.key === chip)
+    .flatMap((g) => g.items.map((it) => ({ ...it, group: g })))
+    .filter((it) => !needle || `${it.label} ${it.desc}`.toLowerCase().includes(needle))
+  const PREVIEW = 9
+  const collapsed = !all && chip === "all" && !needle && shown.length > PREVIEW
+  const visible = collapsed ? shown.slice(0, PREVIEW) : shown
 
   return (
-    <section id="capabilities" className="scroll-mt-20 py-16 sm:py-24 px-4 sm:px-6 relative overflow-hidden">
-      <div className="max-w-7xl mx-auto relative z-10">
-
-        {/* Header */}
-        <FadeIn className="text-center mb-12 sm:mb-16">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-border bg-secondary/40 text-muted-foreground text-xs sm:text-sm mb-5 font-semibold uppercase tracking-wide">
-            <ShieldCheck className="w-3.5 h-3.5" /> Shipped, not roadmap
+    <section id="capabilities" className="scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28">
+      <div className="mx-auto max-w-7xl">
+        <div className="mb-10 grid gap-6 lg:grid-cols-2 lg:items-end">
+          <div>
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-ink-teal">Shipped, not roadmap</p>
+            <h2 className="font-serif text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">
+              {total} capabilities.<br /><span className="text-muted-foreground">All of them live today.</span>
+            </h2>
           </div>
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold font-serif mb-4 leading-tight">
-            {total} capabilities.
-            <br />
-            <span className="gradient-text">All of them live today.</span>
-          </h2>
-          <p className="text-muted-foreground text-base sm:text-lg max-w-2xl mx-auto">
-            The complete list, grouped by who uses it — so you can tick boxes instead of sitting through a demo.
+          <p className="max-w-md text-base leading-relaxed text-muted-foreground lg:justify-self-end">
+            The complete list. Search it or filter by who uses it — tick boxes instead of sitting through a demo.
           </p>
-        </FadeIn>
-
-        {/* Audience panels — two per row; a `wide` group takes the whole row with its items in columns, so no panel runs away in height */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-start">
-          {groups.map((g, gi) => (
-            <FadeIn key={g.key} delay={gi * 0.1} className={g.wide ? "md:col-span-2" : ""}>
-              <div className={`relative rounded-3xl border ${g.border} overflow-hidden h-full`}
-                style={{ background: g.glow }}>
-                <div className="relative z-10 p-5 sm:p-6">
-
-                  {/* Panel header */}
-                  <div className="flex items-center gap-3 pb-4 mb-4 border-b border-border">
-                    <div className={`w-11 h-11 rounded-2xl ${g.bg} border ${g.border} flex items-center justify-center flex-shrink-0`}>
-                      <g.icon className={`w-5 h-5 ${g.accent}`} />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="font-bold text-base leading-tight">{g.title}</h3>
-                      <p className="text-xs text-muted-foreground mt-0.5">{g.subtitle}</p>
-                    </div>
-                    <span className={`ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full ${g.bg} border ${g.border} ${g.accent} flex-shrink-0`}>
-                      {g.items.length}
-                    </span>
-                  </div>
-
-                  {/* Items */}
-                  <ul className={g.wide ? `grid grid-cols-1 gap-x-4 gap-y-1 ${g.wide}` : "space-y-1"}>
-                    {g.items.map((it, i) => (
-                      <motion.li
-                        key={it.label}
-                        initial={{ opacity: 0, x: -8 }}
-                        whileInView={{ opacity: 1, x: 0 }}
-                        viewport={{ once: true, margin: "-40px" }}
-                        transition={{ duration: 0.4, delay: Math.min(i * 0.04, 0.4) }}
-                        className="group flex items-start gap-3 rounded-2xl p-2.5 transition-colors hover:bg-secondary/40"
-                      >
-                        <div className={`w-7 h-7 rounded-xl ${g.bg} border ${g.border} flex items-center justify-center flex-shrink-0 mt-0.5`}>
-                          <it.icon className={`w-3.5 h-3.5 ${g.accent}`} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-semibold leading-snug">{it.label}</p>
-                          <p className="text-[11px] text-muted-foreground leading-relaxed mt-0.5">{it.desc}</p>
-                        </div>
-                      </motion.li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </FadeIn>
-          ))}
         </div>
+
+        {/* Controls */}
+        <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-center">
+          <label className="flex flex-1 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 focus-within:border-ink-teal">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: exam, resume, PDF, leaderboard…"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+            {q && <button onClick={() => setQ("")} className="text-xs font-bold text-muted-foreground hover:text-foreground">Clear</button>}
+          </label>
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+            {CHIPS.map((c) => (
+              <button key={c.key} onClick={() => setChip(c.key)}
+                className={`relative flex-shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${chip === c.key ? "text-background" : "text-soft-foreground hover:text-foreground"}`}>
+                {chip === c.key && <motion.span layoutId="cap-chip" className="absolute inset-0 rounded-full bg-ink-teal" transition={{ type: "spring", stiffness: 450, damping: 35 }} />}
+                <span className="relative">{c.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Items */}
+        <motion.ul layout className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <AnimatePresence mode="popLayout">
+            {visible.map((it) => (
+              <motion.li key={it.label} layout
+                initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }}
+                transition={{ duration: 0.25 }}
+                className="flex gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink-teal/50">
+                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-ink-raised text-ink-teal">
+                  <it.icon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">{it.label}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{it.desc}</p>
+                  <p className="mt-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">{it.group.title}</p>
+                </div>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </motion.ul>
+        {collapsed && (
+          <div className="mt-6 text-center">
+            <button onClick={() => setAll(true)}
+              className="rounded-xl border border-border px-6 py-3 text-sm font-bold transition-colors hover:border-ink-teal hover:text-ink-teal">
+              Show all {total} capabilities
+            </button>
+          </div>
+        )}
+        {shown.length === 0 && (
+          <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+            Nothing matches &ldquo;{q}&rdquo;. Ask us in the contact form below — it may be on the way.
+          </p>
+        )}
       </div>
     </section>
   )

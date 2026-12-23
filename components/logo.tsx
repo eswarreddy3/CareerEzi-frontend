@@ -8,13 +8,15 @@ interface LogoProps {
   /** true = horizontal wordmark, false = square icon only */
   showText?: boolean
   className?: string
+  /** "ink": light wordmark for the dark landing page (public/careerezi_logo_ink.png) */
+  variant?: "default" | "ink"
 }
 
-export function Logo({ size = 36, showText = true, className }: LogoProps) {
+export function Logo({ size = 36, showText = true, className, variant = "default" }: LogoProps) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/careerezi_logo.png"
+      src={variant === "ink" ? "/careerezi_logo_ink.png" : "/careerezi_logo.png"}
       alt="CareerEzi"
       style={showText ? { height: size } : { width: size, height: size }}
       className={cn("flex-shrink-0 object-contain", showText && "w-auto", className)}

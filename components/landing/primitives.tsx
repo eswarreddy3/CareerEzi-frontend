@@ -3,9 +3,8 @@
 /**
  * Shared landing-page primitives.
  *
- * These live outside app/page.tsx so the individual showcase sections
- * (ai-showcase, capability-grid) can reuse the exact same entrance timing
- * and tilt physics as the hero and bento grid.
+ * Used by the About page (about-content). The home page's ink sections
+ * (components/landing/ink/) have their own motion and don't use these.
  */
 
 import { useRef } from "react"

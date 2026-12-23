@@ -37,8 +37,7 @@ frontend/
 │   ├── landing/          # Landing-page sections (imported by app/page.tsx)
 │   │   ├── site-footer.tsx     # Public footer shared by / and /about (pass onScrollTo on /)
 │   │   ├── primitives.tsx      # Shared FadeIn / TiltCard / Orb
-│   │   ├── ai-showcase.tsx     # Saarthi section — interview room, readiness ring, study plan
-│   │   ├── exams-showcase.tsx  # Online exams section — exam room, report, AI-scored essay/speaking (no internal roles)
+│   │   ├── ink/                # One file per landing section (ink theme): hero, problem, feature-tabs, exams (mini exam), ai-coach (Saarthi), story (mission band + timeline), colleges (slider), gamification (lib/levels), closing (testimonials, CTA, FAQ, contact), parts
 │   │   └── capability-grid.tsx # Full shipped-feature inventory, grouped by audience
 │   ├── sidebar.tsx       # Role-aware nav, reads from authStore
 │   ├── glass-card.tsx    # GlassCard wrapper
@@ -268,8 +267,9 @@ Utility classes:
 
 ## Key Rules
 
-- **Landing page claims must stay true.** `components/landing/capability-grid.tsx` is the public inventory of shipped features — every entry maps to a real route. When you ship or remove a student/admin surface, update that list (the headline count is computed from it, so it self-corrects). `ai-showcase.tsx` mirrors `lib/ai.ts`; if the AI contract changes, change the copy too. `exams-showcase.tsx` mirrors the exam features; never mention internal roles (vendors, exam managers, content creators) on public pages.
+- **Landing page claims must stay true.** `components/landing/capability-grid.tsx` is the public inventory of shipped features — every entry maps to a real route. When you ship or remove a student/admin surface, update that list (the headline count is computed from it, so it self-corrects). `ink/ai-coach.tsx` mirrors `lib/ai.ts`; if the AI contract changes, change the copy too. `ink/exams.tsx` mirrors the exam features; never mention internal roles (vendors, exam managers, content creators) on public pages.
 - Landing accent colours use `text-<hue>-600 dark:text-<hue>-400` — the bare `-400` shades fail contrast on the light theme.
+- **The home page has ONE theme ("ink")**, being redesigned section by section (Dec 2026): `app/page.tsx` wraps everything in `.landing-ink dark` (tokens in `globals.css`), `TopNav ink` / `SiteFooter ink` show the light logo (`public/careerezi_logo_ink.png`) and no theme toggle. New sections: flat surfaces (no glass, glows or tilt), accents `ink-teal` / `ink-orange` / `ink-gold`, surface-in-card `bg-ink-raised`, and a motion of their own plus something the visitor can do. All sections are redesigned; keep new ones to the same rules.
 - Tailwind v4 syntax: use `@import 'tailwindcss'` not `@tailwind` directives.
 - `next.config.mjs` has `typescript.ignoreBuildErrors: true` — TS errors won't fail the build but should still be fixed.
 - The Sidebar reads role from the auth store directly — no props needed.
