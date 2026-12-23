@@ -3,13 +3,14 @@
 /**
  * The problem — and the fix.
  * Interaction: a Without / With CareerEzi switch. Motion: the three cards flip
- * over in 3-D, one after another.
+ * over in 3-D, one after another. Flips by itself every few seconds while on
+ * screen, until the visitor clicks.
  */
 
 import { useState } from "react"
 import { motion } from "framer-motion"
 import { Map, EyeOff, Puzzle, Route, Eye, Layers } from "lucide-react"
-import { Eyebrow, SectionTitle } from "./parts"
+import { Eyebrow, SectionTitle, useAutoPlay, useTick } from "./parts"
 
 const ITEMS = [
   {
@@ -28,8 +29,10 @@ const ITEMS = [
 
 export function HomeProblem() {
   const [fixed, setFixed] = useState(false)
+  const auto = useAutoPlay<HTMLElement>()
+  useTick(auto.active, 4000, () => setFixed((f) => !f))
   return (
-    <section className="px-4 py-20 sm:px-6 sm:py-28">
+    <section ref={auto.ref} {...auto.bind} className="px-4 py-20 sm:px-6 sm:py-28">
       <div className="mx-auto max-w-6xl">
         <div className="mb-12 flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl">

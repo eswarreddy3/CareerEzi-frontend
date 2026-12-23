@@ -5,13 +5,15 @@
  * Interaction: three actions add points; the level bar fills and levels up
  * with the real level names (lib/levels.ts), the streak lights up, coins count.
  * Motion: "+N" bursts float up from the button, the level badge pops.
+ * Plays itself while on screen (earns until Coder, then starts over) until the
+ * visitor clicks.
  */
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { BookOpen, Code2, Brain, Flame, Coins, RotateCcw } from "lucide-react"
 import { LEVELS } from "@/lib/levels"
-import { Eyebrow, SectionTitle } from "./parts"
+import { Eyebrow, SectionTitle, useAutoPlay, useTick } from "./parts"
 
 const ACTIONS = [
   { icon: BookOpen, t: "Finish a lesson",      pts: 40 },
@@ -43,8 +45,15 @@ export function HomeGamification() {
     setTimeout(() => setBursts((b) => b.filter((x) => x.id !== id)), 900)
   }
 
+  const auto = useAutoPlay<HTMLElement>()
+  const turn = useRef(0)
+  useTick(auto.active, 1500, () => {
+    if (pts >= 520) { setPts(START); setStreak(4); return }
+    earn(turn.current++ % ACTIONS.length)
+  })
+
   return (
-    <section id="gamification" className="scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28">
+    <section ref={auto.ref} {...auto.bind} id="gamification" className="scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28">
       <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-2 lg:items-center lg:gap-16">
         <div>
           <Eyebrow tone="gold">Gamification</Eyebrow>

@@ -6,10 +6,12 @@
  * button), the FAQ (two columns, one answer open at a time) and contact.
  */
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowRight, Check, Mail, MapPin, Phone, Plus, Star } from "lucide-react"
+import { CONTACT_PREFILL } from "@/components/landing/capability-grid"
+import { LEGAL } from "@/lib/legal"
 import { Eyebrow, SectionTitle } from "./parts"
 
 const testimonials: { name: string; role: string; avatar: string; text: string; stars: number; color: string }[] = [
@@ -100,7 +102,11 @@ export function HomeTestimonials() {
 export function HomeFinalCTA({ onContact }: { onContact: () => void }) {
   return (
     <section className="relative overflow-hidden px-4 py-24 sm:px-6 sm:py-32">
-      <div className="brand-dots absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]" />
+      {/* team photo under a wash of the page colour, clearer at the edges */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img aria-hidden src="/landing/cta-team.jpg" alt="" loading="lazy"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40 [.landing-dark_&]:opacity-30" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,var(--background)_35%,color-mix(in_srgb,var(--background)_55%,transparent)_100%)]" />
       <div className="relative mx-auto max-w-4xl text-center">
         <Eyebrow tone="teal">Get started today</Eyebrow>
         <h2 className="font-serif text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
@@ -181,6 +187,13 @@ function ContactForm() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
 
+  // The capability shortlist ("Ask us about these") fills in the message.
+  useEffect(() => {
+    const fill = (e: Event) => setForm((p) => ({ ...p, message: (e as CustomEvent<string>).detail }))
+    window.addEventListener(CONTACT_PREFILL, fill)
+    return () => window.removeEventListener(CONTACT_PREFILL, fill)
+  }, [])
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
@@ -260,9 +273,9 @@ export function HomeContact() {
           <p className="mt-5 max-w-md text-base text-muted-foreground">Interested in onboarding your college? Reach out — we reply within 24 hours.</p>
           <ul className="mt-9 space-y-5">
             {[
-              { icon: Mail,   label: "Email",    value: "hello@careerezi.com" },
+              { icon: Mail,   label: "Email",    value: LEGAL.supportEmail },
               { icon: Phone,  label: "Phone",    value: "+91 98765 43210" },
-              { icon: MapPin, label: "Location", value: "Chennai, Tamil Nadu, India" },
+              { icon: MapPin, label: "Location", value: LEGAL.address },
             ].map((it) => (
               <li key={it.label} className="flex items-center gap-4">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-raised text-brand-teal"><it.icon className="h-5 w-5" /></span>

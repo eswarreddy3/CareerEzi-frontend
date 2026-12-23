@@ -1,12 +1,31 @@
 "use client"
 
+/**
+ * Site-wide public footer, shared by the landing page and /about.
+ *
+ * Uses only the shared tokens (primary, card, border…), never the home page's
+ * brand-* colours, because /about has no `.landing-home` wrapper.
+ */
+
 import Link from "next/link"
-import { motion } from "framer-motion"
-import { Twitter, Linkedin, Github } from "lucide-react"
+import { ArrowUpRight, Mail, MapPin, Twitter, Linkedin, Github } from "lucide-react"
 import { Logo } from "@/components/logo"
 import { LEGAL, LEGAL_LINKS } from "@/lib/legal"
 
-const LINK = "text-sm text-muted-foreground hover:text-foreground transition-colors"
+const DEVELOPER_URL = "https://www.fynityinnovations.com/"
+
+// Shown only once they have a real address; "#" links went nowhere.
+const SOCIALS: { icon: React.ElementType; href: string; label: string }[] = [
+  { icon: Linkedin, href: "", label: "LinkedIn" },
+  { icon: Twitter,  href: "", label: "Twitter" },
+  { icon: Github,   href: "", label: "GitHub" },
+].filter((s) => s.href)
+
+const LINK = "group inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+
+function Arrow() {
+  return <ArrowUpRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+}
 
 // On the landing page a section link scrolls in place; on any other page it
 // navigates to the landing page's section anchor.
@@ -14,127 +33,126 @@ function SectionLink({ id, onScrollTo, children }: {
   id: string; onScrollTo?: (id: string) => void; children: React.ReactNode
 }) {
   if (onScrollTo) {
-    return <button onClick={() => onScrollTo(id)} className={LINK}>{children}</button>
+    return <button onClick={() => onScrollTo(id)} className={LINK}>{children}<Arrow /></button>
   }
-  return <Link href={`/#${id}`} className={LINK}>{children}</Link>
+  return <Link href={`/#${id}`} className={LINK}>{children}<Arrow /></Link>
 }
 
-/** Site-wide public footer — shared by the landing page and /about. */
+function Column({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <h4 className="mb-5 text-xs font-bold uppercase tracking-[0.2em] text-foreground">{title}</h4>
+      <ul className="space-y-3">{children}</ul>
+    </div>
+  )
+}
+
 export function SiteFooter({ onScrollTo, landing }: { onScrollTo?: (id: string) => void; landing?: "light" | "dark" }) {
   const ink = landing === "dark"
+  const toTop = (e: React.MouseEvent) => {
+    if (!onScrollTo) return // other pages: plain link to /
+    e.preventDefault()
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+
   return (
-    <footer className="border-t border-border bg-background pt-14 pb-8 px-4 sm:px-6">
-      <div className="max-w-7xl mx-auto">
+    <footer className="relative overflow-hidden border-t border-border bg-background px-4 pt-16 sm:px-6">
+      <div className="relative mx-auto max-w-7xl">
 
-        {/* Top grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-8 sm:gap-10 mb-12">
-
-          {/* Brand col */}
-          <div className="col-span-2 sm:col-span-4 lg:col-span-2">
-            <div className="mb-4"><Logo size={32} variant={ink ? "ink" : "default"} /></div>
-            <p className="text-muted-foreground text-sm leading-relaxed max-w-xs mb-6">
-              India's campus placement preparation platform. Structured learning, practice, and community — all in one place.
+        <div className="grid gap-12 lg:grid-cols-[1.3fr_2fr]">
+          {/* Brand */}
+          <div>
+            <Link href="/" onClick={toTop} aria-label={`${LEGAL.product} home`} className="inline-block transition-opacity hover:opacity-80">
+              {/* the PNG has ~25% empty space above and below the wordmark */}
+              <Logo size={56} variant={ink ? "ink" : "default"} className="-my-3" />
+            </Link>
+            <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              India&apos;s campus placement preparation platform. Learn, practise, sit exams and get hired, all in one place.
             </p>
-            <div className="flex gap-2.5">
-              {[
-                { icon: Twitter,  href: "#", label: "Twitter" },
-                { icon: Linkedin, href: "#", label: "LinkedIn" },
-                { icon: Github,   href: "#", label: "GitHub" },
-              ].map(({ icon: Icon, href, label }) => (
-                <motion.a
-                  key={label} href={href} title={label}
-                  whileHover={{ scale: 1.12, y: -2 }}
-                  className="w-9 h-9 rounded-lg border border-border hover:border-primary/40 hover:bg-primary/10 flex items-center justify-center text-muted-foreground hover:text-primary transition-all"
-                >
-                  <Icon className="w-4 h-4" />
-                </motion.a>
-              ))}
-            </div>
+            <ul className="mt-6 space-y-2.5 text-sm">
+              <li className="flex items-center gap-2.5 text-soft-foreground">
+                <MapPin className="h-4 w-4 flex-shrink-0 text-primary" /> {LEGAL.address}
+              </li>
+              <li>
+                <a href={`mailto:${LEGAL.supportEmail}`} className="flex items-center gap-2.5 text-soft-foreground transition-colors hover:text-primary">
+                  <Mail className="h-4 w-4 flex-shrink-0 text-primary" /> {LEGAL.supportEmail}
+                </a>
+              </li>
+            </ul>
+            {SOCIALS.length > 0 && (
+              <div className="mt-6 flex gap-2.5">
+                {SOCIALS.map(({ icon: Icon, href, label }) => (
+                  <a key={label} href={href} target="_blank" rel="noopener noreferrer" aria-label={label}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary">
+                    <Icon className="h-4 w-4" />
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Platform links */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-4">Platform</h4>
-            <ul className="space-y-3">
+          {/* Links */}
+          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3">
+            <Column title="Platform">
               {[
                 { label: "Features",     id: "features" },
                 { label: "Online Exams", id: "exams" },
+                { label: "AI Coach",     id: "ai" },
                 { label: "For Colleges", id: "how-it-works" },
                 { label: "Gamification", id: "gamification" },
-                { label: "Contact",      id: "contact" },
               ].map(({ label, id }) => (
-                <li key={label}>
-                  <SectionLink id={id} onScrollTo={onScrollTo}>{label}</SectionLink>
-                </li>
+                <li key={id}><SectionLink id={id} onScrollTo={onScrollTo}>{label}</SectionLink></li>
               ))}
-            </ul>
-          </div>
-
-          {/* Resources */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-4">Resources</h4>
-            <ul className="space-y-3">
-              <li>
-                <Link href="/about" className="text-sm text-muted-foreground hover:text-foreground transition-colors">About Us</Link>
-              </li>
-              <li>
-                <SectionLink id="faq" onScrollTo={onScrollTo}>FAQs</SectionLink>
-              </li>
-              <li>
-                <a href={`mailto:${LEGAL.supportEmail}`} className="text-sm text-muted-foreground hover:text-foreground transition-colors">Help &amp; Support</a>
-              </li>
-            </ul>
-          </div>
-
-          {/* Legal */}
-          <div>
-            <h4 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-4">Legal</h4>
-            <ul className="space-y-3">
+            </Column>
+            <Column title="Company">
+              <li><Link href="/about" className={LINK}>About us<Arrow /></Link></li>
+              <li><SectionLink id="faq" onScrollTo={onScrollTo}>FAQs</SectionLink></li>
+              <li><SectionLink id="contact" onScrollTo={onScrollTo}>Contact</SectionLink></li>
+              <li><a href={`mailto:${LEGAL.supportEmail}`} className={LINK}>Help &amp; support<Arrow /></a></li>
+            </Column>
+            <Column title="Legal">
               {LEGAL_LINKS.map(({ href, label }) => (
-                <li key={href}>
-                  <Link href={href} className="text-sm text-muted-foreground hover:text-foreground transition-colors">{label}</Link>
-                </li>
+                <li key={href}><Link href={href} className={LINK}>{label}<Arrow /></Link></li>
               ))}
-            </ul>
+            </Column>
           </div>
         </div>
+
+        {/* Developer */}
+        <a href={DEVELOPER_URL} target="_blank" rel="noopener noreferrer"
+          className="group mt-14 flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-primary/40 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <span className="flex items-center gap-4">
+            <span className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-xl bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-105">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/fynity-mark.png" alt="Fynity Innovations logo" width={40} height={40} className="h-10 w-10 object-contain" />
+            </span>
+            <span>
+              <span className="block text-xs text-muted-foreground">Designed &amp; developed by</span>
+              <span className="block text-base font-bold text-foreground group-hover:text-primary sm:text-lg">{LEGAL.entity}</span>
+            </span>
+          </span>
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-semibold text-soft-foreground transition-colors group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground">
+            fynityinnovations.com <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+          </span>
+        </a>
 
         {/* Bottom bar */}
-        <div className="pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <p className="text-xs text-muted-foreground">
-              © 2026 CareerEzi. All rights reserved.
-            </p>
-            <a
-              href="https://www.fynityinnovations.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group mt-1 inline-flex w-fit items-center gap-2.5 rounded-full border border-primary/25 bg-primary/5 py-1.5 pl-1.5 pr-4 transition-colors hover:border-primary/45 hover:bg-primary/10"
-            >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-black/5">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/fynity.png" alt="" className="h-4 w-4 object-contain" />
-              </span>
-              <span className="text-xs text-soft-foreground">
-                Developed by{" "}
-                <span className="font-bold text-primary group-hover:underline">{LEGAL.entity}</span>
-              </span>
-            </a>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Link href="/login" className="text-xs text-muted-foreground hover:text-primary transition-colors">
-              Student Login
-            </Link>
-            <span className="text-border">·</span>
-            <Link href="/login" className="text-xs text-muted-foreground hover:text-primary transition-colors">
-              College Admin
-            </Link>
-            <span className="text-border">·</span>
-            <p className="text-xs text-muted-foreground">Made with ❤️ in India</p>
+        <div className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-border py-6 text-xs text-muted-foreground sm:flex-row">
+          <p>© 2026 {LEGAL.product}. All rights reserved.</p>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <Link href="/login" className="transition-colors hover:text-primary">Student login</Link>
+            <span aria-hidden>·</span>
+            <Link href="/login" className="transition-colors hover:text-primary">College admin login</Link>
+            <span aria-hidden>·</span>
+            <span>Made with ❤️ in India</span>
           </div>
         </div>
-
       </div>
+
+      {/* Wordmark, cut off by the page edge */}
+      <p aria-hidden className="pointer-events-none mx-auto -mb-[3vw] max-w-7xl select-none text-center font-serif text-[19vw] font-bold leading-[0.8] tracking-tighter text-foreground/[0.04] xl:text-[15rem]">
+        {LEGAL.product}
+      </p>
     </footer>
   )
 }

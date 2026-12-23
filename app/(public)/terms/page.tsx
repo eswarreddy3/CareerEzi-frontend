@@ -174,7 +174,7 @@ export default function TermsPage() {
       </p>
       <p>
         These Terms are governed by the laws of India. Please contact us first so we can try to resolve any
-        dispute informally within 30 days. Failing that, the courts at {LEGAL.jurisdiction} have exclusive
+        dispute informally within 30 days. Failing that, the courts in {LEGAL.jurisdiction} have exclusive
         jurisdiction, without affecting any right you have to approach a consumer commission or the Data
         Protection Board of India.
       </p>

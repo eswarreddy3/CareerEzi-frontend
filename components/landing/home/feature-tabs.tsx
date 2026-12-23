@@ -7,15 +7,20 @@
  * used, not just watched: pick a domain, answer a question, run code, pick a
  * company, apply to a job. Motion here is a sideways panel swap with a shared
  * active-tab indicator (layoutId) — different from the hero's vertical swap.
+ * While on screen it plays itself: tabs rotate (a bar shows the time left) and
+ * each panel demos its own action. A click hands control to the visitor.
  *
  * Course names are real course titles (content/courses). Keep them true.
  */
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   BookOpen, Brain, Code2, Building2, Briefcase, Check, X, Play, RotateCcw, ArrowRight,
 } from "lucide-react"
+import { useAutoPlay, useTick } from "./parts"
+
+type PanelProps = { auto: boolean }
 
 // ─── Courses ──────────────────────────────────────────────────────────────────
 const DOMAINS: { name: string; courses: string[] }[] = [
@@ -28,8 +33,9 @@ const DOMAINS: { name: string; courses: string[] }[] = [
   { name: "Professional Skills", courses: ["Professional Communication", "Business English & Writing", "Public Speaking & GD", "Interview & Corporate Readiness", "Resume, LinkedIn & Career Planning", "Leadership & Teamwork"] },
 ]
 
-function CoursesPanel() {
+function CoursesPanel({ auto }: PanelProps) {
   const [d, setD] = useState(0)
+  useTick(auto, 2200, () => setD((x) => (x + 1) % DOMAINS.length))
   const dom = DOMAINS[d]
   return (
     <div>
@@ -77,7 +83,7 @@ const QUESTIONS = [
     why: "Meticulous means showing great attention to detail — thorough." },
 ]
 
-function McqPanel() {
+function McqPanel({ auto }: PanelProps) {
   const [i, setI] = useState(0)
   const [pick, setPick] = useState<number | null>(null)
   const [score, setScore] = useState(0)
@@ -89,6 +95,11 @@ function McqPanel() {
     if (k === q.a) setScore((s) => s + 1)
   }
   const next = () => { setPick(null); setI((x) => (x + 1) % QUESTIONS.length); if (i === QUESTIONS.length - 1) setScore(0) }
+  useEffect(() => {
+    if (!auto) return
+    const t = setTimeout(pick === null ? () => choose(q.a) : next, pick === null ? 1500 : 3000)
+    return () => clearTimeout(t)
+  }, [auto, i, pick]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div>
       <div className="mb-4 flex items-center justify-between text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -138,8 +149,13 @@ const TESTS = [
   { input: "s = \"A man a plan\"", out: "False" },
 ]
 
-function CodePanel() {
+function CodePanel({ auto }: PanelProps) {
   const [run, setRun] = useState(0) // 0 = not run; increments restart the animation
+  useEffect(() => {
+    if (!auto || run > 0) return
+    const t = setTimeout(() => setRun(1), 900)
+    return () => clearTimeout(t)
+  }, [auto, run])
   return (
     <div>
       <div className="brand-code overflow-hidden rounded-2xl border border-border bg-[#070B17]">
@@ -186,8 +202,9 @@ const COMPANIES = [
   { name: "Zoho",      rounds: ["Written aptitude and C output", "Basic programming", "Advanced programming", "Technical + HR rounds"] },
 ]
 
-function CompanyPanel() {
+function CompanyPanel({ auto }: PanelProps) {
   const [c, setC] = useState(0)
+  useTick(auto, 1800, () => setC((x) => (x + 1) % COMPANIES.length))
   const co = COMPANIES[c]
   return (
     <div>
@@ -226,8 +243,12 @@ const JOBS = [
   { role: "Software Developer", co: "IT services · Bengaluru", tag: "CGPA 7.5+ needed", ok: false },
 ]
 
-function JobsPanel() {
+function JobsPanel({ auto }: PanelProps) {
   const [applied, setApplied] = useState<Record<number, boolean>>({})
+  useTick(auto, 1400, () => setApplied((a) => {
+    const k = JOBS.findIndex((j, i) => j.ok && !a[i])
+    return k === -1 ? a : { ...a, [k]: true }
+  }))
   const score = 82
   return (
     <div className="grid gap-5 sm:grid-cols-[150px_1fr]">
@@ -271,18 +292,24 @@ function JobsPanel() {
 
 // ─── Section ──────────────────────────────────────────────────────────────────
 const TABS = [
-  { key: "learn",   icon: BookOpen,  title: "Courses & domains", desc: "50+ courses in career tracks",  Panel: CoursesPanel },
-  { key: "mcq",     icon: Brain,     title: "MCQ practice",      desc: "Answer a question now",          Panel: McqPanel },
-  { key: "code",    icon: Code2,     title: "Coding IDE",        desc: "Run code against test cases",    Panel: CodePanel },
-  { key: "company", icon: Building2, title: "Company prep",      desc: "Rounds for each company",        Panel: CompanyPanel },
-  { key: "jobs",    icon: Briefcase, title: "Jobs & resume",     desc: "Eligibility, ATS, tracking",     Panel: JobsPanel },
+  { key: "learn",   icon: BookOpen,  title: "Courses & domains", desc: "50+ courses in career tracks",  Panel: CoursesPanel, ms: 9000 },
+  { key: "mcq",     icon: Brain,     title: "MCQ practice",      desc: "Answer a question now",          Panel: McqPanel,     ms: 9500 },
+  { key: "code",    icon: Code2,     title: "Coding IDE",        desc: "Run code against test cases",    Panel: CodePanel,    ms: 6000 },
+  { key: "company", icon: Building2, title: "Company prep",      desc: "Rounds for each company",        Panel: CompanyPanel, ms: 9000 },
+  { key: "jobs",    icon: Briefcase, title: "Jobs & resume",     desc: "Eligibility, ATS, tracking",     Panel: JobsPanel,    ms: 6000 },
 ]
 
 export function FeatureTabs() {
   const [t, setT] = useState(0)
   const tab = TABS[t]
+  const auto = useAutoPlay<HTMLElement>(0.25)
+  useEffect(() => {
+    if (!auto.active) return
+    const id = setTimeout(() => setT((x) => (x + 1) % TABS.length), TABS[t].ms)
+    return () => clearTimeout(id)
+  }, [t, auto.active])
   return (
-    <section id="features" className="scroll-mt-20 border-y border-border bg-card/40 px-4 py-20 sm:px-6 sm:py-28">
+    <section ref={auto.ref} {...auto.bind} id="features" className="scroll-mt-20 border-y border-border bg-card/40 px-4 py-20 sm:px-6 sm:py-28">
       <div className="mx-auto max-w-7xl">
         <div className="mb-12 grid gap-6 lg:grid-cols-2 lg:items-end">
           <div>
@@ -310,6 +337,10 @@ export function FeatureTabs() {
                       transition={{ type: "spring", stiffness: 420, damping: 34 }} />
                   )}
                   {active && <motion.span layoutId="feature-tab-bar" className="absolute left-0 top-3 bottom-3 hidden w-1 rounded-full bg-brand-orange lg:block" />}
+                  {active && auto.active && (
+                    <motion.span key={`${t}-progress`} className="absolute bottom-1.5 left-4 right-4 h-0.5 origin-left rounded-full bg-brand-orange/50"
+                      initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: x.ms / 1000, ease: "linear" }} />
+                  )}
                   <span className={`relative flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl ${active ? "bg-brand-orange text-background" : "bg-brand-raised text-soft-foreground"}`}>
                     <x.icon className="h-4.5 w-4.5" />
                   </span>
@@ -328,7 +359,7 @@ export function FeatureTabs() {
               <motion.div key={tab.key}
                 initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }}
                 transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
-                <tab.Panel />
+                <tab.Panel auto={auto.active} />
               </motion.div>
             </AnimatePresence>
           </div>

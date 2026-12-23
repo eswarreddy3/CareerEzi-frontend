@@ -6,9 +6,16 @@
  * The sections above sell the headline features; this section is the completeness proof — every surface that actually exists in the
  * app, so an evaluating college can tick boxes instead of guessing. Every entry
  * here maps to a real route.
+ *
+ * Shown as a spec sheet: audience tabs with counts, numbered rows, and a
+ * "Need this" tick on each row. Ticked rows form a shortlist that
+ * "Ask us about these" drops into the contact form (event `careerezi:contact-prefill`).
+ * The audience tabs rotate by themselves while on screen (never the ticks: the
+ * shortlist is only ever the visitor's own choice) until the visitor clicks.
  */
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { useAutoPlay } from "@/components/landing/home/parts"
 import { AnimatePresence, motion } from "framer-motion"
 import {
   GraduationCap, Building2, ShieldCheck,
@@ -16,7 +23,7 @@ import {
   ClipboardCheck, CalendarCheck, BarChart3, Users, Bell, MessageSquare,
   Layers, Code2, Globe2, KeyRound,
   BookOpen, Brain, ScrollText, Building, LineChart, QrCode, IdCard, ListChecks, Search,
-  Library, Mic,
+  Library, Mic, ArrowRight, X,
 } from "lucide-react"
 
 type Item = { icon: React.ElementType; label: string; desc: string }
@@ -26,10 +33,6 @@ const groups: {
   icon: React.ElementType
   title: string
   subtitle: string
-  accent: string   // text colour
-  bg: string       // icon chip bg
-  border: string   // card + chip border
-  glow: string     // gradient background
   items: Item[]
 }[] = [
   {
@@ -37,10 +40,6 @@ const groups: {
     icon: GraduationCap,
     title: "Learn & Practice",
     subtitle: "The daily loop students actually live in",
-    accent: "text-primary",
-    bg: "bg-primary/10",
-    border: "border-primary/25",
-    glow: "linear-gradient(160deg,rgba(99,102,241,0.08) 0%,transparent 70%)",
     items: [
       { icon: BookOpen,       label: "Course library & lessons", desc: "50+ courses — levels, lessons with diagrams, quizzes and points per completion." },
       { icon: Brain,          label: "MCQ & aptitude practice",  desc: "Per-lesson question banks with instant explanations." },
@@ -57,10 +56,6 @@ const groups: {
     icon: Briefcase,
     title: "Get Hired",
     subtitle: "The half that turns practice into an offer",
-    accent: "text-cyan-600 dark:text-cyan-400",
-    bg: "bg-cyan-500/10",
-    border: "border-cyan-500/25",
-    glow: "linear-gradient(160deg,rgba(6,182,212,0.08) 0%,transparent 70%)",
     items: [
       { icon: Building,      label: "Company prep guides",  desc: "Round-by-round breakdowns for the companies that visit." },
       { icon: IdCard,        label: "Career profile",       desc: "Education, projects and skills entered once — feeds the resume and public portfolio." },
@@ -77,10 +72,6 @@ const groups: {
     icon: Building2,
     title: "For Colleges",
     subtitle: "Visibility before the campus drive, not after",
-    accent: "text-emerald-600 dark:text-emerald-400",
-    bg: "bg-emerald-500/10",
-    border: "border-emerald-500/25",
-    glow: "linear-gradient(160deg,rgba(52,211,153,0.08) 0%,transparent 70%)",
     items: [
       { icon: BarChart3,     label: "Live analytics dashboard", desc: "Lesson completion, MCQ scores, and coding activity as it happens." },
       { icon: Users,         label: "Student management",       desc: "Full roster with search, filters, and per-student drill-down." },
@@ -102,10 +93,6 @@ const groups: {
     icon: ShieldCheck,
     title: "Platform & Credentials",
     subtitle: "Content control, and proof that survives the campus",
-    accent: "text-amber-600 dark:text-amber-400",
-    bg: "bg-amber-500/10",
-    border: "border-amber-500/25",
-    glow: "linear-gradient(160deg,rgba(245,158,11,0.08) 0%,transparent 70%)",
     items: [
       { icon: Award,       label: "Verified certificates",   desc: "Course and domain certificates issued as downloadable PDFs." },
       { icon: QrCode,      label: "Public verification",     desc: "Every certificate carries a UID any recruiter can check — no login." },
@@ -116,30 +103,98 @@ const groups: {
   },
 ]
 
-const CHIPS = [
-  { key: "all", label: "Everything" },
-  { key: "learn", label: "Learn & practice" },
-  { key: "hired", label: "Get hired" },
-  { key: "colleges", label: "For colleges" },
-  { key: "platform", label: "Credentials" },
-]
+export const CONTACT_PREFILL = "careerezi:contact-prefill"
+
+const ROTATE_MS = 7000
+
+const pad = (n: number) => String(n).padStart(2, "0")
+
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${on ? "border-brand-teal bg-brand-teal text-background" : "border-border text-transparent group-hover:border-brand-teal/60"}`}>
+      <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round">
+        <motion.path d="M5 12.5l4.5 4.5L19 7.5" initial={false} animate={{ pathLength: on ? 1 : 0 }} transition={{ duration: 0.3 }} />
+      </svg>
+    </span>
+  )
+}
 
 export function CapabilityGrid() {
-  const [chip, setChip] = useState("all")
+  const [tab, setTab] = useState(groups[0].key)
   const [q, setQ] = useState("")
-  const [all, setAll] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   const needle = q.trim().toLowerCase()
-  const shown = groups
-    .filter((g) => chip === "all" || g.key === chip)
-    .flatMap((g) => g.items.map((it) => ({ ...it, group: g })))
-    .filter((it) => !needle || `${it.label} ${it.desc}`.toLowerCase().includes(needle))
-  const PREVIEW = 9
-  const collapsed = !all && chip === "all" && !needle && shown.length > PREVIEW
-  const visible = collapsed ? shown.slice(0, PREVIEW) : shown
+
+  // Searching looks across every group; otherwise one group at a time.
+  const sections = needle
+    ? groups
+        .map((g) => ({ g, items: g.items.filter((it) => `${it.label} ${it.desc}`.toLowerCase().includes(needle)) }))
+        .filter((s) => s.items.length)
+    : groups.filter((g) => g.key === tab).map((g) => ({ g, items: g.items }))
+  const found = sections.reduce((n, s) => n + s.items.length, 0)
+
+  const auto = useAutoPlay<HTMLElement>(0.2)
+  useEffect(() => {
+    if (!auto.active || needle) return
+    const id = setTimeout(() => setTab((k) => groups[(groups.findIndex((g) => g.key === k) + 1) % groups.length].key), ROTATE_MS)
+    return () => clearTimeout(id)
+  }, [tab, auto.active, needle])
+
+  // Keep the list as tall as the tallest group shown so far, so rotating tabs don't make the page jump.
+  const rows = useRef<HTMLDivElement>(null)
+  const [minH, setMinH] = useState(0)
+  useEffect(() => {
+    const el = rows.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setMinH((h) => Math.max(h, el.offsetHeight)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const toggle = (label: string) =>
+    setPicked((p) => (p.includes(label) ? p.filter((x) => x !== label) : [...p, label]))
+
+  const ask = () => {
+    window.dispatchEvent(new CustomEvent(CONTACT_PREFILL, {
+      detail: `We're interested in CareerEzi for our college, especially: ${picked.join(", ")}.`,
+    }))
+    document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" })
+  }
+
+  const shortlist = (
+    <div className="rounded-2xl border border-border bg-card p-5">
+      <div className="flex items-baseline justify-between">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-brand-orange">Your shortlist</p>
+        <motion.span key={picked.length} initial={{ scale: 1.5 }} animate={{ scale: 1 }} className="font-serif text-2xl font-bold tabular-nums">
+          {picked.length}
+        </motion.span>
+      </div>
+      {picked.length === 0 ? (
+        <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Tick anything your college needs. We&apos;ll answer about exactly those.</p>
+      ) : (
+        <>
+          <ul className="mt-3 flex flex-wrap gap-1.5">
+            <AnimatePresence initial={false}>
+              {picked.map((l) => (
+                <motion.li key={l} layout initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.8 }}>
+                  <button onClick={() => toggle(l)} className="flex items-center gap-1 rounded-full bg-brand-raised px-2.5 py-1 text-xs font-semibold hover:text-brand-orange" aria-label={`Remove ${l}`}>
+                    {l} <X className="h-3 w-3" />
+                  </button>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+          <button onClick={ask} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-4 py-3 text-sm font-bold text-white transition-transform hover:-translate-y-0.5">
+            Ask us about these <ArrowRight className="h-4 w-4" />
+          </button>
+        </>
+      )}
+    </div>
+  )
 
   return (
-    <section id="capabilities" className="scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28">
+    <section ref={auto.ref} {...auto.bind} id="capabilities" className="scroll-mt-20 px-4 py-20 sm:px-6 sm:py-28">
       <div className="mx-auto max-w-7xl">
         <div className="mb-10 grid gap-6 lg:grid-cols-2 lg:items-end">
           <div>
@@ -149,62 +204,92 @@ export function CapabilityGrid() {
             </h2>
           </div>
           <p className="max-w-md text-base leading-relaxed text-muted-foreground lg:justify-self-end">
-            The complete list. Search it or filter by who uses it — tick boxes instead of sitting through a demo.
+            The complete list, by who uses it. Tick what your college needs and send us the shortlist. No demo call needed.
           </p>
         </div>
 
-        {/* Controls */}
-        <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <label className="flex flex-1 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 focus-within:border-brand-teal">
-            <Search className="h-4 w-4 text-muted-foreground" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: exam, resume, PDF, leaderboard…"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
-            {q && <button onClick={() => setQ("")} className="text-xs font-bold text-muted-foreground hover:text-foreground">Clear</button>}
-          </label>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-            {CHIPS.map((c) => (
-              <button key={c.key} onClick={() => setChip(c.key)}
-                className={`relative flex-shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${chip === c.key ? "text-background" : "text-soft-foreground hover:text-foreground"}`}>
-                {chip === c.key && <motion.span layoutId="cap-chip" className="absolute inset-0 rounded-full bg-brand-teal" transition={{ type: "spring", stiffness: 450, damping: 35 }} />}
-                <span className="relative">{c.label}</span>
-              </button>
-            ))}
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[300px_1fr] lg:items-start">
+          {/* Audience tabs + shortlist */}
+          <div className="min-w-0 lg:sticky lg:top-24">
+            <div role="tablist" aria-label="Who uses it" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:px-0">
+              {groups.map((g) => {
+                const active = !needle && tab === g.key
+                return (
+                  <button key={g.key} role="tab" aria-selected={active} onClick={() => { setTab(g.key); setQ("") }}
+                    className={`relative flex flex-shrink-0 items-center gap-3 rounded-xl px-4 py-2.5 text-left transition-colors lg:py-4 ${active ? "bg-brand-raised" : "hover:bg-brand-raised/60"}`}>
+                    {active && <motion.span layoutId="cap-tab" className="absolute inset-y-2 left-0 hidden w-1 rounded-full bg-brand-orange lg:block" transition={{ type: "spring", stiffness: 450, damping: 35 }} />}
+                    {active && auto.active && (
+                      <motion.span key={`${tab}-progress`} className="absolute bottom-1 left-4 right-4 h-0.5 origin-left rounded-full bg-brand-orange/50"
+                        initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: ROTATE_MS / 1000, ease: "linear" }} />
+                    )}
+                    <span className={`font-serif text-xl font-bold tabular-nums lg:w-10 lg:text-3xl ${active ? "text-brand-orange" : "text-muted-foreground"}`}>{pad(g.items.length)}</span>
+                    <span className="min-w-0">
+                      <span className={`block whitespace-nowrap text-sm font-bold ${active ? "text-foreground" : "text-soft-foreground"}`}>{g.title}</span>
+                      <span className="hidden text-xs text-muted-foreground lg:block">{g.subtitle}</span>
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="mt-6 hidden lg:block">{shortlist}</div>
+          </div>
+
+          {/* Rows */}
+          <div className="min-w-0">
+            <label className="mb-4 flex items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 focus-within:border-brand-teal">
+              <Search className="h-4 w-4 text-muted-foreground" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search all ${total}: exam, resume, PDF, leaderboard…`}
+                className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+              {q && <span className="flex-shrink-0 text-xs text-muted-foreground">{found} found</span>}
+              {q && <button onClick={() => setQ("")} className="text-xs font-bold text-muted-foreground hover:text-foreground">Clear</button>}
+            </label>
+
+            <div ref={rows} style={{ minHeight: needle ? undefined : minH || undefined }}>
+            <AnimatePresence mode="wait">
+              <motion.div key={needle ? "search" : tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+                {sections.map(({ g, items }) => (
+                  <div key={g.key} className="mb-6 last:mb-0">
+                    {needle && <p className="mb-1 mt-2 text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">{g.title}</p>}
+                    <ul className="border-t border-border">
+                      {items.map((it, i) => {
+                        const on = picked.includes(it.label)
+                        return (
+                          <motion.li key={it.label} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }}
+                            transition={{ delay: needle ? 0 : i * 0.04, duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                            className="relative border-b border-border">
+                            <button onClick={() => toggle(it.label)} aria-pressed={on}
+                              className={`group grid w-full grid-cols-[auto_1fr_auto] items-center gap-4 px-2 py-4 text-left transition-colors sm:px-3 ${on ? "bg-brand-teal/[0.06]" : "hover:bg-brand-raised/60"}`}>
+                              <span className="hidden w-6 font-mono text-xs text-muted-foreground sm:block">{pad(g.items.indexOf(it) + 1)}</span>
+                              <span className="grid min-w-0 gap-1 md:grid-cols-[240px_1fr] md:items-center md:gap-6">
+                                <span className="flex items-center gap-2.5">
+                                  <it.icon className={`h-4 w-4 flex-shrink-0 transition-colors ${on ? "text-brand-teal" : "text-muted-foreground group-hover:text-brand-teal"}`} />
+                                  <span className={`text-sm font-bold ${on ? "text-brand-teal" : ""}`}>{it.label}</span>
+                                </span>
+                                <span className="text-xs leading-relaxed text-muted-foreground md:text-sm">{it.desc}</span>
+                              </span>
+                              <span className="flex items-center gap-2">
+                                <span className="hidden text-[11px] font-bold uppercase tracking-wider text-muted-foreground xl:block">{on ? "Added" : "Need this"}</span>
+                                <Tick on={on} />
+                              </span>
+                            </button>
+                          </motion.li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                ))}
+                {needle && found === 0 && (
+                  <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+                    Nothing matches &ldquo;{q}&rdquo;. Ask us in the contact form below: it may be on the way.
+                  </p>
+                )}
+              </motion.div>
+            </AnimatePresence>
+            </div>
+
+            <div className="mt-6 lg:hidden">{shortlist}</div>
           </div>
         </div>
-
-        {/* Items */}
-        <motion.ul layout className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <AnimatePresence mode="popLayout">
-            {visible.map((it) => (
-              <motion.li key={it.label} layout
-                initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }}
-                transition={{ duration: 0.25 }}
-                className="flex gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-brand-teal/50">
-                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-brand-raised text-brand-teal">
-                  <it.icon className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-bold">{it.label}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{it.desc}</p>
-                  <p className="mt-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">{it.group.title}</p>
-                </div>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </motion.ul>
-        {collapsed && (
-          <div className="mt-6 text-center">
-            <button onClick={() => setAll(true)}
-              className="rounded-xl border border-border px-6 py-3 text-sm font-bold transition-colors hover:border-brand-teal hover:text-brand-teal">
-              Show all {total} capabilities
-            </button>
-          </div>
-        )}
-        {shown.length === 0 && (
-          <p className="rounded-2xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-            Nothing matches &ldquo;{q}&rdquo;. Ask us in the contact form below — it may be on the way.
-          </p>
-        )}
       </div>
     </section>
   )

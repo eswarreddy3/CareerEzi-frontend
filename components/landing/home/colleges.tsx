@@ -4,13 +4,14 @@
  * For colleges — the admin view.
  * Interaction: a "how many students?" slider drives an example dashboard; the
  * numbers roll to their new values (springs). Clearly labelled as example
- * numbers: never present these as results.
+ * numbers: never present these as results. The slider moves through a few
+ * college sizes by itself until the visitor touches it.
  */
 
 import { useEffect, useState } from "react"
 import { motion, useSpring, useTransform } from "framer-motion"
 import { BarChart2, Users, Mail, FileText, ShieldCheck } from "lucide-react"
-import { Eyebrow, SectionTitle } from "./parts"
+import { Eyebrow, SectionTitle, useAutoPlay, useTick } from "./parts"
 
 function Rolling({ value, suffix = "" }: { value: number; suffix?: string }) {
   const s = useSpring(value, { stiffness: 90, damping: 18 })
@@ -20,6 +21,8 @@ function Rolling({ value, suffix = "" }: { value: number; suffix?: string }) {
 }
 
 const BRANCHES = [{ k: "CSE", share: 0.34, ready: 0.52 }, { k: "IT", share: 0.18, ready: 0.47 }, { k: "ECE", share: 0.22, ready: 0.38 }, { k: "EEE", share: 0.12, ready: 0.31 }, { k: "MECH", share: 0.14, ready: 0.24 }]
+
+const SIZES = [1200, 2500, 4200, 700]
 
 const BULLETS = [
   { icon: BarChart2,   t: "Live analytics — lessons, MCQ accuracy, coding activity" },
@@ -31,11 +34,13 @@ const BULLETS = [
 
 export function HomeColleges() {
   const [n, setN] = useState(1200)
+  const auto = useAutoPlay<HTMLElement>()
+  useTick(auto.active, 3200, () => setN((v) => SIZES[(SIZES.indexOf(v) + 1) % SIZES.length] ?? SIZES[0]))
   const active = Math.round(n * 0.78)
   const behind = Math.round(n * 0.14)
   const ready = Math.round(n * 0.41)
   return (
-    <section className="border-y border-border bg-card/40 px-4 py-20 sm:px-6 sm:py-28">
+    <section ref={auto.ref} {...auto.bind} className="border-y border-border bg-card/40 px-4 py-20 sm:px-6 sm:py-28">
       <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-16">
         <div>
           <Eyebrow tone="teal">For colleges</Eyebrow>

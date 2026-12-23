@@ -3,18 +3,18 @@
 /**
  * Saarthi, the AI coach.
  * Motion: the mock interview types itself out when it scrolls into view, then
- * the scores fill. Interaction: the study plan can be ticked off, and the
- * readiness ring grows with it.
+ * the scores fill, and it replays. Interaction: the study plan ticks itself
+ * off (until the visitor clicks), and the readiness ring grows with it.
  *
  * Mirrors real surfaces (lib/ai.ts): mock interview with a scored report, the
  * readiness score (academic / skills / practice / profile), the study plan and
  * the four insights. If the AI contract changes, change this copy too.
  */
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { motion, useInView } from "framer-motion"
 import { Check, Mic, Sparkles, Users2, Clock, Building2, Activity } from "lucide-react"
-import { Eyebrow, SectionTitle } from "./parts"
+import { Eyebrow, SectionTitle, useAutoPlay, useTick } from "./parts"
 
 const QUESTION = "Walk me through a time your first solution didn’t scale. What did you change, and how did you know it worked?"
 const ANSWER = "In my mini-project the search page took four seconds. I profiled it, found a query inside a loop, replaced it with one join and an index, and the page dropped under 300 milliseconds."
@@ -32,13 +32,19 @@ function useTyped(text: string, run: boolean, speed = 22, delay = 0) {
   return text.slice(0, n)
 }
 
-function Interview() {
+function Interview({ onFinished }: { onFinished: () => void }) {
   const ref = useRef(null)
   const inView = useInView(ref, { once: true, margin: "-120px" })
   const q = useTyped(QUESTION, inView, 18, 300)
   const qDone = q.length === QUESTION.length
   const a = useTyped(ANSWER, qDone, 16, 500)
   const aDone = a.length === ANSWER.length
+  // replay: the parent remounts it a while after the scores are shown
+  useEffect(() => {
+    if (!aDone) return
+    const t = setTimeout(onFinished, 9000)
+    return () => clearTimeout(t)
+  }, [aDone, onFinished])
   const scores = [{ k: "Communication", v: 82 }, { k: "Technical depth", v: 74 }, { k: "Structure", v: 88 }]
 
   return (
@@ -94,11 +100,16 @@ const PLAN = [
 
 function PlanAndReadiness() {
   const [done, setDone] = useState<boolean[]>([true, false, false, false])
+  const auto = useAutoPlay<HTMLDivElement>()
+  useTick(auto.active, 1800, () => setDone((d) => {
+    const k = d.indexOf(false)
+    return k === -1 ? [true, false, false, false] : d.map((x, j) => (j === k ? true : x))
+  }))
   const base = 66
   const total = base + PLAN.reduce((s, p, i) => s + (done[i] ? p.pts : 0), 0)
   const R = 40, C = 2 * Math.PI * R
   return (
-    <div className="grid gap-5 rounded-3xl border border-border bg-card p-6 sm:grid-cols-[140px_1fr]">
+    <div ref={auto.ref} {...auto.bind} className="grid gap-5 rounded-3xl border border-border bg-card p-6 sm:grid-cols-[140px_1fr]">
       <div className="flex flex-col items-center justify-center">
         <div className="relative h-32 w-32">
           <svg viewBox="0 0 100 100" className="h-32 w-32 -rotate-90">
@@ -140,6 +151,8 @@ const INSIGHTS = [
 ]
 
 export function HomeAICoach() {
+  const [round, setRound] = useState(0)
+  const replay = useCallback(() => setRound((r) => r + 1), [])
   return (
     <section id="ai" className="scroll-mt-20 border-y border-border bg-card/40 px-4 py-20 sm:px-6 sm:py-28">
       <div className="mx-auto max-w-7xl">
@@ -154,7 +167,7 @@ export function HomeAICoach() {
           </p>
         </div>
         <div className="grid gap-5 lg:grid-cols-2">
-          <Interview />
+          <Interview key={round} onFinished={replay} />
           <div className="flex flex-col gap-5">
             <PlanAndReadiness />
             <div className="grid gap-px overflow-hidden rounded-3xl border border-border bg-border sm:grid-cols-2">

@@ -71,9 +71,6 @@ function ActivateContent() {
       <div className="rounded-2xl p-8 bg-card border border-border">
         {/* Logo */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 rounded-full gradient-bg flex items-center justify-center primary-glow-sm mb-4">
-            <span className="text-2xl font-bold text-primary-foreground font-serif">F</span>
-          </div>
           <Logo size={44} />
         </div>
 

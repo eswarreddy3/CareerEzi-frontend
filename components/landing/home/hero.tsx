@@ -5,8 +5,8 @@
  *
  * Interaction: a four-step student journey — Learn → Practice → Exam → Offer.
  * The steps advance on their own (paused while hovered), can be clicked, and
- * drive the product screen on the right. Background: a dot grid lit by a
- * spotlight that follows the cursor (this section's own motion; other sections
+ * drive the product screen on the right. Background: a soft glow that
+ * follows the cursor (this section's own motion; other sections
  * use different ones).
  *
  * Screens mirror real surfaces: lessons with points, coding tests, the exam
@@ -192,7 +192,7 @@ export function HomeHero({ onExplore }: { onExplore: () => void }) {
   const my = useMotionValue(-400)
   const sx = useSpring(mx, { stiffness: 120, damping: 20 })
   const sy = useSpring(my, { stiffness: 120, damping: 20 })
-  const spotlight = useMotionTemplate`radial-gradient(420px circle at ${sx}px ${sy}px, rgba(45,212,191,0.16), transparent 70%)`
+  const spotlight = useMotionTemplate`radial-gradient(420px circle at ${sx}px ${sy}px, rgba(45,212,191,0.07), transparent 70%)`
   const onMove = (e: React.MouseEvent) => {
     const r = ref.current?.getBoundingClientRect()
     if (!r) return
@@ -205,8 +205,7 @@ export function HomeHero({ onExplore }: { onExplore: () => void }) {
   return (
     <section id="hero" ref={ref} onMouseMove={onMove}
       className="relative overflow-hidden px-4 sm:px-6 pt-28 pb-16 sm:pt-32 lg:min-h-[100svh] lg:flex lg:flex-col lg:justify-center">
-      {/* dot grid + spotlight */}
-      <div className="brand-dots absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_80%)]" />
+      {/* soft spotlight that follows the cursor */}
       <motion.div className="pointer-events-none absolute inset-0 hidden md:block" style={{ background: spotlight }} />
 
       <div className="relative z-10 mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
@@ -321,10 +320,11 @@ export function HomeHero({ onExplore }: { onExplore: () => void }) {
 
       {/* Stats strip */}
       <div className="relative z-10 mx-auto mt-14 w-full max-w-7xl lg:mt-16">
-        <div className="grid grid-cols-2 gap-y-4 border-t border-border pt-6 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-y-4 border-t border-border pt-6 sm:grid-cols-3 lg:grid-cols-5">
           {[
             { n: "50+", l: "courses across career domains" },
             { n: "15,000+", l: "practice questions" },
+            { n: "700+", l: "coding problems" },
             { n: "120+", l: "company prep guides" },
             { n: "AI", l: "mock interviews & marking" },
           ].map((s) => (

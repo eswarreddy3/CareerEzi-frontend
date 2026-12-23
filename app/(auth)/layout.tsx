@@ -1,31 +1,38 @@
 "use client"
 
+/**
+ * Sign-in pages (login, forgot / reset password, activate) wear the public
+ * home page's look: white by default, the same sun/moon button for navy
+ * (hooks/use-home-look.ts). Onboarding runs after sign-in and keeps the app theme.
+ */
+
 import { usePathname } from "next/navigation"
 import { TopNav } from "@/components/top-nav"
+import { useHomeLook } from "@/hooks/use-home-look"
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  const isOnboarding = pathname === "/onboarding"
+  const { look, toggle, wrapper } = useHomeLook()
 
-  if (isOnboarding) {
+  if (pathname === "/onboarding") {
     return <>{children}</>
   }
 
-  return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <TopNav />
+  // The login page is a full-height split of its own; the other pages sit centred.
+  if (pathname === "/login") {
+    return (
+      <div className={`${wrapper} min-h-screen bg-background text-foreground`}>
+        <TopNav landing={look} onToggleLook={toggle} />
+        <main className="pt-16">{children}</main>
+      </div>
+    )
+  }
 
-      {/* Content */}
-      <div className="flex-1 flex items-center justify-center p-4 pt-24 relative">
-        {/* Subtle grid overlay */}
-        <div
-          className="fixed inset-0 pointer-events-none opacity-20"
-          style={{
-            backgroundImage: "linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px)",
-            backgroundSize: "48px 48px",
-          }}
-        />
-        <div className="relative z-10 w-full max-w-5xl">
+  return (
+    <div className={`${wrapper} flex min-h-screen flex-col bg-background text-foreground`}>
+      <TopNav landing={look} onToggleLook={toggle} />
+      <div className="relative flex flex-1 items-center justify-center px-4 pb-10 pt-24 sm:px-6">
+        <div className="relative z-10 flex w-full justify-center">
           {children}
         </div>
       </div>

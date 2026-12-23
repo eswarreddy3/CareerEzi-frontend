@@ -26,10 +26,16 @@ export function MissionBand() {
   const ref = useRef<HTMLElement>(null)
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 0.85", "end 0.6"] })
   const words = MISSION.split(" ")
+  const photoY = useTransform(scrollYProgress, [0, 1], ["-6%", "6%"])
   return (
-    <section ref={ref} className="bg-brand-orange px-4 py-24 text-background sm:px-6 sm:py-32">
-      <div className="mx-auto max-w-5xl">
-        <Eyebrow tone="ink">Why we built CareerEzi</Eyebrow>
+    <section ref={ref} className="relative overflow-hidden bg-brand-orange px-4 py-24 text-white sm:px-6 sm:py-32">
+      {/* students photo as an orange duotone; drifts slower than the page */}
+      <motion.img aria-hidden src="/landing/mission-students.jpg" alt="" loading="lazy"
+        style={{ y: photoY }}
+        className="pointer-events-none absolute inset-x-0 -top-[15%] h-[130%] w-full object-cover opacity-45 mix-blend-multiply grayscale" />
+      <div className="absolute inset-0 bg-gradient-to-r from-brand-orange/90 via-brand-orange/40 to-transparent" />
+      <div className="relative mx-auto max-w-5xl">
+        <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-white/80">Why we built CareerEzi</p>
         <p className="font-serif text-3xl font-bold leading-[1.15] tracking-tight sm:text-5xl">
           {words.map((w, i) => <Word key={i} w={w} i={i} n={words.length} p={scrollYProgress} />)}
         </p>

@@ -20,6 +20,7 @@ import { AnimatePresence, motion, useScroll } from "framer-motion"
 import { ArrowRight } from "lucide-react"
 import { useAuthStore } from "@/store/authStore"
 import { homeFor } from "@/lib/permissions"
+import { useHomeLook } from "@/hooks/use-home-look"
 import { TopNav } from "@/components/top-nav"
 import { SiteFooter } from "@/components/landing/site-footer"
 import { CapabilityGrid } from "@/components/landing/capability-grid"
@@ -32,8 +33,6 @@ import { MissionBand, HowItWorks } from "@/components/landing/home/story"
 import { HomeColleges } from "@/components/landing/home/colleges"
 import { HomeGamification } from "@/components/landing/home/gamification"
 import { HomeTestimonials, HomeFinalCTA, HomeFAQ, HomeContact } from "@/components/landing/home/closing"
-
-const LOOK_KEY = "careerezi-home-look"
 
 function ScrollProgress() {
   const { scrollYProgress } = useScroll()
@@ -65,15 +64,7 @@ export default function LandingPage() {
   const router = useRouter()
   const { token, user } = useAuthStore()
   // White unless the visitor switched this page to dark before
-  const [look, setLook] = useState<"light" | "dark">("light")
-  useEffect(() => {
-    if (localStorage.getItem(LOOK_KEY) === "dark") setLook("dark")
-  }, [])
-  const toggleLook = () => setLook((l) => {
-    const next = l === "dark" ? "light" : "dark"
-    localStorage.setItem(LOOK_KEY, next)
-    return next
-  })
+  const { look, toggle: toggleLook, wrapper } = useHomeLook()
 
   useEffect(() => {
     if (!token || !user) return
@@ -89,7 +80,7 @@ export default function LandingPage() {
   }
 
   return (
-    <div className={`landing-home ${look === "dark" ? "landing-dark dark" : "pf-force-light"} min-h-screen overflow-x-hidden bg-background text-foreground`}>
+    <div className={`${wrapper} min-h-screen overflow-x-hidden bg-background text-foreground`}>
       <ScrollProgress />
       <TopNav onScrollTo={scrollTo} landing={look} onToggleLook={toggleLook} />
       <MobileBottomCTA />

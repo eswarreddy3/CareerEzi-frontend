@@ -4,7 +4,8 @@
  * Online exams — a mini exam the visitor can actually take.
  * Start → 3 questions (one per section) against a 60-second ring → report
  * with section results and a short study note, like the real result page.
- * Motion: the countdown ring and the question palette.
+ * Motion: the countdown ring and the question palette. While on screen it
+ * takes itself (start, answer, submit, report, again) until the visitor clicks.
  *
  * Mirrors real exam features; never mention internal roles (vendors, exam
  * managers, content creators) here.
@@ -15,7 +16,7 @@ import { AnimatePresence, motion } from "framer-motion"
 import {
   Building2, Users, Code2, ShieldCheck, FileText, CheckCircle2, Play, RotateCcw, Camera, Mic, Sparkles,
 } from "lucide-react"
-import { Eyebrow, SectionTitle } from "./parts"
+import { Eyebrow, SectionTitle, useAutoPlay } from "./parts"
 
 const QS = [
   { sec: "Numerical", q: "A shirt costs ₹800 after a 20% discount. What was the original price?", opts: ["₹960", "₹1,000", "₹1,040", "₹900"], a: 1 },
@@ -23,6 +24,7 @@ const QS = [
   { sec: "Reasoning", q: "2, 6, 12, 20, 30, … What comes next?", opts: ["40", "42", "44", "36"], a: 1 },
 ]
 const LIMIT = 60
+const AUTO_PICKS = [1, 0, 1] // the self-playing demo gets verbal wrong
 
 const POINTS = [
   { icon: Building2,   t: "Company-pattern papers", d: "Ready papers in the style of TCS NQT, Infosys, Wipro, Accenture, Cognizant, Capgemini, HCLTech, Tech Mahindra, LTIMindtree and Zoho — or build your own." },
@@ -46,11 +48,23 @@ function MiniExam() {
   }, [phase, left])
 
   const start = () => { setAns([null, null, null]); setCur(0); setLeft(LIMIT); setPhase("run") }
+
+  // Self-play: agree, answer (one wrong, so the study note has something to say), submit, show the report, again.
+  const auto = useAutoPlay<HTMLDivElement>()
+  useEffect(() => {
+    if (!auto.active) return
+    let t: ReturnType<typeof setTimeout>
+    if (phase === "start") t = setTimeout(start, 2200)
+    else if (phase === "done") t = setTimeout(() => setPhase("start"), 6500)
+    else if (ans[cur] === null) t = setTimeout(() => setAns((a) => a.map((x, i) => (i === cur ? AUTO_PICKS[cur] : x))), 1300)
+    else t = setTimeout(() => (cur < QS.length - 1 ? setCur(cur + 1) : setPhase("done")), 900)
+    return () => clearTimeout(t)
+  }, [auto.active, phase, cur, ans])
   const score = ans.filter((a, i) => a === QS[i].a).length
   const R = 22, C = 2 * Math.PI * R
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-border bg-card">
+    <div ref={auto.ref} {...auto.bind} className="relative overflow-hidden rounded-3xl border border-border bg-card">
       {/* header */}
       <div className="flex items-center gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">

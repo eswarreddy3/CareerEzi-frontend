@@ -46,6 +46,7 @@ export default function CookiePolicyPage() {
           <thead><tr><th>Name</th><th>Type</th><th>Purpose</th><th>Duration</th></tr></thead>
           <tbody>
             <tr><td><code>careerezi-theme</code></td><td>Local storage</td><td>Light or dark mode</td><td>Until cleared</td></tr>
+            <tr><td><code>careerezi-home-look</code></td><td>Local storage</td><td>Light or dark look of the home and sign-in pages</td><td>Until cleared</td></tr>
             <tr><td><code>careerezi-theme-*</code>, <code>careerezi-seen-themes-*</code>, <code>careerezi-mascot-seen-*</code></td><td>Local storage</td><td>Lesson-reader theme and which tips you have already seen</td><td>Until cleared</td></tr>
             <tr><td><code>careerezi-cp-hidden-banner</code></td><td>Local storage</td><td>Remembers that you dismissed the &ldquo;hidden items&rdquo; notice on your Career Profile</td><td>Until cleared</td></tr>
             <tr><td>Saarthi panel settings</td><td>Local storage</td><td>Whether the AI assistant panel is open, dismissed or moved</td><td>Until cleared</td></tr>

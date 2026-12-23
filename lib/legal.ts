@@ -9,13 +9,14 @@ export const LEGAL = {
   product: "CareerEzi",
   // Registered name, confirmed by the business on 2026-12-23.
   entity: "Fynity Innovations LLP",
-  // ⚠ Confirm the full registered office address.
-  address: "Chennai, Tamil Nadu, India",
+  // State given by the business on 2026-12-24. ⚠ Add the city / full registered office address.
+  address: "Andhra Pradesh, India",
   website: "https://careerezi.com",
   supportEmail: "hello@careerezi.com",
   // ⚠ Create these mailboxes, or point them at an inbox that is actually monitored.
   privacyEmail: "privacy@careerezi.com",
-  jurisdiction: "Chennai, Tamil Nadu",
+  // Courts named in the Terms; moved to Andhra Pradesh with the address (2026-12-24). ⚠ Name the city.
+  jurisdiction: "Andhra Pradesh",
   // Bump TERMS_VERSION whenever Terms or Privacy change materially — users who
   // accepted an older version are asked to accept again.
   effectiveDate: "18 October 2026",
