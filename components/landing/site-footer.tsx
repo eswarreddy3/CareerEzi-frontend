@@ -57,6 +57,7 @@ export function SiteFooter({ onScrollTo }: { onScrollTo?: (id: string) => void }
             <ul className="space-y-3">
               {[
                 { label: "Features",     id: "features" },
+                { label: "Online Exams", id: "exams" },
                 { label: "For Colleges", id: "how-it-works" },
                 { label: "Gamification", id: "gamification" },
                 { label: "Contact",      id: "contact" },
@@ -103,17 +104,21 @@ export function SiteFooter({ onScrollTo }: { onScrollTo?: (id: string) => void }
             <p className="text-xs text-muted-foreground">
               © 2026 CareerEzi. All rights reserved.
             </p>
-            <p className="text-xs text-muted-foreground">
-              Developed by{" "}
-              <a
-                href="https://www.fynityinnovations.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-semibold text-primary hover:underline transition-colors"
-              >
-                Fynity Innovations
-              </a>
-            </p>
+            <a
+              href="https://www.fynityinnovations.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group mt-1 inline-flex w-fit items-center gap-2.5 rounded-full border border-primary/25 bg-primary/5 py-1.5 pl-1.5 pr-4 transition-colors hover:border-primary/45 hover:bg-primary/10"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white shadow-sm ring-1 ring-black/5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/fynity.png" alt="" className="h-4 w-4 object-contain" />
+              </span>
+              <span className="text-xs text-soft-foreground">
+                Developed by{" "}
+                <span className="font-bold text-primary group-hover:underline">{LEGAL.entity}</span>
+              </span>
+            </a>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-4">
             <Link href="/login" className="text-xs text-muted-foreground hover:text-primary transition-colors">

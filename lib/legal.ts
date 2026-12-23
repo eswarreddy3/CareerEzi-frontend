@@ -7,8 +7,8 @@
 
 export const LEGAL = {
   product: "CareerEzi",
-  // ⚠ Confirm the exact registered name (e.g. "Fynity Innovations Private Limited").
-  entity: "Fynity Innovations",
+  // Registered name, confirmed by the business on 2026-12-23.
+  entity: "Fynity Innovations LLP",
   // ⚠ Confirm the full registered office address.
   address: "Chennai, Tamil Nadu, India",
   website: "https://careerezi.com",

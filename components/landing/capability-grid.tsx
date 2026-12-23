@@ -3,7 +3,7 @@
 /**
  * The full shipped inventory, grouped by who uses it.
  *
- * The bento grid above sells the nine headline features with mockups; this
+ * The bento grid above sells the nine headline features (plus the exams section) with mockups; this
  * section is the completeness proof — every surface that actually exists in the
  * app, so an evaluating college can tick boxes instead of guessing. Every entry
  * here maps to a real route.
@@ -14,8 +14,9 @@ import {
   GraduationCap, Building2, ShieldCheck,
   FileText, Terminal, Briefcase, Trophy, Award, UserSquare2,
   ClipboardCheck, CalendarCheck, BarChart3, Users, Bell, MessageSquare,
-  Layers, Upload, Code2, Globe2, FileSpreadsheet, KeyRound,
+  Layers, Code2, Globe2, KeyRound,
   BookOpen, Brain, ScrollText, Building, LineChart, QrCode, IdCard, ListChecks,
+  Library, Mic,
 } from "lucide-react"
 import { FadeIn } from "./primitives"
 
@@ -30,6 +31,7 @@ const groups: {
   bg: string       // icon chip bg
   border: string   // card + chip border
   glow: string     // gradient background
+  wide?: string    // long lists: span both columns, this class lays the items out in columns
   items: Item[]
 }[] = [
   {
@@ -42,12 +44,13 @@ const groups: {
     border: "border-primary/25",
     glow: "linear-gradient(160deg,rgba(99,102,241,0.08) 0%,transparent 70%)",
     items: [
-      { icon: BookOpen,       label: "Course library & lessons", desc: "Levels, lessons, and rich content with points per completion." },
+      { icon: BookOpen,       label: "Course library & lessons", desc: "50+ courses — levels, lessons with diagrams, quizzes and points per completion." },
       { icon: Brain,          label: "MCQ & aptitude practice",  desc: "Per-lesson question banks with instant explanations." },
-      { icon: ClipboardCheck, label: "Timed assignments",        desc: "Level-based exams, auto-scored, with full question review." },
+      { icon: ClipboardCheck, label: "Timed assignments",        desc: "Level-based tests, auto-scored, with full question review." },
+      { icon: Mic,            label: "Online exams",             desc: "Company-pattern mock exams with MCQ, coding, essay and spoken English — rules agreed up front, full answer review and an AI study note after." },
       { icon: Code2,          label: "Coding problems",          desc: "Real test cases in an in-browser Monaco editor." },
       { icon: Terminal,       label: "Code Lab playground",      desc: "Free-form multi-language scratchpad with live output." },
-      { icon: Globe2,         label: "Domain programs",          desc: "Curated multi-course roadmaps per career track." },
+      { icon: Globe2,         label: "Domain programs",          desc: "Roadmaps for Agentic AI, Gen AI, Data Science, Full Stack (MERN), Data Analysis, FDE, Professional Skills and more." },
       { icon: Trophy,         label: "Leaderboard & streaks",    desc: "Podium rankings, daily streaks, XP, coins, gems, shields." },
     ],
   },
@@ -80,6 +83,7 @@ const groups: {
     bg: "bg-emerald-500/10",
     border: "border-emerald-500/25",
     glow: "linear-gradient(160deg,rgba(52,211,153,0.08) 0%,transparent 70%)",
+    wide: "md:grid-cols-2",
     items: [
       { icon: BarChart3,     label: "Live analytics dashboard", desc: "Lesson completion, MCQ scores, and coding activity as it happens." },
       { icon: Users,         label: "Student management",       desc: "Full roster with search, filters, and per-student drill-down." },
@@ -87,6 +91,9 @@ const groups: {
       { icon: Trophy,        label: "College leaderboard",      desc: "Rank students by practice, ATS score, profile strength or streak — by branch and batch." },
       { icon: KeyRound,      label: "Branch admin roles",       desc: "Delegate a branch or department without handing over the college." },
       { icon: CalendarCheck, label: "Placement drive console",  desc: "Announce drives, set eligibility rules, and collect registrations." },
+      { icon: ClipboardCheck, label: "Exam conduct",             desc: "Schedule exams for a branch or section with a start window, duration and fair-exam rules; HODs can run their own department’s." },
+      { icon: Library,       label: "Company paper library",    desc: "Ready papers in the style of TCS NQT, Infosys, Wipro, Accenture, Zoho and more — or build your own." },
+      { icon: FileText,      label: "Exam reports",             desc: "Section-wise results, attendance and a written summary, with a college PDF and progress across exams." },
       { icon: Briefcase,     label: "Job postings & applicants", desc: "Post jobs with eligibility rules and see which students applied, and where they stand." },
       { icon: Bell,          label: "1-click reminders",        desc: "Nudge inactive students by email, and resend login details to anyone who never signed in." },
       { icon: LineChart,     label: "Batch progress tracking",  desc: "Compare cohorts and spot the students falling behind early." },
@@ -95,6 +102,7 @@ const groups: {
   },
   {
     key: "platform",
+    wide: "md:grid-cols-2 lg:grid-cols-3",
     icon: ShieldCheck,
     title: "Platform & Credentials",
     subtitle: "Content control, and proof that survives the campus",
@@ -107,8 +115,6 @@ const groups: {
       { icon: QrCode,      label: "Public verification",     desc: "Every certificate carries a UID any recruiter can check — no login." },
       { icon: UserSquare2, label: "Public portfolio",         desc: "A shareable profile page with certificates linked for verification." },
       { icon: Layers,      label: "Course authoring",         desc: "Build courses, levels, and lessons from the admin UI — no deploys." },
-      { icon: Upload,      label: "Bulk content import",      desc: "CSV for aptitude and assignments, JSON for coding problems." },
-      { icon: FileSpreadsheet, label: "Domain mapping",       desc: "Map courses into domain roadmaps with drag-free reordering." },
       { icon: Briefcase,   label: "Job & feedback console",   desc: "Post openings platform-wide and read student feedback in one place." },
     ],
   },
@@ -136,10 +142,10 @@ export function CapabilityGrid() {
           </p>
         </FadeIn>
 
-        {/* Audience panels — 2×2 on desktop so no column runs away in height */}
+        {/* Audience panels — two per row; a `wide` group takes the whole row with its items in columns, so no panel runs away in height */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 items-start">
           {groups.map((g, gi) => (
-            <FadeIn key={g.key} delay={gi * 0.1}>
+            <FadeIn key={g.key} delay={gi * 0.1} className={g.wide ? "md:col-span-2" : ""}>
               <div className={`relative rounded-3xl border ${g.border} overflow-hidden h-full`}
                 style={{ background: g.glow }}>
                 <div className="relative z-10 p-5 sm:p-6">
@@ -159,7 +165,7 @@ export function CapabilityGrid() {
                   </div>
 
                   {/* Items */}
-                  <ul className="space-y-1">
+                  <ul className={g.wide ? `grid grid-cols-1 gap-x-4 gap-y-1 ${g.wide}` : "space-y-1"}>
                     {g.items.map((it, i) => (
                       <motion.li
                         key={it.label}

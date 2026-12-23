@@ -26,6 +26,7 @@ import { SiteFooter } from "@/components/landing/site-footer"
 import { Logo } from "@/components/logo"
 import { AIShowcase } from "@/components/landing/ai-showcase"
 import { CapabilityGrid } from "@/components/landing/capability-grid"
+import { ExamsShowcase } from "@/components/landing/exams-showcase"
 
 // ─── Scroll progress bar ───────────────────────────────────────────────────────
 function ScrollProgress() {
@@ -194,7 +195,7 @@ const problems = [
     icon: Clock,
     color: "text-yellow-400", bg: "bg-yellow-500/10", border: "border-yellow-500/20",
     title: "Fragmented Tools",
-    desc: "Separate apps for coding, MCQ, and resume. Students waste time context-switching and never build the compound habit that drives real placement results.",
+    desc: "Separate apps for coding, MCQ, mock tests, and resume. Students waste time context-switching and never build the compound habit that drives real placement results.",
   },
 ]
 
@@ -211,8 +212,8 @@ const howItWorks = [
   },
   {
     icon: Users, color: "text-pink-400", bg: "bg-pink-500/10", border: "border-pink-500/30", num: "03",
-    title: "Online Mentors",
-    desc: "Company-specific prep, domain mentors paths, and peer community keep students on track daily.",
+    title: "Practice & Mock Exams",
+    desc: "Daily practice, career domain paths, and company-pattern mock exams run by the college keep students on track.",
   },
   {
     icon: Rocket, color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/30", num: "04",
@@ -257,10 +258,12 @@ const testimonials = [
 const faqs = [
   { q: "How do students access the platform?", a: "Students register using their college email address. Once the college is activated, they get instant access to all features under their plan — no manual approval needed." },
   { q: "Can we control which courses students see?", a: "Absolutely. The admin dashboard lets you configure exactly which courses and domain programs are accessible. Lock everything except free-tier, or unlock specific courses for different batches." },
-  { q: "Is there a mobile app?", a: "CareerEzi is fully responsive and works great on mobile browsers. A dedicated mobile app is on the roadmap for late 2026." },
+  { q: "Is there a mobile app?", a: "CareerEzi is fully responsive and works on any mobile browser. A dedicated CareerEzi mobile app is on its way." },
   { q: "How does the coding IDE work?", a: "We use Monaco Editor (same as VS Code) embedded in the browser. Students write code, click Run, and it executes against real test cases. Supported: Python, JavaScript, Java, C++." },
   { q: "What does the admin dashboard show?", a: "Admins get analytics on lesson completion, MCQ performance, coding submissions, and student activity. You can also send 1-click email reminders to students who've been inactive." },
-  { q: "How is CareerEzi different from LeetCode or HackerRank?", a: "CareerEzi is built for colleges, not individuals. It bundles structured courses, MCQ practice, a coding IDE, company prep, a campus social feed, and admin analytics — all under one institutional subscription." },
+  { q: "Which courses and domains are included?", a: "50+ courses across career domains such as Agentic AI, Generative AI, Data Science, Full Stack (MERN), Data Analysis, Forward Deployed Engineering (FDE) and Professional Skills, along with programming, aptitude and more. The college chooses which domains and courses each batch can open." },
+  { q: "Can we conduct online exams on CareerEzi?", a: "Yes. Pick a ready company-pattern paper (TCS NQT, Infosys, Wipro, Accenture, Zoho and more) or build your own with MCQ, coding, essay and spoken-English sections. Assign it to a branch or section, set the window and rules, and get a section-wise report with a college PDF once it closes. Essays and spoken answers are marked by AI, and staff can change any mark." },
+  { q: "How is CareerEzi different from LeetCode or HackerRank?", a: "CareerEzi is built for colleges, not individuals. It bundles structured courses, MCQ practice, a coding IDE, online exams, company prep, a campus social feed, and admin analytics — all under one institutional subscription." },
 ]
 
 // ─── Hero right-side floating visual ───────────────────────────────────────────
@@ -445,8 +448,8 @@ function MarqueeTicker() {
   const row2 = [
     { icon: BarChart2,   label: "Admin Analytics Suite",   color: "text-emerald-400" },
     { icon: Terminal,    label: "Monaco Editor",            color: "text-cyan-400" },
-    { icon: Target,      label: "Aptitude Practice",        color: "text-red-400" },
-    { icon: Layers,      label: "8+ Learning Courses",      color: "text-violet-400" },
+    { icon: Target,      label: "Company Mock Exams",       color: "text-red-400" },
+    { icon: Layers,      label: "50+ Courses",              color: "text-violet-400" },
     { icon: Flame,       label: "Daily Streak System",      color: "text-amber-400" },
     { icon: Users,       label: "Batch Progress Tracking",  color: "text-primary" },
     { icon: Award,       label: "XP Points & Rewards",      color: "text-pink-400" },
@@ -837,6 +840,7 @@ export default function LandingPage() {
                 { icon: Sparkles,  label: "AI Mock Interviews",   color: "text-primary" },
                 { icon: Brain,     label: "15,000+ Questions",    color: "text-violet-400" },
                 { icon: Code2,     label: "Live Coding IDE",      color: "text-cyan-400" },
+                { icon: Target,    label: "Company Mock Exams",  color: "text-emerald-400" },
                 { icon: Award,     label: "Verified Certificates", color: "text-amber-400" },
               ].map((s, i) => (
                 <motion.div
@@ -941,8 +945,8 @@ export default function LandingPage() {
               <span className="gradient-text">One powerful platform.</span>
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              Nine headline features built specifically for campus placement — backed by an AI
-              coach and a further two dozen shipped capabilities below.
+              Nine headline features built specifically for campus placement — plus online exams,
+              an AI coach, and every other shipped capability below.
             </p>
           </FadeIn>
 
@@ -1071,15 +1075,15 @@ export default function LandingPage() {
                       </motion.div>
                       <div>
                         <h3 className="font-bold text-base">Structured Learning</h3>
-                        <p className="text-xs text-muted-foreground">8+ Courses</p>
+                        <p className="text-xs text-muted-foreground">50+ Courses</p>
                       </div>
                     </div>
                     <div className="flex-1 space-y-2">
                       {[
-                        {l:"Python Fundamentals",p:100,c:"bg-primary"},
-                        {l:"Data Structures",p:72,c:"bg-cyan-400"},
-                        {l:"Web Development",p:45,c:"bg-violet-400"},
-                        {l:"System Design",p:18,c:"bg-amber-400"},
+                        {l:"Agentic AI Basics",p:100,c:"bg-primary"},
+                        {l:"Gen AI Fundamentals",p:72,c:"bg-cyan-400"},
+                        {l:"Pandas for Data Analysis",p:45,c:"bg-violet-400"},
+                        {l:"Business English",p:18,c:"bg-amber-400"},
                       ].map((course,i)=>(
                         <div key={course.l} className="flex items-center gap-3">
                           <span className="text-[10px] text-foreground/70 w-32 flex-shrink-0 truncate">{course.l}</span>
@@ -1092,7 +1096,7 @@ export default function LandingPage() {
                         </div>
                       ))}
                     </div>
-                    <p className="text-sm text-muted-foreground mt-3 leading-relaxed">Bite-sized lessons with points per completion, from Python to Web Dev.</p>
+                    <p className="text-sm text-muted-foreground mt-3 leading-relaxed">Bite-sized lessons with diagrams, quizzes and points — from AI and full stack to professional skills.</p>
                   </div>
                 </motion.div>
               </TiltCard>
@@ -1321,16 +1325,24 @@ export default function LandingPage() {
                           <Globe className="w-6 h-6 text-purple-400" />
                         </motion.div>
                         <div>
-                          <h3 className="font-bold text-base">Domain Mentorship Paths</h3>
-                          <p className="text-xs text-muted-foreground">Data Analysis · Web Development</p>
+                          <h3 className="font-bold text-base">Career Domain Paths</h3>
+                          <p className="text-xs text-muted-foreground">Agentic AI · Gen AI · Data Science · MERN · and more</p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">2 Paths</span>
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20">50+ Courses</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mb-3">
+                      {["Agentic AI","Generative AI","Data Science","Full Stack (MERN)","Data Analysis","Forward Deployed Engineer","Professional Skills","+ more"].map((d,i)=>(
+                        <motion.span key={d}
+                          animate={{ opacity:[0.75,1,0.75] }}
+                          transition={{ duration:3, repeat:Infinity, delay:i*0.25 }}
+                          className="px-2.5 py-1 rounded-full border border-purple-500/25 bg-purple-500/10 text-[10px] font-semibold text-purple-600 dark:text-purple-400">{d}</motion.span>
+                      ))}
                     </div>
                     <div className="flex-1 grid grid-cols-2 gap-4">
                       {[
-                        { name:"Data Analysis", steps:["Python","Pandas & NumPy","SQL Basics","Visualization"], color:"text-cyan-400", border:"border-cyan-500/20", bg:"bg-cyan-500/8", dotDone:"bg-emerald-400" },
-                        { name:"Web Development", steps:["HTML & CSS","JavaScript","React","Node.js"], color:"text-purple-400", border:"border-purple-500/20", bg:"bg-purple-500/8", dotDone:"bg-emerald-400" },
+                        { name:"Agentic AI", steps:["LLM Foundations","Tools & Function Calling","RAG & Knowledge Agents","Multi-Agent Systems"], color:"text-cyan-400", border:"border-cyan-500/20", bg:"bg-cyan-500/8", dotDone:"bg-emerald-400" },
+                        { name:"Generative AI", steps:["LLMs & Transformers","Prompt Engineering","Embeddings & RAG","Fine-tuning LLMs"], color:"text-purple-400", border:"border-purple-500/20", bg:"bg-purple-500/8", dotDone:"bg-emerald-400" },
                       ].map((path,pi)=>(
                         <div key={path.name} className={`rounded-2xl border ${path.border} ${path.bg} p-3`}>
                           <p className={`text-[10px] font-bold ${path.color} mb-2`}>{path.name}</p>
@@ -1350,7 +1362,7 @@ export default function LandingPage() {
                         </div>
                       ))}
                     </div>
-                    <p className="text-sm text-muted-foreground mt-3 leading-relaxed">Curated learning paths aligned to real job requirements, with step-by-step progression.</p>
+                    <p className="text-sm text-muted-foreground mt-3 leading-relaxed">Curated multi-course roadmaps for each career track, with step-by-step progression and a certificate at the end.</p>
                   </div>
                 </motion.div>
               </TiltCard>
@@ -1409,6 +1421,9 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* ── Online exams ──────────────────────────────────────────────────────── */}
+      <ExamsShowcase />
 
       {/* ── Saarthi AI layer ──────────────────────────────────────────────────── */}
       <AIShowcase />
@@ -1531,6 +1546,7 @@ export default function LandingPage() {
                   { icon: Users,        color: "text-cyan-400",    text: "Per-student progress tracking across all modules" },
                   { icon: Mail,         color: "text-violet-400",  text: "1-click email reminders to inactive students" },
                   { icon: PieChart,     color: "text-amber-400",   text: "MCQ accuracy, coding submissions, lesson completion" },
+                  { icon: FileText,     color: "text-pink-400",    text: "Exam reports by branch and section, with a college PDF" },
                 ].map((item, i) => (
                   <motion.div
                     key={item.text}
