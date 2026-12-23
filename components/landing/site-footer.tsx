@@ -20,7 +20,8 @@ function SectionLink({ id, onScrollTo, children }: {
 }
 
 /** Site-wide public footer — shared by the landing page and /about. */
-export function SiteFooter({ onScrollTo, ink = false }: { onScrollTo?: (id: string) => void; ink?: boolean }) {
+export function SiteFooter({ onScrollTo, landing }: { onScrollTo?: (id: string) => void; landing?: "light" | "dark" }) {
+  const ink = landing === "dark"
   return (
     <footer className="border-t border-border bg-background pt-14 pb-8 px-4 sm:px-6">
       <div className="max-w-7xl mx-auto">

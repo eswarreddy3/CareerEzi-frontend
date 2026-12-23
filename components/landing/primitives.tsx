@@ -3,8 +3,8 @@
 /**
  * Shared landing-page primitives.
  *
- * Used by the About page (about-content). The home page's ink sections
- * (components/landing/ink/) have their own motion and don't use these.
+ * Used by the About page (about-content). The home page's sections
+ * (components/landing/home/) have their own motion and don't use these.
  */
 
 import { useRef } from "react"

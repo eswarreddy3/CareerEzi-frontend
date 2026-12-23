@@ -1,9 +1,11 @@
 "use client"
 
 /**
- * Public landing page — one fixed "ink" theme (see .landing-ink in globals.css).
+ * Public landing page — white by default, with a sun/moon button for a dark
+ * navy look (see .landing-home in globals.css). Its own setting, apart from
+ * the app's light/dark theme.
  *
- * Each section lives in components/landing/ink/* and has its own motion and
+ * Each section lives in components/landing/home/* and has its own motion and
  * something the visitor can do. Order tells the story: promise → problem →
  * try it → exams → AI → mission → full inventory → how it works → colleges →
  * gamification → proof → call to action → FAQ → contact.
@@ -21,20 +23,22 @@ import { homeFor } from "@/lib/permissions"
 import { TopNav } from "@/components/top-nav"
 import { SiteFooter } from "@/components/landing/site-footer"
 import { CapabilityGrid } from "@/components/landing/capability-grid"
-import { InkHero } from "@/components/landing/ink/hero"
-import { InkProblem } from "@/components/landing/ink/problem"
-import { FeatureTabs } from "@/components/landing/ink/feature-tabs"
-import { InkExams } from "@/components/landing/ink/exams"
-import { InkAICoach } from "@/components/landing/ink/ai-coach"
-import { MissionBand, HowItWorks } from "@/components/landing/ink/story"
-import { InkColleges } from "@/components/landing/ink/colleges"
-import { InkGamification } from "@/components/landing/ink/gamification"
-import { InkTestimonials, InkFinalCTA, InkFAQ, InkContact } from "@/components/landing/ink/closing"
+import { HomeHero } from "@/components/landing/home/hero"
+import { HomeProblem } from "@/components/landing/home/problem"
+import { FeatureTabs } from "@/components/landing/home/feature-tabs"
+import { HomeExams } from "@/components/landing/home/exams"
+import { HomeAICoach } from "@/components/landing/home/ai-coach"
+import { MissionBand, HowItWorks } from "@/components/landing/home/story"
+import { HomeColleges } from "@/components/landing/home/colleges"
+import { HomeGamification } from "@/components/landing/home/gamification"
+import { HomeTestimonials, HomeFinalCTA, HomeFAQ, HomeContact } from "@/components/landing/home/closing"
+
+const LOOK_KEY = "careerezi-home-look"
 
 function ScrollProgress() {
   const { scrollYProgress } = useScroll()
   return (
-    <motion.div className="pointer-events-none fixed left-0 right-0 top-0 z-[70] h-[3px] origin-left bg-ink-orange"
+    <motion.div className="pointer-events-none fixed left-0 right-0 top-0 z-[70] h-[3px] origin-left bg-brand-orange"
       style={{ scaleX: scrollYProgress }} />
   )
 }
@@ -48,7 +52,7 @@ function MobileBottomCTA() {
       {visible && (
         <motion.div initial={{ y: 80 }} animate={{ y: 0 }} exit={{ y: 80 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}
           className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-background px-4 py-3 pb-safe md:hidden">
-          <Link href="/login" className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink-orange py-3 text-sm font-bold text-background">
+          <Link href="/login" className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-orange py-3 text-sm font-bold text-background">
             Log In <ArrowRight className="h-4 w-4" />
           </Link>
         </motion.div>
@@ -60,6 +64,16 @@ function MobileBottomCTA() {
 export default function LandingPage() {
   const router = useRouter()
   const { token, user } = useAuthStore()
+  // White unless the visitor switched this page to dark before
+  const [look, setLook] = useState<"light" | "dark">("light")
+  useEffect(() => {
+    if (localStorage.getItem(LOOK_KEY) === "dark") setLook("dark")
+  }, [])
+  const toggleLook = () => setLook((l) => {
+    const next = l === "dark" ? "light" : "dark"
+    localStorage.setItem(LOOK_KEY, next)
+    return next
+  })
 
   useEffect(() => {
     if (!token || !user) return
@@ -75,27 +89,27 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="landing-ink dark min-h-screen overflow-x-hidden bg-background text-foreground">
+    <div className={`landing-home ${look === "dark" ? "landing-dark dark" : "pf-force-light"} min-h-screen overflow-x-hidden bg-background text-foreground`}>
       <ScrollProgress />
-      <TopNav onScrollTo={scrollTo} ink />
+      <TopNav onScrollTo={scrollTo} landing={look} onToggleLook={toggleLook} />
       <MobileBottomCTA />
 
-      <InkHero onExplore={() => scrollTo("features")} />
-      <InkProblem />
+      <HomeHero onExplore={() => scrollTo("features")} />
+      <HomeProblem />
       <FeatureTabs />
-      <InkExams />
-      <InkAICoach />
+      <HomeExams />
+      <HomeAICoach />
       <MissionBand />
       <CapabilityGrid />
       <HowItWorks />
-      <InkColleges />
-      <InkGamification />
-      <InkTestimonials />
-      <InkFinalCTA onContact={() => scrollTo("contact")} />
-      <InkFAQ />
-      <InkContact />
+      <HomeColleges />
+      <HomeGamification />
+      <HomeTestimonials />
+      <HomeFinalCTA onContact={() => scrollTo("contact")} />
+      <HomeFAQ />
+      <HomeContact />
 
-      <SiteFooter onScrollTo={scrollTo} ink />
+      <SiteFooter onScrollTo={scrollTo} landing={look} />
       <div className="h-20 md:hidden" />
     </div>
   )

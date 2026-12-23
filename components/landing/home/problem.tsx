@@ -26,7 +26,7 @@ const ITEMS = [
   },
 ]
 
-export function InkProblem() {
+export function HomeProblem() {
   const [fixed, setFixed] = useState(false)
   return (
     <section className="px-4 py-20 sm:px-6 sm:py-28">
@@ -44,7 +44,7 @@ export function InkProblem() {
           <button onClick={() => setFixed((f) => !f)} role="switch" aria-checked={fixed}
             className="relative flex w-fit items-center rounded-full border border-border bg-card p-1 text-sm font-bold">
             <motion.span layout transition={{ type: "spring", stiffness: 500, damping: 35 }}
-              className={`absolute inset-y-1 w-[calc(50%-4px)] rounded-full ${fixed ? "right-1 bg-ink-teal" : "left-1 bg-ink-orange"}`} />
+              className={`absolute inset-y-1 w-[calc(50%-4px)] rounded-full ${fixed ? "right-1 bg-brand-teal" : "left-1 bg-brand-orange"}`} />
             <span className={`relative z-10 px-5 py-2 transition-colors ${!fixed ? "text-background" : "text-muted-foreground"}`}>Without CareerEzi</span>
             <span className={`relative z-10 px-5 py-2 transition-colors ${fixed ? "text-background" : "text-muted-foreground"}`}>With CareerEzi</span>
           </button>
@@ -57,9 +57,9 @@ export function InkProblem() {
               style={{ transformStyle: "preserve-3d" }}>
               {[{ side: it.bad, back: false }, { side: it.good, back: true }].map(({ side, back }) => (
                 <div key={String(back)}
-                  className={`absolute inset-0 flex flex-col rounded-3xl border p-7 [backface-visibility:hidden] ${back ? "border-ink-teal/40 bg-ink-teal/10" : "border-border bg-card"}`}
+                  className={`absolute inset-0 flex flex-col rounded-3xl border p-7 [backface-visibility:hidden] ${back ? "border-brand-teal/40 bg-brand-teal/10" : "border-border bg-card"}`}
                   style={back ? { transform: "rotateY(180deg)" } : undefined}>
-                  <span className={`mb-6 flex h-11 w-11 items-center justify-center rounded-xl ${back ? "bg-ink-teal text-background" : "bg-ink-orange/15 text-ink-orange"}`}>
+                  <span className={`mb-6 flex h-11 w-11 items-center justify-center rounded-xl ${back ? "bg-brand-teal text-background" : "bg-brand-orange/15 text-brand-orange"}`}>
                     <side.icon className="h-5 w-5" />
                   </span>
                   <h3 className="mb-2 text-lg font-bold">{side.title}</h3>

@@ -5,7 +5,7 @@
 import { motion } from "framer-motion"
 
 export function Eyebrow({ children, tone = "orange" }: { children: React.ReactNode; tone?: "orange" | "teal" | "gold" | "ink" }) {
-  const cls = { orange: "text-ink-orange", teal: "text-ink-teal", gold: "text-ink-gold", ink: "text-background" }[tone]
+  const cls = { orange: "text-brand-orange", teal: "text-brand-teal", gold: "text-brand-gold", ink: "text-background" }[tone]
   return <p className={`mb-4 text-xs font-bold uppercase tracking-[0.2em] ${cls}`}>{children}</p>
 }
 

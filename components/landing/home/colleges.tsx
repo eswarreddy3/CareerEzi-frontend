@@ -29,7 +29,7 @@ const BULLETS = [
   { icon: Users,       t: "Branch admins (HODs) see and run only their own department" },
 ]
 
-export function InkColleges() {
+export function HomeColleges() {
   const [n, setN] = useState(1200)
   const active = Math.round(n * 0.78)
   const behind = Math.round(n * 0.14)
@@ -39,14 +39,14 @@ export function InkColleges() {
       <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-16">
         <div>
           <Eyebrow tone="teal">For colleges</Eyebrow>
-          <SectionTitle>Stop chasing.<br /><span className="text-ink-teal">Start seeing.</span></SectionTitle>
+          <SectionTitle>Stop chasing.<br /><span className="text-brand-teal">Start seeing.</span></SectionTitle>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-muted-foreground">
             The admin dashboard shows every student&rsquo;s journey as it happens — who is thriving, who is slipping, and who is ready for the next drive.
           </p>
           <ul className="mt-8 space-y-3.5">
             {BULLETS.map((b) => (
               <li key={b.t} className="flex items-center gap-3 text-sm text-soft-foreground">
-                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-ink-raised text-ink-teal"><b.icon className="h-4 w-4" /></span>
+                <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-brand-raised text-brand-teal"><b.icon className="h-4 w-4" /></span>
                 {b.t}
               </li>
             ))}
@@ -56,16 +56,16 @@ export function InkColleges() {
         <div className="rounded-3xl border border-border bg-background p-6 sm:p-8">
           <div className="mb-2 flex items-baseline justify-between gap-4">
             <p className="text-sm font-bold">How many students does your college have?</p>
-            <p className="font-serif text-2xl font-bold text-ink-orange"><Rolling value={n} /></p>
+            <p className="font-serif text-2xl font-bold text-brand-orange"><Rolling value={n} /></p>
           </div>
           <input type="range" min={200} max={5000} step={50} value={n} onChange={(e) => setN(+e.target.value)}
-            aria-label="Number of students" className="mb-8 w-full accent-[var(--ink-orange)]" />
+            aria-label="Number of students" className="mb-8 w-full accent-[var(--brand-orange)]" />
 
           <div className="mb-6 grid grid-cols-3 gap-3">
             {[
-              { k: "Active this week", v: active, c: "text-ink-teal" },
-              { k: "Falling behind",   v: behind, c: "text-ink-orange" },
-              { k: "Drive-ready",      v: ready,  c: "text-ink-gold" },
+              { k: "Active this week", v: active, c: "text-brand-teal" },
+              { k: "Falling behind",   v: behind, c: "text-brand-orange" },
+              { k: "Drive-ready",      v: ready,  c: "text-brand-gold" },
             ].map((m) => (
               <div key={m.k} className="rounded-2xl bg-card p-4">
                 <p className={`font-serif text-2xl font-bold sm:text-3xl ${m.c}`}><Rolling value={m.v} /></p>
@@ -82,7 +82,7 @@ export function InkColleges() {
                 <div key={b.k} className="flex items-center gap-3 text-sm">
                   <span className="w-12 font-semibold text-soft-foreground">{b.k}</span>
                   <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-card">
-                    <motion.div className="h-full rounded-full bg-ink-teal" initial={{ width: 0 }} whileInView={{ width: `${b.ready * 100}%` }} viewport={{ once: true }} transition={{ duration: 0.9 }} />
+                    <motion.div className="h-full rounded-full bg-brand-teal" initial={{ width: 0 }} whileInView={{ width: `${b.ready * 100}%` }} viewport={{ once: true }} transition={{ duration: 0.9 }} />
                   </div>
                   <span className="w-24 text-right text-xs tabular-nums text-muted-foreground"><Rolling value={Math.round(total * b.ready)} /> / <Rolling value={total} /></span>
                 </div>

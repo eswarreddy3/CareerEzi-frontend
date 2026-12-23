@@ -125,11 +125,11 @@
   --font-mono:  'JetBrains Mono', 'JetBrains Mono Fallback', monospace;
 
   --color-background:             var(--background);
-  /* Landing "ink" theme accents (set only inside .landing-ink) */
-  --color-ink-teal:               var(--ink-teal);
-  --color-ink-orange:             var(--ink-orange);
-  --color-ink-gold:               var(--ink-gold);
-  --color-ink-raised:             var(--ink-raised);
+  /* Landing brand accents (set only inside .landing-home) */
+  --color-brand-teal:               var(--brand-teal);
+  --color-brand-orange:             var(--brand-orange);
+  --color-brand-gold:               var(--brand-gold);
+  --color-brand-raised:             var(--brand-raised);
   --color-foreground:             var(--foreground);
   --color-card:                   var(--card);
   --color-card-foreground:        var(--card-foreground);
@@ -681,13 +681,48 @@
 .pf-heading-jakarta .font-serif { font-family: 'Plus Jakarta Sans', sans-serif; letter-spacing: -0.01em; }
 .pf-heading-mono    .font-serif { font-family: 'JetBrains Mono', 'JetBrains Mono Fallback', monospace; letter-spacing: -0.02em; }
 
-/* ── Landing "ink" theme ─────────────────────────────────────────────────────
-   The public home page has ONE theme, whatever the visitor picked in the app:
-   deep ink with the logo's teal and orange. The wrapper also carries `.dark`,
-   so every `dark:` variant inside resolves to its dark value. Sections use the
-   normal tokens (bg-background, text-muted-foreground…) plus ink-teal /
-   ink-orange / ink-gold / ink-raised. Flat surfaces: no glass, no glows. */
-.landing-ink {
+/* ── Landing theme ───────────────────────────────────────────────────────────
+   The public home page has ONE look, whatever theme the visitor picked in the
+   app: white by default, with the original logo, and a sun/moon button in
+   the nav for a dark navy version (`.landing-dark`, light logo). The choice is
+   kept in localStorage "careerezi-home-look", apart from the app's theme.
+   Light wrapper: `landing-home pf-force-light` (no `dark:` variants inside);
+   dark wrapper: `landing-home landing-dark dark`. Accents are the
+   logo's own teal and orange (darkened just enough to read on white; the logo
+   gold becomes amber). Sections use the normal tokens plus brand-teal /
+   brand-orange / brand-gold / brand-raised (surface inside a card).
+   Flat surfaces: no glass, no glows. */
+.landing-home {
+  --background:             #FFFFFF;
+  --foreground:             #0B1A2B;
+  --card:                   #F5F7FA;
+  --card-foreground:        #0B1A2B;
+  --popover:                #FFFFFF;
+  --popover-foreground:     #0B1A2B;
+  --primary:                #E4572E;
+  --primary-foreground:     #FFFFFF;
+  --secondary:              #EEF1F5;
+  --secondary-foreground:   #334155;
+  --muted:                  #F1F4F7;
+  --muted-foreground:       #5B6678;
+  --soft-foreground:        #3B4759;
+  --accent:                 #EEF1F5;
+  --accent-foreground:      #0B1A2B;
+  --border:                 #E2E7EE;
+  --input:                  #E2E7EE;
+  --ring:                   #E4572E;
+  --coral:                  #E4572E;
+
+  --brand-teal:   #0F6466;   /* logo teal #0F5154, a touch brighter */
+  --brand-orange: #E4572E;   /* logo orange, deepened for white text on it */
+  --brand-gold:   #B45309;   /* amber: the logo gold is unreadable on white */
+  --brand-raised: #EAEEF3;
+
+  background: var(--background);
+  color: var(--foreground);
+  color-scheme: light;
+}
+.landing-home.landing-dark {
   --background:             #0B1020;
   --foreground:             #F3F5FA;
   --card:                   #111830;
@@ -711,25 +746,29 @@
   --scrollbar-thumb:        #2A3558;
   --scrollbar-thumb-hover:  #3B4875;
 
-  --ink-teal:   #2DD4BF;   /* bright cousin of the logo teal #0F5154 */
-  --ink-orange: #F26641;   /* logo orange */
-  --ink-gold:   #FFA721;   /* logo tassel */
-  --ink-raised: #18213F;   /* surface inside a card */
+  --brand-teal:   #2DD4BF;   /* bright cousin of the logo teal, for navy */
+  --brand-orange: #F26641;   /* logo orange */
+  --brand-gold:   #FFA721;   /* logo tassel */
+  --brand-raised: #18213F;
 
-  background: var(--background);
-  color: var(--foreground);
   color-scheme: dark;
 }
-.landing-ink .gradient-text,
-.landing-ink.dark .gradient-text {
-  background: linear-gradient(100deg, var(--ink-teal) 0%, var(--ink-orange) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  color: transparent;
-}
-.landing-ink .glass-card { background: var(--card); backdrop-filter: none; }
-.ink-dots {
+.landing-home.landing-dark .brand-dots {
   background-image: radial-gradient(rgba(147, 160, 189, 0.22) 1px, transparent 1px);
+}
+.brand-dots {
+  background-image: radial-gradient(rgba(15, 81, 84, 0.16) 1px, transparent 1px);
   background-size: 26px 26px;
+}
+/* Code editor mockups stay dark in both looks */
+.brand-code {
+  --foreground:       #F3F5FA;
+  --soft-foreground:  #C9D0E2;
+  --muted-foreground: #93A0BD;
+  --border:           #232D4D;
+  --brand-raised:       #18213F;
+  --brand-teal:         #2DD4BF;
+  --brand-orange:       #F26641;
+  --background:       #0B1020;
+  color: var(--soft-foreground);
 }

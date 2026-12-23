@@ -143,7 +143,7 @@ export function CapabilityGrid() {
       <div className="mx-auto max-w-7xl">
         <div className="mb-10 grid gap-6 lg:grid-cols-2 lg:items-end">
           <div>
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-ink-teal">Shipped, not roadmap</p>
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.2em] text-brand-teal">Shipped, not roadmap</p>
             <h2 className="font-serif text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl">
               {total} capabilities.<br /><span className="text-muted-foreground">All of them live today.</span>
             </h2>
@@ -155,7 +155,7 @@ export function CapabilityGrid() {
 
         {/* Controls */}
         <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-center">
-          <label className="flex flex-1 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 focus-within:border-ink-teal">
+          <label className="flex flex-1 items-center gap-2.5 rounded-xl border border-border bg-card px-4 py-3 focus-within:border-brand-teal">
             <Search className="h-4 w-4 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search: exam, resume, PDF, leaderboard…"
               className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
@@ -165,7 +165,7 @@ export function CapabilityGrid() {
             {CHIPS.map((c) => (
               <button key={c.key} onClick={() => setChip(c.key)}
                 className={`relative flex-shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${chip === c.key ? "text-background" : "text-soft-foreground hover:text-foreground"}`}>
-                {chip === c.key && <motion.span layoutId="cap-chip" className="absolute inset-0 rounded-full bg-ink-teal" transition={{ type: "spring", stiffness: 450, damping: 35 }} />}
+                {chip === c.key && <motion.span layoutId="cap-chip" className="absolute inset-0 rounded-full bg-brand-teal" transition={{ type: "spring", stiffness: 450, damping: 35 }} />}
                 <span className="relative">{c.label}</span>
               </button>
             ))}
@@ -179,8 +179,8 @@ export function CapabilityGrid() {
               <motion.li key={it.label} layout
                 initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94 }}
                 transition={{ duration: 0.25 }}
-                className="flex gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-ink-teal/50">
-                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-ink-raised text-ink-teal">
+                className="flex gap-3.5 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-brand-teal/50">
+                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-brand-raised text-brand-teal">
                   <it.icon className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
@@ -195,7 +195,7 @@ export function CapabilityGrid() {
         {collapsed && (
           <div className="mt-6 text-center">
             <button onClick={() => setAll(true)}
-              className="rounded-xl border border-border px-6 py-3 text-sm font-bold transition-colors hover:border-ink-teal hover:text-ink-teal">
+              className="rounded-xl border border-border px-6 py-3 text-sm font-bold transition-colors hover:border-brand-teal hover:text-brand-teal">
               Show all {total} capabilities
             </button>
           </div>

@@ -3,14 +3,27 @@
 import { useState, useEffect } from "react"
 import Link from "next/link"
 import { motion, AnimatePresence, useScroll, useMotionValueEvent } from "framer-motion"
-import { Menu, X } from "lucide-react"
+import { Menu, X, Sun, Moon } from "lucide-react"
 import { Logo } from "@/components/logo"
 import { ThemeToggle } from "@/components/theme-toggle"
 
 interface TopNavProps {
-  /** Landing ink theme: light logo, no theme toggle (the page has one fixed theme) */
-  ink?: boolean
+  /** Home page look. When set, the nav shows a sun/moon button calling onToggleLook
+   *  (the home page's own setting) instead of the app's theme toggle; "dark" uses the light logo. */
+  landing?: "light" | "dark"
+  onToggleLook?: () => void
   onScrollTo?: (id: string) => void
+}
+
+/** Sun/moon button for the home page's own look (not the app theme). */
+function LookToggle({ dark, onClick }: { dark: boolean; onClick: () => void }) {
+  return (
+    <button onClick={onClick} title={dark ? "Switch to light" : "Switch to dark"} aria-label={dark ? "Switch to light" : "Switch to dark"}
+      className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-secondary/60 text-muted-foreground transition-colors hover:text-foreground">
+      <Sun className={`absolute h-4 w-4 text-amber-500 transition-all duration-300 ${dark ? "rotate-90 scale-50 opacity-0" : "rotate-0 scale-100 opacity-100"}`} />
+      <Moon className={`absolute h-4 w-4 text-brand-teal transition-all duration-300 ${dark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-50 opacity-0"}`} />
+    </button>
+  )
 }
 
 const navLinks = [
@@ -23,7 +36,11 @@ const navLinks = [
   { label: "Contact",      id: "contact" },
 ]
 
-export function TopNav({ onScrollTo, ink = false }: TopNavProps) {
+export function TopNav({ onScrollTo, landing, onToggleLook }: TopNavProps) {
+  const ink = landing === "dark"
+  const toggle = landing && onToggleLook
+    ? <LookToggle dark={ink} onClick={onToggleLook} />
+    : <ThemeToggle collapsed />
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [activeId, setActiveId] = useState<string>("")
@@ -137,7 +154,7 @@ export function TopNav({ onScrollTo, ink = false }: TopNavProps) {
             transition={{ delay: 0.4 }}
             className="hidden md:flex items-center gap-3"
           >
-            {!ink && <ThemeToggle collapsed />}
+            {toggle}
             <Link
               href="/login"
               className="px-5 py-2 rounded-xl text-sm font-semibold gradient-bg text-white transition-opacity hover:opacity-90"
@@ -183,7 +200,7 @@ export function TopNav({ onScrollTo, ink = false }: TopNavProps) {
               <div className="flex items-center justify-between px-5 h-16 border-b border-border flex-shrink-0">
                 <Logo size={40} variant={ink ? "ink" : "default"} />
                 <div className="flex items-center gap-2">
-                  {!ink && <ThemeToggle collapsed />}
+                  {toggle}
                   <motion.button
                     whileTap={{ scale: 0.9 }}
                     onClick={() => setMenuOpen(false)}
