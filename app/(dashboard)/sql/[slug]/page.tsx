@@ -14,7 +14,7 @@ import { RichText } from "@/components/rich-text"
 import { PointsBurst } from "@/components/points-burst"
 import { ResultTable } from "@/components/sql/result-table"
 import { SchemaPanel } from "@/components/sql/schema-panel"
-import { SqlEditor, type SqlEditorHandle } from "@/components/sql/sql-editor"
+import { SqlEditor, type SqlEditorHandle, putQuery } from "@/components/sql/sql-editor"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { fireStars } from "@/lib/effects"
 import { cn } from "@/lib/utils"
@@ -184,7 +184,8 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
   )
 
   const editorBox = <SqlEditor ref={editor} value={code} onChange={setCode} onRun={run} />
-  const schemaBox = <SchemaPanel schema={schema} onInsert={(t) => editor.current?.insert(t)} className="h-full" />
+  const schemaBox = <SchemaPanel schema={schema} onInsert={(t) => editor.current?.insert(t)}
+    onQuery={(q) => putQuery(editor.current, q)} className="h-full" />
 
   return (
     <div className="flex flex-col h-[calc(100vh-5rem)] -mx-4 -mt-4">

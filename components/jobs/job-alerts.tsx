@@ -2,7 +2,7 @@
 
 // Job alerts in the jobs-page sidebar: save the current filters as an alert (new
 // matching jobs are pushed to the student's phone by the CareerEzi app — backend
-// app/services/job_alerts.py, checked hourly), and manage the saved ones.
+// app/services/job_alerts.py, checked hourly from 8 AM to 10 PM), and manage the saved ones.
 
 import { useEffect, useState } from "react"
 import { BellPlus, BellRing, BellOff, Loader2, Trash2 } from "lucide-react"

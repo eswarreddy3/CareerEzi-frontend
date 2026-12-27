@@ -772,3 +772,8 @@
   --background:       #0B1020;
   color: var(--soft-foreground);
 }
+
+/* SQL practice diagram: dashes running along a relationship line, from the foreign key to the key it points at. */
+@keyframes sql-flow { to { stroke-dashoffset: -24; } }
+.sql-flow { animation: sql-flow 0.9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sql-flow { animation: none; } }

@@ -399,7 +399,7 @@ function CreatePostPanel({ user, onCreated }: { user: any; onCreated: (p: Post) 
   const [submitting,     setSubmitting]     = useState(false)
 
   const isAdmin = user?.role === "college_admin" || user?.role === "branch_admin"
-  const notifyLabel   = user?.role === "branch_admin" ? "Notify branch students via email" : "Notify all students via email"
+  const notifyLabel   = user?.role === "branch_admin" ? "Also email branch students" : "Also email all students"
   const notifyOnLabel = user?.role === "branch_admin" ? "Email ON — branch students notified" : "Email ON — all students notified"
 
   const submit = async (publish: boolean) => {
@@ -551,6 +551,9 @@ function CreatePostPanel({ user, onCreated }: { user: any; onCreated: (p: Post) 
               />
             </div>
 
+            {isAdmin && (
+              <p className="text-xs text-muted-foreground">Students with the app get a phone notification when you publish.</p>
+            )}
             {isAdmin && (
               <button
                 type="button"

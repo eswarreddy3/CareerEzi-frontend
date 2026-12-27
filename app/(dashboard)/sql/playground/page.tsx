@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ResultTable } from "@/components/sql/result-table"
 import { SchemaPanel } from "@/components/sql/schema-panel"
-import { SqlEditor, type SqlEditorHandle } from "@/components/sql/sql-editor"
+import { SqlEditor, type SqlEditorHandle, putQuery } from "@/components/sql/sql-editor"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 import {
@@ -71,7 +71,8 @@ export default function SqlPlaygroundPage() {
       )}
     </div>
   )
-  const schemaBox = <SchemaPanel schema={schemas.find((s) => s.name === db)} onInsert={(t) => editor.current?.insert(t)} className="h-full" />
+  const schemaBox = <SchemaPanel schema={schemas.find((s) => s.name === db)} onInsert={(t) => editor.current?.insert(t)}
+    onQuery={(q) => putQuery(editor.current, q)} className="h-full" />
   const editorBox = <SqlEditor ref={editor} value={code} onChange={setCode} onRun={run} />
 
   return (

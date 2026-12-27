@@ -7,9 +7,11 @@ import type { SqlSchema } from "@/lib/sql-practice"
 import { SchemaDiagramButton } from "@/components/sql/schema-diagram"
 
 /** The tables of a database, each opening to its columns. Clicking a name puts it into the editor. */
-export function SchemaPanel({ schema, onInsert, className }: {
+export function SchemaPanel({ schema, onInsert, onQuery, className }: {
   schema: SqlSchema | undefined
   onInsert?: (text: string) => void
+  /** A whole query from the diagram's join card. */
+  onQuery?: (query: string) => void
   className?: string
 }) {
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -21,7 +23,7 @@ export function SchemaPanel({ schema, onInsert, className }: {
           <p className="text-xs font-bold text-foreground truncate">{schema.label}</p>
           <p className="text-[11px] text-muted-foreground">{schema.tables.length} tables</p>
         </div>
-        <SchemaDiagramButton schema={schema} />
+        <SchemaDiagramButton schema={schema} onQuery={onQuery} />
       </div>
       <div className="flex-1 overflow-y-auto py-1">
         {schema.tables.map((t) => (

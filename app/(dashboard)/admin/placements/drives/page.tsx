@@ -20,6 +20,7 @@ import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAdminScope } from "@/lib/admin-scope"
 import { useBranches } from "@/lib/branches"
+import { fromLocalInput, toLocalInput } from "@/lib/exams"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -39,6 +40,7 @@ interface Drive {
   job_location: string | null
   drive_date: string
   registration_deadline: string
+  venue_or_link: string | null
   seconds_to_deadline: number
   min_cgpa: number | null
   max_backlogs: number | null
@@ -129,8 +131,9 @@ function DriveFormModal({
         industry_type: editing.industry_type as FormData["industry_type"],
         ctc: editing.ctc?.toString() ?? "",
         job_location: editing.job_location ?? "",
-        drive_date: editing.drive_date?.slice(0, 16) ?? "",
-        registration_deadline: editing.registration_deadline?.slice(0, 16) ?? "",
+        drive_date: toLocalInput(editing.drive_date),
+        registration_deadline: toLocalInput(editing.registration_deadline),
+        venue_or_link: editing.venue_or_link ?? "",
         min_cgpa: editing.min_cgpa?.toString() ?? "",
         max_backlogs: editing.max_backlogs?.toString() ?? "",
         required_skills: editing.required_skills ?? "",
@@ -161,6 +164,8 @@ function DriveFormModal({
     try {
       const payload = {
         ...data,
+        drive_date: fromLocalInput(data.drive_date),
+        registration_deadline: fromLocalInput(data.registration_deadline),
         ctc: data.ctc ? parseFloat(data.ctc) : null,
         min_cgpa: data.min_cgpa ? parseFloat(data.min_cgpa) : null,
         max_backlogs: data.max_backlogs ? parseInt(data.max_backlogs) : null,
