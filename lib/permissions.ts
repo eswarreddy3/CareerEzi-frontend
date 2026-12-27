@@ -7,6 +7,7 @@ export const CONTENT_AREAS = [
   { key: "content.domains",  label: "Domain Programs",    href: "/super-admin/domains",  hint: "Domains and which courses they contain" },
   { key: "content.aptitude", label: "Aptitude Questions", href: "/super-admin/aptitude", hint: "Aptitude question uploads" },
   { key: "content.coding",   label: "Coding Problems",    href: "/super-admin/coding",   hint: "Coding modules, problems and test cases" },
+  { key: "content.sql",      label: "SQL Practice",       href: "/super-admin/sql",      hint: "SQL practice questions and their solutions" },
   { key: "content.exams",    label: "Exam Papers",        href: "/super-admin/exams",    hint: "Exam questions and draft papers, with their answers. An exam manager makes papers ready" },
 ] as const
 

@@ -18,6 +18,7 @@ import { useEffect, useRef, useState } from "react"
 import { useAutoPlay } from "@/components/landing/home/parts"
 import { AnimatePresence, motion } from "framer-motion"
 import {
+  Database,
   GraduationCap, Building2, ShieldCheck,
   FileText, Terminal, Briefcase, Trophy, Award, UserSquare2,
   ClipboardCheck, CalendarCheck, BarChart3, Users, Bell, MessageSquare,
@@ -47,6 +48,7 @@ const groups: {
       { icon: Mic,            label: "Online exams",             desc: "Company-pattern mock exams with MCQ, coding, essay and spoken English — rules agreed up front, full answer review and an AI study note after." },
       { icon: Code2,          label: "Coding problems",          desc: "Real test cases in an in-browser Monaco editor." },
       { icon: Terminal,       label: "Code Lab playground",      desc: "Free-form multi-language scratchpad with live output." },
+      { icon: Database,       label: "SQL practice",             desc: "120 MySQL questions on sample college, company and shop databases, with the tables and their relationships drawn out." },
       { icon: Globe2,         label: "Domain programs",          desc: "Roadmaps for Agentic AI, Gen AI, Data Science, Full Stack (MERN), Data Analysis, FDE, Professional Skills and more." },
       { icon: Trophy,         label: "Leaderboard & streaks",    desc: "Podium rankings, daily streaks, XP, coins, gems, shields." },
     ],

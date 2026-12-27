@@ -104,6 +104,7 @@ const studentNavBlocks: StudentNavBlock[] = [
     type: "section", id: "coding", label: "Coding", icon: Code2, color: "violet",
     items: [
       { href: "/coding", label: "Coding",   icon: Code2       },
+      { href: "/sql",    label: "SQL Practice", icon: Database  },
       { href: "/lab",    label: "Code Lab", icon: FlaskConical },
     ],
   },
@@ -206,6 +207,7 @@ const superAdminNav: SuperAdminNav = {
         { href: "/super-admin/domains",  label: "Domain Programs",    icon: Layers    },
         { href: "/super-admin/aptitude", label: "Aptitude Questions", icon: Calculator },
         { href: "/super-admin/coding",   label: "Coding Problems",    icon: Code2     },
+        { href: "/super-admin/sql",      label: "SQL Practice",       icon: Database  },
         { href: "/super-admin/exams",    label: "Exams",              icon: FileCheck2 },
       ],
     },

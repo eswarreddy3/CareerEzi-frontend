@@ -83,6 +83,8 @@ frontend/
 | /assignments, /assignments/[id], /assignments/[id]/results | student | ✅ |
 | /coding | student | ✅ Monaco |
 | /lab | student | ✅ Code Lab |
+| /sql, /sql/[slug], /sql/playground | student | ✅ SQL practice: question list (by database, level, topic, status), a three-panel workspace (tables with keys, editor + output, question with expected output, hint, solution after a try) and a free playground. Pieces in `components/sql/` (`schema-panel`, `schema-diagram` = tables and foreign keys drawn as boxes and lines, `result-table`, `sql-editor` = Monaco, Ctrl + Enter runs), API in `lib/sql-practice.ts`. The backend decides right or wrong. Draw react-resizable-panels only once the page has mounted (the playground's `mounted`): drawn on the very first render they throw "No group found for id" |
+| /super-admin/sql | super_admin, staff with `content.sql` | ✅ SQL practice questions (create, edit, run the solution, JSON upload, delete with `content.delete`) and a read-only Databases tab with the diagrams |
 | /company-prep | student | ✅ |
 | /domain-programs | student | ✅ API-driven |
 | /jobs | student | ✅ Jobs (college + global + aggregated) with eligibility, resume match, AI Job Assist; **My applications** tab = application tracker |
@@ -165,7 +167,7 @@ frontend/
 | Group | Items |
 |-------|-------|
 | People & Colleges | Colleges, Plans, Students, Branch Admins, Team, Vendors |
-| Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems, Exams |
+| Content Management | Courses, Domain Programs, Aptitude Questions, Coding Problems, SQL Practice, Exams |
 | Jobs & Feedback | Job Postings, Feedback |
 
 - Groups default open when the active route is inside them; chevron rotates on expand/collapse.
