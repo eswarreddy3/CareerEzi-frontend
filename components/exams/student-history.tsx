@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Loader2 } from "lucide-react"
+import { IdCard, Loader2 } from "lucide-react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { formatWhen } from "@/lib/exams"
+import { downloadReportCards, formatWhen } from "@/lib/exams"
 import api from "@/lib/api"
 
 interface History {
@@ -17,10 +19,12 @@ interface History {
 }
 
 /** One student's marks in every exam this person can see, against the average of the others. */
-export function StudentHistoryDialog({ userId, name, examLink, onClose }: {
+export function StudentHistoryDialog({ userId, name, examLink, reportCard, onClose }: {
   userId: number; name: string
   /** Where an exam's results are, e.g. (id) => `/admin/exams/${id}` */
   examLink?: (examId: number) => string
+  /** The exams and college of the report card: the progress report's choices. Without them, its newest exams */
+  reportCard?: Record<string, unknown>
   onClose: () => void
 }) {
   const [data, setData] = useState<History | null>(null)
@@ -29,12 +33,25 @@ export function StudentHistoryDialog({ userId, name, examLink, onClose }: {
     api.get(`/exam-results/students/${userId}`).then((r) => setData(r.data)).catch(() => setFailed(true))
   }, [userId])
 
+  const [making, setMaking] = useState(false)
+  const card = async () => {
+    setMaking(true)
+    const file = `${name.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "") || "student"}_report_card.pdf`
+    try { await downloadReportCards({ ...reportCard, user_id: userId }, file) } catch (err: any) { toast.error(err.message) } finally { setMaking(false) }
+  }
   const points = (data?.exams ?? []).map((e) => ({ name: e.title, student: e.percent, average: e.average_percent }))
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto border-border bg-popover sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle className="font-serif text-foreground">Exam history of {name}</DialogTitle>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <DialogTitle className="font-serif text-foreground">Exam history of {name}</DialogTitle>
+            {data && (
+              <Button variant="outline" size="sm" className="border-border" disabled={making} onClick={card}>
+                {making ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <IdCard className="mr-2 h-4 w-4" />}Report card (PDF)
+              </Button>
+            )}
+          </div>
           <DialogDescription>
             {data ? [data.roll_number, data.branch, data.section && `Section ${data.section}`].filter(Boolean).join(" · ") || "Every exam you can see"
               : "Every exam you can see that they finished"}

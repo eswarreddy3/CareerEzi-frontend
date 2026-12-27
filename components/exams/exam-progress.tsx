@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, CheckCircle2, ChevronDown, Download, FileSpreadsheet, FileText, GitBranch, Info, LineChart as LineIcon, Loader2, TrendingUp, UserCheck, Users } from "lucide-react"
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BookOpen, CheckCircle2, ChevronDown, Download, FileSpreadsheet, FileText, GitBranch, IdCard, Info, LineChart as LineIcon, Loader2, TrendingUp, UserCheck, Users } from "lucide-react"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 import { AdminStatCard, IconTile, adminCardColor } from "@/components/admin-stat-card"
@@ -14,6 +14,7 @@ import { Num, plural } from "@/components/exams/card-parts"
 import { FilterSelect } from "@/components/exams/question-filters"
 import { StudentHistoryDialog } from "@/components/exams/student-history"
 import api from "@/lib/api"
+import { downloadReportCards } from "@/lib/exams"
 import { cn } from "@/lib/utils"
 
 type Trend = "up" | "down" | "same" | null
@@ -131,6 +132,13 @@ export function ExamProgress({ examLink, types = [] }: { examLink: (id: number) 
     setFilters((f) => ({ ...f, ...change }))
   }
 
+  // Up to 400 students in one file, which takes up to about a minute
+  const cards = async () => {
+    setDownloading(true)
+    const wait = toast.loading("Making the report cards...")
+    try { await downloadReportCards(params) } catch (err: any) { toast.error(err.message) } finally { toast.dismiss(wait); setDownloading(false) }
+  }
+
   const download = async (kind: "pdf" | "xlsx", names = true) => {
     setDownloading(true)
     try {
@@ -193,6 +201,7 @@ export function ExamProgress({ examLink, types = [] }: { examLink: (id: number) 
               <DropdownMenuItem onSelect={() => download("pdf")}><FileText className="mr-2 h-4 w-4" />Report (PDF)</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => download("pdf", false)}><FileText className="mr-2 h-4 w-4" />Report without names (PDF)</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => download("xlsx")}><FileSpreadsheet className="mr-2 h-4 w-4" />All students (Excel)</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => cards()}><IdCard className="mr-2 h-4 w-4" />Report cards, one page per student (PDF)</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -371,7 +380,7 @@ export function ExamProgress({ examLink, types = [] }: { examLink: (id: number) 
           <p className="text-xs text-muted-foreground">Up to the last 12 exams that are over. Topics fill in about 10 minutes after each exam.</p>
         </>
       )}
-      {historyOf && <StudentHistoryDialog userId={historyOf.user_id} name={historyOf.name} examLink={examLink} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <StudentHistoryDialog userId={historyOf.user_id} name={historyOf.name} examLink={examLink} reportCard={params} onClose={() => setHistoryOf(null)} />}
     </div>
   )
 }

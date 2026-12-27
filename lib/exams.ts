@@ -417,6 +417,24 @@ export const imageSrc = (url: string) => (url.startsWith("/") ? BACKEND + url : 
 
 export const errorText = (err: any, fallback: string): string => err?.response?.data?.error || fallback
 
+/** Report cards as a PDF, one page per student, over the exams of the progress report: the same `params`
+ *  (college_id, type, days, branch, section, year, exams), and `user_id` for one student. Throws a readable message. */
+export async function downloadReportCards(params: Record<string, unknown>, fileName = "report_cards.pdf") {
+  try {
+    const { data } = await api.get("/exam-results/report-cards.pdf", { params, responseType: "blob", timeout: 180_000 })
+    const url = URL.createObjectURL(data)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = fileName
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (err: any) {
+    let message = "Could not make the report cards. Please try again."
+    try { message = JSON.parse(await err?.response?.data?.text())?.error || message } catch { /* not JSON */ }
+    throw new Error(message)
+  }
+}
+
 /** `enabled` false: this person has no questions of their own to choose from. */
 export function useExamMeta(enabled = true) {
   const [meta, setMeta] = useState<ExamMeta | null>(null)
