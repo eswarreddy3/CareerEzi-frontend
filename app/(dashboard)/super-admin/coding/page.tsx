@@ -43,7 +43,7 @@ interface CodingModule {
 
 interface TestCase { input: string; expected: string }
 interface Example { input: string; output: string; explanation: string }
-interface StarterCode { python: string; javascript: string; java: string; cpp: string }
+interface StarterCode { python: string; javascript: string; java: string; cpp: string; c: string }
 
 interface CodingProblem {
   id: number
@@ -85,16 +85,16 @@ const DIFF_COLOR: Record<string, string> = {
 
 const DIFF_POINTS: Record<string, number> = { Easy: 20, Medium: 30, Hard: 50 }
 
-const LANGS = ["python", "javascript", "java", "cpp"] as const
+const LANGS = ["python", "javascript", "java", "cpp", "c"] as const
 type Lang = typeof LANGS[number]
 const LANG_LABELS: Record<Lang, string> = {
-  python: "Python", javascript: "JavaScript", java: "Java", cpp: "C++",
+  python: "Python", javascript: "JavaScript", java: "Java", cpp: "C++", c: "C",
 }
 
 const EMPTY_FORM: FormData = {
   title: "", slug: "", description: "", difficulty: "Easy",
   tags: [], examples: [{ input: "", output: "", explanation: "" }],
-  constraints: "", starter_code: { python: "", javascript: "", java: "", cpp: "" },
+  constraints: "", starter_code: { python: "", javascript: "", java: "", cpp: "", c: "" },
   test_cases: [{ input: "", expected: "" }],
   hidden_test_cases: [],
   points: 20, is_active: true, module_id: null,
@@ -122,6 +122,8 @@ const TEMPLATE_JSON = [
         "import java.util.*;\npublic class Solution {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        int[] nums = new int[n];\n        for (int i = 0; i < n; i++) nums[i] = sc.nextInt();\n        // Write your solution here\n    }\n}\n",
       cpp:
         "#include<bits/stdc++.h>\nusing namespace std;\nint main() {\n    int n; cin >> n;\n    vector<int> nums(n);\n    for (int i = 0; i < n; i++) cin >> nums[i];\n    // Write your solution here\n    return 0;\n}\n",
+      c:
+        "#include <stdio.h>\n#include <stdlib.h>\nint main(void) {\n    int n; scanf(\"%d\", &n);\n    int *nums = malloc(sizeof(int) * n);\n    for (int i = 0; i < n; i++) scanf(\"%d\", &nums[i]);\n    // Write your solution here\n    return 0;\n}\n",
     },
     test_cases: [
       { input: "3\n1 2 3", expected: "6" },
@@ -398,6 +400,7 @@ function ProblemFormModal({
         javascript: initial.starter_code?.javascript || "",
         java: initial.starter_code?.java || "",
         cpp: initial.starter_code?.cpp || "",
+        c: initial.starter_code?.c || "",
       },
       test_cases: initial.test_cases?.length
         ? initial.test_cases

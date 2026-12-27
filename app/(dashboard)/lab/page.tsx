@@ -55,6 +55,21 @@ int main() {
 `,
   },
   {
+    id: "c", label: "C", version: "C17 (gcc)", emoji: "🔧", color: "#94A3B8",
+    pill: "bg-slate-500/10 text-slate-400", monacoLang: "c", ext: ".c",
+    starter: `// C
+#include <stdio.h>
+
+int main(void) {
+    printf("Hello, World!\\n");
+    int nums[] = {1, 4, 9, 16, 25};
+    for (int i = 0; i < 5; i++) printf("%d ", nums[i]);
+    printf("\\n");
+    return 0;
+}
+`,
+  },
+  {
     id: "java", label: "Java", version: "JDK 11+", emoji: "☕", color: "#FB923C",
     pill: "bg-orange-500/10 text-orange-400", monacoLang: "java", ext: ".java",
     starter: `// Java

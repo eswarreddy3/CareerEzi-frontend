@@ -20,7 +20,7 @@ const TEMPLATE = `[
     "question": "Return the **sum** of two numbers.",
     "constraints": "- Both numbers are from -1,000 to 1,000",
     "function": "def add(a: int, b: int) -> int",
-    "languages": ["python", "javascript", "java", "cpp"],
+    "languages": ["python", "javascript", "java", "cpp", "c"],
     "solution": {
       "language": "python",
       "code": [

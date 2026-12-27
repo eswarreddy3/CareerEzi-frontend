@@ -1,8 +1,8 @@
 // Coding problems in exams (backend app/services/exam_code/).
 
-export type Language = "python" | "javascript" | "java" | "cpp"
-export const LANGUAGES: Language[] = ["python", "javascript", "java", "cpp"]
-export const LANGUAGE_NAMES: Record<Language, string> = { python: "Python", javascript: "JavaScript", java: "Java", cpp: "C++" }
+export type Language = "python" | "javascript" | "java" | "cpp" | "c"
+export const LANGUAGES: Language[] = ["python", "javascript", "java", "cpp", "c"]
+export const LANGUAGE_NAMES: Record<Language, string> = { python: "Python", javascript: "JavaScript", java: "Java", cpp: "C++", c: "C" }
 /** Same as MAX_CODE in the backend. */
 export const MAX_CODE = 50_000
 

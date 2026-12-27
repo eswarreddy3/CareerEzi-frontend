@@ -73,7 +73,7 @@ interface TestResult {
   hidden?: boolean
 }
 
-type Language = "python" | "java" | "cpp" | "javascript"
+type Language = "python" | "java" | "cpp" | "c" | "javascript"
 
 const difficultyConfig = {
   Easy:   { cls: "chip chip-success" },
@@ -99,6 +99,7 @@ const LANG_LABELS: Record<Language, string> = {
   python:     "Python 3",
   java:       "Java",
   cpp:        "C++",
+  c:          "C",
   javascript: "JavaScript",
 }
 
@@ -106,6 +107,7 @@ const DEFAULT_CODE: Record<Language, string> = {
   python:     "# Write your solution here\n",
   java:       "class Solution {\n    // Write your solution here\n}\n",
   cpp:        "// Write your solution here\n",
+  c:          "#include <stdio.h>\n\nint main(void) {\n    // Write your solution here\n    return 0;\n}\n",
   javascript: "// Write your solution here\n",
 }
 

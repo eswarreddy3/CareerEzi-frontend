@@ -78,7 +78,7 @@ const ACK_TEXT = ["Okay.", "Alright.", "Mm-hmm, okay.", "Got it.", "Right.", "Ok
 
 const CODE_LANGS = [
   { id: "python", label: "Python" }, { id: "java", label: "Java" },
-  { id: "cpp", label: "C++" }, { id: "javascript", label: "JavaScript" },
+  { id: "cpp", label: "C++" }, { id: "c", label: "C" }, { id: "javascript", label: "JavaScript" },
 ]
 
 // Group discussion participants: colour + browser-voice pitch (neural voices differ server-side).
