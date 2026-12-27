@@ -27,6 +27,8 @@ interface Summary {
   invited: number; started: number; finished: number; writing: number; offline: number; can_manage: boolean; left_to_mark: number; unchecked: number; has_coding: boolean; has_written: boolean; pass_percent: number | null; passed: number | null; average: number | null; highest: number | null; lowest: number | null
   sections: { name: string; average: number | null; total: number | null }[]
   branches: { name: string; sections: string[] }[]
+  /** College admins and HODs only. A vendor's exam shows as CareerEzi */
+  conducted_by?: { kind: string; label: string }; for_students?: string
 }
 
 interface Row {
@@ -232,6 +234,9 @@ export function ExamResults({ id, back }: { id: string; back: string }) {
             <p className="text-sm text-muted-foreground">
               {[summary.type?.name, summary.college, `${formatWhen(summary.starts_at)} to ${formatWhen(summary.ends_at)}`].filter(Boolean).join(" · ")}
             </p>
+            {summary.conducted_by && (
+              <p className="text-sm text-muted-foreground">Conducted by {summary.conducted_by.label}{summary.for_students && <> · For {summary.for_students}</>}</p>
+            )}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

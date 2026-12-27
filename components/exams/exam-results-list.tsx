@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { motion } from "framer-motion"
-import { ArrowRight, CalendarClock, ListChecks } from "lucide-react"
+import { ArrowRight, CalendarClock, ListChecks, UserRound } from "lucide-react"
 import { SectionHeading, adminCardColor } from "@/components/admin-stat-card"
 import { PaginationBar } from "@/components/pagination-bar"
 import { CARD_LINK, CardGrid, EdgeCard, inWords, PHASE_EDGE, PhaseBadge, plural, StatusPills, TurnoutBar, useLiveRefresh } from "@/components/exams/card-parts"
@@ -16,7 +16,14 @@ interface Row {
   totals: Totals; invited: number; started: number; finished: number; average: number | null; average_percent: number | null
   /** null without a pass mark, or while nobody has finished */
   pass_percent: number | null; passed: number | null
+  /** College admins and HODs only. A vendor's exam shows as CareerEzi */
+  conducted_by?: { kind: ConductedBy; label: string }; for_students?: string
 }
+
+type ConductedBy = "college" | "hod" | "careerezi"
+const CONDUCTORS: { value: ConductedBy; label: string }[] = [
+  { value: "college", label: "College admin" }, { value: "hod", label: "HOD" }, { value: "careerezi", label: "CareerEzi" },
+]
 
 const PHASES = ["live", "upcoming", "ended"] as const
 
@@ -52,6 +59,12 @@ function ExamCard({ exam: e, href, index }: { exam: Row; href: string; index: nu
             <CalendarClock className="h-3.5 w-3.5 flex-shrink-0" aria-hidden />
             {live ? `Closes ${inWords(e.ends_at)}` : e.phase === "upcoming" ? `Opens ${inWords(e.starts_at)}, ${formatWhen(e.starts_at)}` : formatWhen(e.starts_at)}
           </p>
+          {e.conducted_by && (
+            <p className="flex items-start gap-1.5 text-xs text-soft-foreground">
+              <UserRound className="mt-px h-3.5 w-3.5 flex-shrink-0" aria-hidden />
+              <span>Conducted by {e.conducted_by.label}{e.for_students && <> · For {e.for_students}</>}</span>
+            </p>
+          )}
         </div>
         {e.phase !== "upcoming" && <Ring value={e.average_percent ?? null} />}
       </div>
@@ -75,14 +88,15 @@ export function ExamResultsTable({ base }: { base: string }) {
   const [search, setSearch] = useState("")
   const [type, setType] = useState("")
   const [phase, setPhase] = useState("")
-  const list = usePagedList<Row>("/exam-results/exams", "exams", { search: useSettled(search), type, phase }, 10)
+  const [by, setBy] = useState("")
+  const list = usePagedList<Row>("/exam-results/exams", "exams", { search: useSettled(search), type, phase, by }, 10)
   const types = (list.data?.types ?? []) as string[]
   const counts = (list.data?.phases ?? {}) as Partial<Record<(typeof PHASES)[number], number>>
   const all = PHASES.reduce((sum, p) => sum + (counts[p] ?? 0), 0)
   useLiveRefresh((counts.live ?? 0) > 0, list.refresh)
 
-  const chosen = !!(search || type || phase)
-  const clear = () => { setSearch(""); setType(""); setPhase("") }
+  const chosen = !!(search || type || phase || by)
+  const clear = () => { setSearch(""); setType(""); setPhase(""); setBy("") }
   return (
     <div className="space-y-8">
       <ExamsOverview base={base} types={types} />
@@ -94,6 +108,7 @@ export function ExamResultsTable({ base }: { base: string }) {
           <div className="flex flex-wrap gap-2">
             <SearchBox value={search} onChange={setSearch} placeholder="Search exams..." />
             {types.length > 0 && <FilterSelect label="Test type" all="All types" value={type} onChange={setType} options={types.map((t) => ({ value: t, label: t }))} />}
+            <FilterSelect label="Conducted by" all="Anyone" value={by} onChange={setBy} options={CONDUCTORS} />
           </div>
         </div>
 
