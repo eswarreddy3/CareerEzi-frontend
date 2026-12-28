@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ResultTable } from "@/components/sql/result-table"
 import { SchemaPanel } from "@/components/sql/schema-panel"
-import { SqlEditor, type SqlEditorHandle, putQuery } from "@/components/sql/sql-editor"
+import { QueryMapView } from "@/components/sql/query-map"
+import { MapPanel, useMapPanel } from "@/components/sql/map-panel"
+import { SqlEditor, type EditorReading, type SqlEditorHandle, putQuery } from "@/components/sql/sql-editor"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 import {
@@ -25,6 +27,9 @@ const START: Record<SqlDatabase, string> = {
 export default function SqlPlaygroundPage() {
   const isMobile = useIsMobile()
   const editor = useRef<SqlEditorHandle>(null)
+  const [reading, setReading] = useState<EditorReading | null>(null)
+  const [ran, setRan] = useState<{ query: string; rows: number | null } | null>(null)
+  const mapPanel = useMapPanel()
   const [schemas, setSchemas] = useState<SqlSchema[]>([])
   const [db, setDb] = useState<SqlDatabase>("college")
   const [code, setCode] = useState(START.college)
@@ -40,7 +45,11 @@ export default function SqlPlaygroundPage() {
   const run = useCallback(async () => {
     if (busy) return
     setBusy(true); setError(null)
-    try { setResult(await runQuery(db, code)) }
+    try {
+      const r = await runQuery(db, code)
+      setResult(r)
+      setRan({ query: code, rows: r.truncated ? null : r.rows.length })
+    }
     catch (e) { setResult(null); setError(errorText(e, "The query failed")) }
     finally { setBusy(false) }
   }, [busy, db, code])
@@ -71,9 +80,16 @@ export default function SqlPlaygroundPage() {
       )}
     </div>
   )
+  const mapBox = (
+    <MapPanel collapsed={mapPanel.collapsed} onToggle={mapPanel.toggle} stacked={isMobile}>
+      <QueryMapView reading={reading} onPick={(s, e) => editor.current?.select(s, e)}
+        rows={ran && reading && ran.query === reading.query ? ran.rows : null} />
+    </MapPanel>
+  )
   const schemaBox = <SchemaPanel schema={schemas.find((s) => s.name === db)} onInsert={(t) => editor.current?.insert(t)}
-    onQuery={(q) => putQuery(editor.current, q)} className="h-full" />
-  const editorBox = <SqlEditor ref={editor} value={code} onChange={setCode} onRun={run} />
+    onQuery={(q) => putQuery(editor.current, q)} used={reading ?? undefined} className="h-full" />
+  const editorBox = <SqlEditor ref={editor} value={code} onChange={setCode} onRun={run}
+    schema={schemas.find((s) => s.name === db)} onRead={setReading} />
 
   return (
     <div className="flex flex-col h-[calc(100vh-5rem)] -mx-4 -mt-4">
@@ -95,18 +111,27 @@ export default function SqlPlaygroundPage() {
         <div className="flex-1 overflow-y-auto">
           <div className="h-64 border-b border-border">{editorBox}</div>
           <div className="min-h-48 border-b border-border">{out}</div>
+          <div className={cn("border-b border-border", !mapPanel.collapsed && "max-h-[32rem] overflow-auto")}>{mapBox}</div>
           <div className="h-96">{schemaBox}</div>
         </div>
       ) : (
         <div className="flex-1 min-h-0">
-          <PanelGroup direction="horizontal" autoSaveId="sql-lab-h">
-            <Panel defaultSize={22} minSize={14} maxSize={40} className="border-r border-border">{schemaBox}</Panel>
-            <PanelResizeHandle className="w-[5px] bg-border hover:bg-primary/50 cursor-col-resize" />
-            <Panel minSize={40}>
-              <PanelGroup direction="vertical" autoSaveId="sql-lab-v">
-                <Panel defaultSize={45} minSize={20}>{editorBox}</Panel>
-                <PanelResizeHandle className={cn("h-[5px] bg-border hover:bg-primary/50 cursor-row-resize")} />
-                <Panel minSize={15}>{out}</Panel>
+          {/* tables + editor on top, output + map under both */}
+          <PanelGroup direction="vertical" autoSaveId="sql-lab2-v">
+            <Panel defaultSize={50} minSize={20}>
+              <PanelGroup direction="horizontal" autoSaveId="sql-lab2-top">
+                <Panel defaultSize={22} minSize={14} maxSize={40} className="border-r border-border">{schemaBox}</Panel>
+                <PanelResizeHandle className="w-[5px] bg-border hover:bg-primary/50 cursor-col-resize" />
+                <Panel defaultSize={78} minSize={40}>{editorBox}</Panel>
+              </PanelGroup>
+            </Panel>
+            <PanelResizeHandle className={cn("h-[5px] bg-border hover:bg-primary/50 cursor-row-resize")} />
+            <Panel defaultSize={50} minSize={15}>
+              <PanelGroup direction="horizontal" autoSaveId="sql-lab2-out">
+                <Panel defaultSize={50} minSize={25}>{out}</Panel>
+                <PanelResizeHandle className="w-[5px] bg-border hover:bg-primary/50 cursor-col-resize" />
+                <Panel ref={mapPanel.ref} defaultSize={50} minSize={22} collapsible collapsedSize={3}
+                  onCollapse={mapPanel.onCollapse} onExpand={mapPanel.onExpand}>{mapBox}</Panel>
               </PanelGroup>
             </Panel>
           </PanelGroup>

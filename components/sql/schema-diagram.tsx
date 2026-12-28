@@ -8,6 +8,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { SqlRelationship, SqlSchema, SqlTable } from "@/lib/sql-practice"
+import type { Reading } from "@/lib/sql-reader"
+
+type Used = Pick<Reading, "tables" | "columns">
 
 const BOX_W = 230
 const HEAD_H = 30
@@ -157,8 +160,10 @@ function lines(schema: SqlSchema, boxes: Record<string, Placed>): Line[] {
 }
 
 /** The tables of one database as boxes, with a line for every foreign key. */
-export function SchemaDiagram({ schema, onQuery, onCardChange }: {
+export function SchemaDiagram({ schema, onQuery, onCardChange, used }: {
   schema: SqlSchema
+  /** What the query in the editor reads: outlined while nothing else is pointed at. */
+  used?: Used
   /** Told when the join card opens or closes (the dialog leaves Esc to an open card). */
   onCardChange?: (open: boolean) => void
   /** Puts a query into the editor; without it the join card only copies. */
@@ -174,6 +179,11 @@ export function SchemaDiagram({ schema, onQuery, onCardChange }: {
   const [fromMany, setFromMany] = useState(true)
   const [left, setLeft] = useState(false)
   const [copied, setCopied] = useState(false)
+  const usedTables = useMemo(() => new Set(used?.tables ?? []), [used])
+  const usedCols = useMemo(() => new Set(used?.columns ?? []), [used])
+  /** a line is one of the query's joins when both its columns are used */
+  const joined = (l: Line) => usedCols.has(`${l.r.from_table}.${l.r.from_column}`) && usedCols.has(`${l.r.to_table}.${l.r.to_column}`)
+  const quiet = hoverLine === null && !hoverCol && picked === null && !focus
   const columnsCount = Math.max(...Object.values(boxes).map((b) => Math.round((b.x - PAD) / (BOX_W + GAP_X)))) + 1
   const linesStart = still ? 0 : 0.25 + columnsCount * 0.14
 
@@ -186,7 +196,8 @@ export function SchemaDiagram({ schema, onQuery, onCardChange }: {
     : hoverCol ? linesOf(hoverCol.table, hoverCol.column)
     : picked !== null ? [picked] : null
   const near = (l: Line) => !!focus && (focus === l.r.from_table || focus === l.r.to_table)
-  const lineOn = (l: Line, i: number) => (active ? active.includes(i) : !focus || near(l))
+  const lineOn = (l: Line, i: number) =>
+    active ? active.includes(i) : focus ? near(l) : usedTables.size === 0 || joined(l)
   const flowing = (l: Line, i: number) => (active ? active.includes(i) : near(l))
   const tableOn = (name: string) => {
     if (active) return active.some((i) => all[i].r.from_table === name || all[i].r.to_table === name)
@@ -234,7 +245,7 @@ export function SchemaDiagram({ schema, onQuery, onCardChange }: {
             return (
               <g key={i} className={cn("transition-opacity duration-200", on ? "opacity-100" : "opacity-15")}>
                 <motion.path d={l.d} fill="none" className="stroke-primary"
-                  strokeWidth={picked === i ? 3 : flowing(l, i) ? 2.4 : 1.5}
+                  strokeWidth={picked === i ? 3 : flowing(l, i) || (quiet && joined(l)) ? 2.4 : 1.5}
                   initial={still ? false : { pathLength: 0, opacity: 0 }}
                   animate={{ pathLength: 1, opacity: 1 }}
                   transition={{ pathLength: { delay, duration: 0.7, ease: "easeInOut" }, opacity: { delay, duration: 0.1 } }} />
@@ -262,7 +273,8 @@ export function SchemaDiagram({ schema, onQuery, onCardChange }: {
           })}
           {Object.values(boxes).map((p, n) => {
             const level = Math.round((p.x - PAD) / (BOX_W + GAP_X))
-            const on = tableOn(p.table.name)
+            const on = tableOn(p.table.name) && (!quiet || usedTables.size === 0 || usedTables.has(p.table.name))
+            const mine = quiet && usedTables.has(p.table.name)
             return (
               <motion.g key={p.table.name}
                 initial={still ? false : { opacity: 0, y: 14 }}
@@ -271,14 +283,18 @@ export function SchemaDiagram({ schema, onQuery, onCardChange }: {
                 <foreignObject x={p.x} y={p.y} width={BOX_W} height={p.h}
                   onMouseEnter={() => setFocus(p.table.name)} onMouseLeave={() => setFocus(null)}>
                   <div className={cn("h-full rounded-lg border bg-card overflow-hidden transition-all duration-200",
-                    focus === p.table.name ? "border-primary shadow-lg shadow-primary/20" : "border-border shadow-sm",
+                    focus === p.table.name ? "border-primary shadow-lg shadow-primary/20"
+                      : mine ? "border-primary/70 ring-2 ring-primary/25" : "border-border shadow-sm",
                     on ? "opacity-100" : "opacity-40")}>
                     <div className="flex items-center justify-between px-2.5 bg-primary/10 border-b border-border" style={{ height: HEAD_H }}>
-                      <span className="text-xs font-bold text-foreground font-mono">{p.table.name}</span>
+                      <span className="flex items-center gap-1.5 text-xs font-bold text-foreground font-mono">
+                        {usedTables.has(p.table.name) && <span className="h-1.5 w-1.5 rounded-full bg-primary" title="Your query uses this table" />}
+                        {p.table.name}
+                      </span>
                       <span className="text-[10px] text-muted-foreground">{p.table.rows} rows</span>
                     </div>
                     {p.table.columns.map((c) => {
-                      const hot = columnHot(p.table.name, c.name)
+                      const hot = columnHot(p.table.name, c.name) || (quiet && usedCols.has(`${p.table.name}.${c.name}`))
                       const joins = linesOf(p.table.name, c.name)
                       const partners = joins.map((i) => {
                         const r = all[i].r
@@ -377,8 +393,9 @@ export function SchemaDiagram({ schema, onQuery, onCardChange }: {
   )
 }
 
-export function SchemaDiagramButton({ schema, className, onQuery }: {
+export function SchemaDiagramButton({ schema, className, onQuery, used }: {
   schema: SqlSchema | undefined
+  used?: Used
   className?: string
   onQuery?: (query: string) => void
 }) {
@@ -401,10 +418,11 @@ export function SchemaDiagramButton({ schema, className, onQuery }: {
               Each line joins a foreign key (<Link2 className="inline h-3 w-3 text-primary" />) to the primary key
               (<KeyRound className="inline h-3 w-3 text-warning" />) it points at: the fork is the &ldquo;many&rdquo; side, the bar the &ldquo;one&rdquo;.
               Point at a table, a key or a line to see how they link; click a line for a ready JOIN.
+              {used && used.tables.length > 0 && " Tables your query uses are outlined."}
             </DialogDescription>
           </DialogHeader>
           <div className="min-h-0 overflow-auto">
-            <SchemaDiagram schema={schema} onCardChange={(o) => { cardOpen.current = o }} onQuery={onQuery && ((q) => {
+            <SchemaDiagram schema={schema} used={used} onCardChange={(o) => { cardOpen.current = o }} onQuery={onQuery && ((q) => {
               setOpen(false)
               // after the dialog has handed focus back, so the editor keeps it
               setTimeout(() => onQuery(q), 50)

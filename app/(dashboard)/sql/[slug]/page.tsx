@@ -14,7 +14,9 @@ import { RichText } from "@/components/rich-text"
 import { PointsBurst } from "@/components/points-burst"
 import { ResultTable } from "@/components/sql/result-table"
 import { SchemaPanel } from "@/components/sql/schema-panel"
-import { SqlEditor, type SqlEditorHandle, putQuery } from "@/components/sql/sql-editor"
+import { QueryMapView } from "@/components/sql/query-map"
+import { MapPanel, useMapPanel } from "@/components/sql/map-panel"
+import { SqlEditor, type EditorReading, type SqlEditorHandle, putQuery } from "@/components/sql/sql-editor"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { fireStars } from "@/lib/effects"
 import { cn } from "@/lib/utils"
@@ -43,6 +45,10 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
   const router = useRouter()
   const isMobile = useIsMobile()
   const editor = useRef<SqlEditorHandle>(null)
+  const [reading, setReading] = useState<EditorReading | null>(null)
+  /** rows the last run gave, for the query map (none when cut at 1,000) */
+  const [ran, setRan] = useState<{ query: string; rows: number | null } | null>(null)
+  const mapPanel = useMapPanel()
   const [question, setQuestion] = useState<SqlQuestion | null>(null)
   const [schema, setSchema] = useState<SqlSchema | undefined>()
   const [code, setCode] = useState("")
@@ -76,7 +82,9 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
     if (!question || busy) return
     setBusy("run"); setOutTab("output")
     try {
-      setOutput({ kind: "result", result: await runQuery(question.database, code) })
+      const result = await runQuery(question.database, code)
+      setOutput({ kind: "result", result })
+      setRan({ query: code, rows: result.truncated ? null : result.rows.length })
     } catch (e) {
       setOutput({ kind: "error", message: errorText(e, "The query failed") })
     } finally { setBusy(null) }
@@ -88,6 +96,7 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
     try {
       const v = await submitQuery(question.slug, code)
       setOutput({ kind: "verdict", verdict: v })
+      if (v.result) setRan({ query: code, rows: v.result.truncated ? null : v.result.rows.length })
       setQuestion((q) => q && { ...q, tries: v.tries, solution: v.solution, solved: q.solved || v.correct })
       if (v.correct && v.points_awarded > 0) { fireStars(); setBurst(v.points_awarded) }
     } catch (e) {
@@ -183,9 +192,16 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
     </Tabs>
   )
 
-  const editorBox = <SqlEditor ref={editor} value={code} onChange={setCode} onRun={run} />
+  const mapBox = (
+    <MapPanel collapsed={mapPanel.collapsed} onToggle={mapPanel.toggle} stacked={isMobile}>
+      <QueryMapView reading={reading} onPick={(s, e) => editor.current?.select(s, e)}
+        rows={ran && reading && ran.query === reading.query ? ran.rows : null} />
+    </MapPanel>
+  )
+  const editorBox = <SqlEditor ref={editor} value={code} onChange={setCode} onRun={run}
+    schema={schema} onRead={setReading} />
   const schemaBox = <SchemaPanel schema={schema} onInsert={(t) => editor.current?.insert(t)}
-    onQuery={(q) => putQuery(editor.current, q)} className="h-full" />
+    onQuery={(q) => putQuery(editor.current, q)} used={reading ?? undefined} className="h-full" />
 
   return (
     <div className="flex flex-col h-[calc(100vh-5rem)] -mx-4 -mt-4">
@@ -196,18 +212,31 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
           <div className="border-b border-border">{questionPanel}</div>
           <div className="h-64 border-b border-border">{editorBox}</div>
           <div className="min-h-64 border-b border-border">{outputPanel}</div>
+          <div className={cn("border-b border-border", !mapPanel.collapsed && "max-h-[32rem] overflow-auto")}>{mapBox}</div>
           <div className="h-96">{schemaBox}</div>
         </div>
       ) : (
         <div className="flex-1 min-h-0">
-          <PanelGroup direction="horizontal" autoSaveId="sql-ide-h">
-            <Panel defaultSize={18} minSize={12} maxSize={35} className="border-r border-border">{schemaBox}</Panel>
-            <Handle />
-            <Panel defaultSize={50} minSize={30}>
-              <PanelGroup direction="vertical" autoSaveId="sql-ide-v">
-                <Panel defaultSize={50} minSize={20}>{editorBox}</Panel>
+          {/* tables + editor on top, output + map under both, the question at the right */}
+          <PanelGroup direction="horizontal" autoSaveId="sql-ide2-h">
+            <Panel defaultSize={68} minSize={45}>
+              <PanelGroup direction="vertical" autoSaveId="sql-ide2-v">
+                <Panel defaultSize={52} minSize={20}>
+                  <PanelGroup direction="horizontal" autoSaveId="sql-ide2-top">
+                    <Panel defaultSize={26} minSize={16} maxSize={45} className="border-r border-border">{schemaBox}</Panel>
+                    <Handle />
+                    <Panel defaultSize={74} minSize={40}>{editorBox}</Panel>
+                  </PanelGroup>
+                </Panel>
                 <Handle vertical />
-                <Panel defaultSize={50} minSize={15}>{outputPanel}</Panel>
+                <Panel defaultSize={48} minSize={15}>
+                  <PanelGroup direction="horizontal" autoSaveId="sql-ide2-out">
+                    <Panel defaultSize={50} minSize={25}>{outputPanel}</Panel>
+                    <Handle />
+                    <Panel ref={mapPanel.ref} defaultSize={50} minSize={22} collapsible collapsedSize={4}
+                      onCollapse={mapPanel.onCollapse} onExpand={mapPanel.onExpand}>{mapBox}</Panel>
+                  </PanelGroup>
+                </Panel>
               </PanelGroup>
             </Panel>
             <Handle />
