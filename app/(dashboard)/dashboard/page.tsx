@@ -35,7 +35,6 @@ interface DashboardData {
   rank: number
   total_in_college: number
   solved_count: number
-  active_days: number[]
   activity_map: Record<string, number>
   recent_activity: {
     id: number
@@ -159,7 +158,7 @@ function HeroLevelCard({ firstName, collegeName, data, rank }: { firstName: stri
             </span>
           )}
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-white/15 text-white border border-white/25">
-            📅 {data.active_days?.length ?? 0} active days
+            📅 {activeDays(data.activity_map)} active days in last {ACTIVE_WINDOW}
           </span>
           {data.solved_count > 0 && (
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full bg-white/15 text-white border border-white/25">
@@ -290,7 +289,7 @@ type ReadinessCat = { label: string; pct: number | null; icon: string; barClass:
  *  an area with no activity yet is 0, never a guess derived from points. */
 function activityReadiness(data: DashboardData): { overall: number; cats: ReadinessCat[] } {
   const streakPct = Math.min(100, Math.round((data.streak / 30) * 100))
-  const codingPct = Math.min(100, Math.round((data.solved_count / 50) * 100))
+  const codingPct = Math.min(100, Math.round((data.solved_count / CODING_GOAL) * 100))
   const mcqPct    = Math.min(100, data.mcq_accuracy)
   const assignPct = Math.min(100, data.best_assignment_pct)
   const modulePct = data.course_progress.length > 0
@@ -424,6 +423,14 @@ function PlacementReadinessCard({ readiness }: { readiness: NonNullable<ReturnTy
 const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 
+/** Days counted by the banner and the heatmap card, today included. */
+const ACTIVE_WINDOW = 31
+const activeDays = (map: Record<string, number>) => {
+  const now = new Date()
+  return Array.from({ length: ACTIVE_WINDOW }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - i))
+    .filter((d) => map[dayKey(d)] > 0).length
+}
+
 function ActivityHeatmapCard({ data }: { data: DashboardData }) {
   const now = new Date()
 
@@ -446,9 +453,7 @@ function ActivityHeatmapCard({ data }: { data: DashboardData }) {
 
   const maxW = Math.max(...weeklyData, 1)
 
-  const activeCount = useMemo(() => Object.keys(data.activity_map).filter(k => {
-    return (now.getTime() - new Date(k).getTime()) / 86400000 <= 31
-  }).length, [data.activity_map]) // eslint-disable-line
+  const activeCount = useMemo(() => activeDays(data.activity_map), [data.activity_map])
 
   const cellColor = (count: number) => {
     if (count === 0) return "bg-muted-foreground/20"
@@ -475,7 +480,7 @@ function ActivityHeatmapCard({ data }: { data: DashboardData }) {
         <h3 className="text-sm font-semibold font-serif text-foreground flex items-center gap-2">
           <Activity className="h-4 w-4 text-success" /> Activity Heatmap
         </h3>
-        <span className="text-xs text-muted-foreground bg-secondary/40 px-2 py-0.5 rounded-full">{activeCount}/31 days</span>
+        <span className="text-xs text-muted-foreground bg-secondary/40 px-2 py-0.5 rounded-full">{activeCount}/{ACTIVE_WINDOW} days</span>
       </div>
 
       <div className="grid grid-cols-3 gap-2 mb-4">
@@ -813,6 +818,10 @@ function WeeklyMissionsCard({ data }: { data: DashboardData }) {
   )
 }
 
+/** Solved problems that count as 100% coding, and the score below which an area needs attention. */
+const CODING_GOAL = 50
+const ATTENTION_BELOW = 70
+
 // ── Intelligence & Insights ───────────────────────────────────────────────────
 function InsightsRow({ data }: { data: DashboardData }) {
   const pointItems = [
@@ -826,9 +835,11 @@ function InsightsRow({ data }: { data: DashboardData }) {
   ]
   const totalAvail = pointItems.reduce((s, p) => s + p.pts, 0)
 
-  const codingPct = Math.min(100, Math.round((data.solved_count / 50) * 100))
+  const codingPct = Math.min(100, Math.round((data.solved_count / CODING_GOAL) * 100))
   const weakerArea = codingPct <= data.mcq_accuracy ? "Coding Practice" : "MCQ Practice"
   const weakerPct  = codingPct <= data.mcq_accuracy ? codingPct : data.mcq_accuracy
+  const needsAttention = weakerPct < ATTENTION_BELOW
+  const problemsLeft = Math.ceil((CODING_GOAL * ATTENTION_BELOW) / 100) - data.solved_count
 
   const achievements = useMemo(() => {
     const list: { name: string; emoji: string; pts: number; desc: string }[] = []
@@ -869,26 +880,33 @@ function InsightsRow({ data }: { data: DashboardData }) {
           </div>
         </GlassCard>
 
-        {/* Needs Attention */}
+        {/* Needs Attention — or "On track" once both areas reach the mark */}
         <GlassCard className="relative overflow-hidden">
-          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-danger/60 via-danger to-danger/60 rounded-t-xl" />
-          <div className="absolute -top-8 -right-8 w-24 h-24 rounded-full bg-danger/8 blur-2xl pointer-events-none" />
-          <h4 className="text-xs font-semibold text-foreground mb-3 mt-1">⚠️ Needs Attention</h4>
-          <span className="inline-block px-2.5 py-1 rounded-full bg-danger/15 text-danger text-xs font-semibold mb-2 border border-danger/20">🎯 {weakerArea}</span>
-          <motion.p className="text-3xl font-bold font-serif text-danger mb-1"
+          <div className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r rounded-t-xl ${needsAttention ? "from-danger/60 via-danger to-danger/60" : "from-success/60 via-success to-success/60"}`} />
+          <div className={`absolute -top-8 -right-8 w-24 h-24 rounded-full blur-2xl pointer-events-none ${needsAttention ? "bg-danger/8" : "bg-success/8"}`} />
+          <h4 className="text-xs font-semibold text-foreground mb-3 mt-1">{needsAttention ? "⚠️ Needs Attention" : "✅ On Track"}</h4>
+          <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-semibold mb-2 border ${needsAttention ? "bg-danger/15 text-danger border-danger/20" : "bg-success/15 text-success border-success/20"}`}>
+            🎯 {needsAttention ? weakerArea : "MCQ & Coding"}
+          </span>
+          <motion.p className={`text-3xl font-bold font-serif mb-1 ${needsAttention ? "text-danger" : "text-success"}`}
             initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.35, type: "spring" }}>
             {weakerPct}%
           </motion.p>
           <p className="text-xs text-muted-foreground mb-3">
-            {data.mcq_accuracy > 0
-              ? `MCQ accuracy: ${data.mcq_accuracy}% · Coding: ${codingPct}%`
-              : "Start practicing to see your accuracy"}
+            {data.mcq_accuracy > 0 ? `MCQ accuracy: ${data.mcq_accuracy}%` : "No correct MCQs yet"}
+            {" · "}Coding: {data.solved_count >= CODING_GOAL ? `${data.solved_count} solved` : `${data.solved_count} of ${CODING_GOAL} solved`}
           </p>
           <p className="text-xs text-muted-foreground mb-3">
-            10 minutes of focused practice can push you above 70%.
+            {!needsAttention
+              ? `Both areas are at ${ATTENTION_BELOW}% or more. Keep practising to stay there.`
+              : weakerArea === "Coding Practice"
+                ? `Solve ${problemsLeft} more problem${problemsLeft === 1 ? "" : "s"} to reach ${ATTENTION_BELOW}%.`
+                : `Practise MCQs to bring your accuracy up to ${ATTENTION_BELOW}%.`}
           </p>
           <Link href={weakerArea === "Coding Practice" ? "/coding" : "/practice-mcq"}>
-            <button className="w-full py-2 rounded-lg bg-gradient-to-r from-danger/20 to-danger/10 hover:from-danger/30 hover:to-danger/20 border border-danger/25 text-danger text-xs font-semibold transition-all">
+            <button className={`w-full py-2 rounded-lg bg-gradient-to-r border text-xs font-semibold transition-all ${needsAttention
+              ? "from-danger/20 to-danger/10 hover:from-danger/30 hover:to-danger/20 border-danger/25 text-danger"
+              : "from-success/20 to-success/10 hover:from-success/30 hover:to-success/20 border-success/25 text-success"}`}>
               Practice Now · +{data.mcq_accuracy < 70 && data.mcq_accuracy > 0 ? 40 : 30} pts
             </button>
           </Link>

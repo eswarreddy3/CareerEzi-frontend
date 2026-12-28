@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import api from "@/lib/api"
+import { TIME_SAVED_EVENT } from "@/lib/time-spent"
 import { useAuthStore } from "@/store/authStore"
 
 const TICK_MS = 5_000
@@ -36,6 +37,7 @@ export function TimeTracker({ idleAfterMin = 5 }: { idleAfterMin?: number }) {
       active -= seconds
       // Put it back if it didn't arrive; the server caps a late, larger beat
       api.post("/student/heartbeat", { seconds }, { adapter: "fetch", fetchOptions: { keepalive: true } })
+        .then(() => { window.dispatchEvent(new Event(TIME_SAVED_EVENT)) })
         .catch(() => { active = Math.min(active + seconds, SEND_EVERY_S * 2) })
     }
 

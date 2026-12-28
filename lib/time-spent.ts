@@ -11,6 +11,9 @@ export interface TimeSpent {
   tracked_since: string | null
 }
 
+/** Fired on `window` by TimeTracker once the server has saved more of the student's time. */
+export const TIME_SAVED_EVENT = "careerezi:time-saved"
+
 /** 45 → "<1m", 1500 → "25m", 4800 → "1h 20m" */
 export function formatDuration(seconds: number): string {
   if (!seconds) return "0m"

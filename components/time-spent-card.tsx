@@ -7,7 +7,7 @@ import { GlassCard } from "@/components/glass-card"
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart"
 import api from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { formatDuration, type TimeSpent } from "@/lib/time-spent"
+import { formatDuration, TIME_SAVED_EVENT, type TimeSpent } from "@/lib/time-spent"
 
 const PERIODS = [7, 30, 90] as const
 
@@ -26,10 +26,20 @@ export function TimeSpentCard({ endpoint, title = "Time on CareerEzi", className
 
   useEffect(() => {
     let live = true
-    api.get<TimeSpent>(endpoint, { params: { days } })
-      .then((res) => { if (live) { setData(res.data); setFailed(false) } })
-      .catch(() => { if (live) setFailed(true) })
-    return () => { live = false }
+    const load = (background = false) => {
+      api.get<TimeSpent>(endpoint, { params: { days } })
+        .then((res) => { if (live) { setData(res.data); setFailed(false) } })
+        .catch(() => { if (live && !background) setFailed(true) })
+    }
+    load()
+    // The student's own card keeps up while the page stays open; an admin's view of a student doesn't need to
+    const onSaved = () => load(true)
+    const own = endpoint.startsWith("/student/")
+    if (own) window.addEventListener(TIME_SAVED_EVENT, onSaved)
+    return () => {
+      live = false
+      if (own) window.removeEventListener(TIME_SAVED_EVENT, onSaved)
+    }
   }, [endpoint, days])
 
   // Whole-hour or 15-minute steps read better than recharts' arbitrary minutes
