@@ -67,6 +67,7 @@ interface CourseRow {
   id: string
   title: string
   description: string
+  skills?: string[]
   category: string
   difficulty: string
   icon: string
@@ -157,16 +158,18 @@ function Modal({ title, onClose, children }: {
 // ── Course Form ───────────────────────────────────────────────────────────────
 
 interface CourseFormState {
-  id: string; title: string; description: string; category: string
+  id: string; title: string; description: string; skills: string; category: string
   difficulty: string; icon: string; icon_color: string
   points_per_lesson: string; order: string; prerequisite_id: string
 }
 
 const emptyCourse: CourseFormState = {
-  id: "", title: "", description: "", category: "programming",
+  id: "", title: "", description: "", skills: "", category: "programming",
   difficulty: "Beginner", icon: "BookOpen", icon_color: "text-blue-400",
   points_per_lesson: "10", order: "0", prerequisite_id: "",
 }
+
+const splitSkills = (text: string) => text.split(",").map(s => s.trim()).filter(Boolean)
 
 function CourseModal({ initial, isEdit, courses, onSave, onClose }: {
   initial?: CourseFormState
@@ -211,6 +214,11 @@ function CourseModal({ initial, isEdit, courses, onSave, onClose }: {
         <Field label="Description">
           <Input placeholder="Short description..." className="bg-secondary/50" value={form.description}
             onChange={e => set("description")(e.target.value)} />
+        </Field>
+        <Field label="Skills (comma-separated)">
+          <Input placeholder="Python, Data Structures, Functions" className="bg-secondary/50" value={form.skills}
+            onChange={e => set("skills")(e.target.value)} />
+          <p className="text-[11px] text-muted-foreground mt-1">Shown to students on the course page.</p>
         </Field>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Category">
@@ -915,6 +923,7 @@ export default function CoursesPage() {
       id: form.id,
       title: form.title,
       description: form.description,
+      skills: splitSkills(form.skills),
       category: form.category,
       difficulty: form.difficulty,
       icon: form.icon,
@@ -932,6 +941,7 @@ export default function CoursesPage() {
     await api.patch(`/super-admin/courses/${(courseModal as CourseRow).id}`, {
       title: form.title,
       description: form.description,
+      skills: splitSkills(form.skills),
       category: form.category,
       difficulty: form.difficulty,
       icon: form.icon,
@@ -1302,6 +1312,7 @@ export default function CoursesPage() {
               id: courseModal.id,
               title: courseModal.title,
               description: courseModal.description || "",
+              skills: (courseModal.skills ?? []).join(", "),
               category: courseModal.category,
               difficulty: courseModal.difficulty,
               icon: courseModal.icon,

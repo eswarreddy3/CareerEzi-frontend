@@ -494,6 +494,11 @@ function ActivityHeatmapCard({ data }: { data: DashboardData }) {
         ))}
       </div>
 
+      <p className="text-[11px] leading-snug text-muted-foreground mb-4">
+        🔥 To keep your streak, do one of these every day before midnight (IST): finish a lesson, answer a practice
+        question, submit a coding or SQL solution, or complete an assessment, mock interview or exam.
+      </p>
+
       <div className="grid grid-cols-7 gap-1 mb-4">
         {days.map((d, i) => (
           <motion.div key={d.key}

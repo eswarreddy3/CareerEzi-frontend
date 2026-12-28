@@ -31,6 +31,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { ShowAnswerButton } from "@/components/show-answer-button"
 import { saarthi } from "@/lib/saarthi-events"
 import { useAuthStore } from "@/store/authStore"
 import { motion } from "framer-motion"
@@ -67,6 +68,8 @@ interface ProgQState {
   submitting: boolean
   result: { correct: boolean; correct_answer: number; explanation: string | null; points_earned: number; total_points: number } | null
   locked: boolean
+  wrongTries: number
+  revealed: boolean // asked for the answer after a few wrong tries
 }
 
 const difficultyColors = {
@@ -103,6 +106,7 @@ interface AptQuestion {
   correct_option?: string   // 'A'|'B'|'C'|'D'|'E' — present when already_correct
   correct_answer?: string   // answer text — present when already_correct
   explanation: string | null
+  selected_answer?: string | null // the last try, also a wrong one
   difficulty?: string
   points?: number
   already_correct: boolean
@@ -112,6 +116,8 @@ interface AptQState {
   submitting: boolean
   result: { correct: boolean; correct_option: string; correct_answer: string; explanation: string | null; points_earned: number } | null
   locked: boolean
+  wrongTries: number
+  revealed: boolean // asked for the answer after a few wrong tries
 }
 
 type AptKey = "A" | "B" | "C" | "D" | "E"
@@ -229,6 +235,8 @@ function PracticeMCQContent() {
             total_points: 0,
           } : null,
           locked: q.attempted && (q.is_correct ?? false),
+          wrongTries: q.attempted && !q.is_correct ? 1 : 0,
+          revealed: false,
         })))
       })
       .catch(() => toast.error("Failed to load questions"))
@@ -262,6 +270,7 @@ function PracticeMCQContent() {
         submitting: false,
         result: { ...result, correct_answer: correctIndex },
         locked: result.correct,
+        wrongTries: state.wrongTries + (result.correct ? 0 : 1),
       })
       setQuestions((prev) => prev.map((qq, i) =>
         i === qIndex ? { ...qq, attempted: true, selected_answer: optionIndex, is_correct: result.correct, correct_answer: correctIndex } : qq
@@ -319,6 +328,8 @@ function PracticeMCQContent() {
           submitting: false,
           result: null,
           locked: q.already_correct,
+          wrongTries: q.selected_answer && !q.already_correct ? 1 : 0,
+          revealed: false,
         })))
       })
       .catch(() => toast.error("Failed to load questions"))
@@ -352,7 +363,10 @@ function PracticeMCQContent() {
         selected_answer: answer,
       })
       const result = res.data
-      updateAptState(qIndex, { submitting: false, result, locked: result.correct })
+      updateAptState(qIndex, {
+        submitting: false, result, locked: result.correct,
+        wrongTries: state.wrongTries + (result.correct ? 0 : 1),
+      })
       if (result.correct) {
         if (result.points_earned > 0) {
           updateUser({ points: result.total_points })
@@ -780,7 +794,7 @@ function PracticeMCQContent() {
                             // Only reveal the correct option once it has actually been
                             // answered correctly — a wrong attempt must not spoil it,
                             // since the student can still Try Again.
-                            const revealCorrect = isLockCorrect || !!(result?.correct && isCorrectOpt)
+                            const revealCorrect = isLockCorrect || (isCorrectOpt && (!!result?.correct || state.revealed))
 
                             return (
                               <button
@@ -830,15 +844,18 @@ function PracticeMCQContent() {
                                 <p className={cn("font-medium mb-1", result.correct ? "text-success" : "text-danger")}>
                                   {result.correct
                                     ? `Correct${result.points_earned > 0 ? ` — +${result.points_earned} pts` : ""}`
+                                    : state.revealed
+                                    ? `The answer is ${String.fromCharCode(65 + result.correct_answer)}: ${q.options[result.correct_answer] ?? ""}`
                                     : "Incorrect — give it another try"}
                                 </p>
                               )}
-                              {/* Explanation gives the answer away, so hold it back until solved */}
-                              {result?.correct && result.explanation && (
+                              {/* Explanation gives the answer away, so hold it back until solved or asked for */}
+                              {(result?.correct || state.revealed) && result?.explanation && (
                                 <p className="text-muted-foreground mt-1">{result.explanation}</p>
                               )}
                             </div>
-                            {result && !result.correct && (
+                            {result && !result.correct && !state.revealed && (
+                              <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
                               <Button
                                 size="sm" variant="outline"
                                 onClick={() => progTryAgain(qIndex)}
@@ -847,6 +864,8 @@ function PracticeMCQContent() {
                                 <RotateCcw className="h-3 w-3 mr-1" />
                                 Try Again
                               </Button>
+                              <ShowAnswerButton wrongTries={state.wrongTries} onShow={() => updateProgState(qIndex, { revealed: true })} />
+                              </div>
                             )}
                           </div>
                         )}
@@ -1133,7 +1152,7 @@ function PracticeMCQContent() {
                           const isCorrectOpt = correctKey ? key === correctKey : false
                           const isWrongSelected = isAnswered && isSelected && !isCorrectOpt
                           // Hold the answer back after a wrong attempt — Retry is still available.
-                          const revealCorrect = isCorrectOpt && (state.locked || !!result?.correct)
+                          const revealCorrect = isCorrectOpt && (state.locked || !!result?.correct || state.revealed)
 
                           return (
                             <button
@@ -1190,16 +1209,19 @@ function PracticeMCQContent() {
                                 ? "Already answered correctly"
                                 : result?.correct
                                 ? `Correct${result.points_earned > 0 ? ` — +${result.points_earned} pt` : ""}`
+                                : state.revealed
+                                ? `The answer is ${result?.correct_option}: ${result?.correct_answer}`
                                 : "Incorrect — give it another try"}
                             </p>
-                            {/* Explanation names the answer, so keep it hidden until solved */}
-                            {((state.locked && q.explanation) || (result?.correct && result.explanation)) && (
+                            {/* Explanation names the answer, so keep it hidden until solved or asked for */}
+                            {((state.locked && q.explanation) || ((result?.correct || state.revealed) && result?.explanation)) && (
                               <p className="text-muted-foreground leading-relaxed">
                                 {result?.explanation ?? q.explanation}
                               </p>
                             )}
                           </div>
-                          {result && !result.correct && (
+                          {result && !result.correct && !state.revealed && (
+                            <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
                             <button
                               onClick={() => handleAptTryAgain(qIdx)}
                               className="flex items-center gap-1 text-xs text-primary hover:text-primary border border-primary/30 rounded-lg px-2 py-1 flex-shrink-0 transition-colors"
@@ -1207,6 +1229,8 @@ function PracticeMCQContent() {
                               <RotateCcw className="h-3 w-3" />
                               Retry
                             </button>
+                            <ShowAnswerButton wrongTries={state.wrongTries} onShow={() => updateAptState(qIdx, { revealed: true })} />
+                            </div>
                           )}
                         </div>
                       )}

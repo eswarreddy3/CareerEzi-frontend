@@ -14,6 +14,7 @@ interface Course {
   id: string
   title: string
   description: string
+  skills?: string[]
   category: "programming" | "aptitude" | "domain"
   difficulty: "Beginner" | "Intermediate" | "Advanced"
   icon: string
@@ -95,7 +96,7 @@ export default function LearnPage() {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   const hasWords = (text: string) => words.every(w => text.toLowerCase().includes(w))
   const filtered = ordered
-    .filter(({ course: c }) => hasWords(`${c.title} ${c.description ?? ""} ${c.difficulty}`))
+    .filter(({ course: c }) => hasWords(`${c.title} ${c.description ?? ""} ${(c.skills ?? []).join(" ")} ${c.difficulty}`))
     .sort((a, b) => Number(hasWords(b.course.title)) - Number(hasWords(a.course.title)))
 
   if (loading) {

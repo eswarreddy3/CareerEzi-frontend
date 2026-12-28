@@ -43,12 +43,15 @@ import { useAuthStore } from "@/store/authStore"
 import { DiceRoller } from "@/components/dice-roller"
 import { COURSE_THEMES, getCourseTheme, type ThemeVariant } from "@/lib/course-themes"
 import { CourseMascot } from "@/components/course-mascot"
+import { ShowAnswerButton } from "@/components/show-answer-button"
 
 interface McqQState {
   selected: number | null
   submitting: boolean
   result: { correct: boolean; correct_answer: number; explanation: string | null; points_earned: number; total_points: number } | null
   locked: boolean
+  wrongTries: number
+  revealed: boolean // asked for the answer after a few wrong tries
 }
 
 interface ApiMcqQuestion {
@@ -102,6 +105,7 @@ interface Course {
   id: string
   title: string
   description: string
+  skills?: string[]
   difficulty: "Beginner" | "Intermediate" | "Advanced"
   icon_color: string
   total_lessons: number
@@ -757,6 +761,7 @@ export default function CourseDetailPage() {
   const MCQ_PAGE_SIZE = 5
   const [mcqQStates, setMcqQStates] = useState<McqQState[]>([])
   const [moduleAssignments, setModuleAssignments] = useState<ModuleAssignment[]>([])
+  const [assignmentsLoaded, setAssignmentsLoaded] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
 
   // ── Course world theme (dice roller) ────────────────────────────────────────
@@ -833,6 +838,8 @@ export default function CourseDetailPage() {
           total_points: 0,
         } : null,
         locked: q.attempted && (q.is_correct ?? false),
+        wrongTries: q.attempted && !q.is_correct ? 1 : 0,
+        revealed: false,
       })))
     } catch {
       toast.error("Failed to load questions")
@@ -862,6 +869,7 @@ export default function CourseDetailPage() {
         submitting: false,
         result: { ...result, correct_answer: correctIndex },
         locked: result.correct,
+        wrongTries: state.wrongTries + (result.correct ? 0 : 1),
       })
       updateUser({ points: result.total_points })
       if (result.correct) {
@@ -903,6 +911,7 @@ export default function CourseDetailPage() {
       .then((res) => {
         const filtered = (res.data as ModuleAssignment[]).filter(a => a.course_id === courseId)
         setModuleAssignments(filtered)
+        setAssignmentsLoaded(true)
       })
       .catch(() => {/* silently fail — assignment tab will be empty */})
   }, [courseId])
@@ -1121,6 +1130,14 @@ export default function CourseDetailPage() {
         <div className="flex-1">
           <h1 className="text-2xl font-bold font-serif text-foreground">{course.title}</h1>
           <p className="text-sm text-muted-foreground">{course.description}</p>
+          {!!course.skills?.length && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <span className="sr-only">Skills you will learn:</span>
+              {course.skills.map(skill => (
+                <span key={skill} className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{skill}</span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <Badge variant="outline" className={cn("text-xs border", difficultyColors[course.difficulty])}>
@@ -1627,7 +1644,7 @@ export default function CourseDetailPage() {
                             // Only reveal the correct option once it has actually been
                             // answered correctly — a wrong attempt must not spoil it,
                             // since the student can still Try Again.
-                            const revealCorrect = isLockCorrect || !!(result?.correct && isCorrectOpt)
+                            const revealCorrect = isLockCorrect || (isCorrectOpt && (!!result?.correct || state.revealed))
 
                             return (
                               <button
@@ -1677,15 +1694,18 @@ export default function CourseDetailPage() {
                                 <p className={cn("font-medium mb-1", result.correct ? "text-success" : "text-danger")}>
                                   {result.correct
                                     ? `Correct${result.points_earned > 0 ? ` — +${result.points_earned} pts` : ""}`
+                                    : state.revealed
+                                    ? `The answer is ${String.fromCharCode(65 + result.correct_answer)}: ${q.options[result.correct_answer] ?? ""}`
                                     : "Incorrect — give it another try"}
                                 </p>
                               )}
-                              {/* Explanation gives the answer away, so hold it back until solved */}
-                              {result?.correct && result.explanation && (
+                              {/* Explanation gives the answer away, so hold it back until solved or asked for */}
+                              {(result?.correct || state.revealed) && result?.explanation && (
                                 <p className="text-muted-foreground mt-1">{result.explanation}</p>
                               )}
                             </div>
-                            {result && !result.correct && (
+                            {result && !result.correct && !state.revealed && (
+                              <div className="flex flex-shrink-0 flex-col items-end gap-1.5">
                               <Button
                                 size="sm" variant="outline"
                                 onClick={() => mcqTryAgain(qIndex)}
@@ -1694,6 +1714,8 @@ export default function CourseDetailPage() {
                                 <RotateCcw className="h-3 w-3 mr-1" />
                                 Try Again
                               </Button>
+                              <ShowAnswerButton wrongTries={state.wrongTries} onShow={() => updateMcqQState(qIndex, { revealed: true })} />
+                              </div>
                             )}
                           </div>
                         )}
@@ -1751,7 +1773,9 @@ export default function CourseDetailPage() {
       {isModular && activeTab === "assignment" && (
         <div className="space-y-6">
           <p className="text-sm text-muted-foreground">
-            Complete the timed assessment for each module to earn points and test your understanding.
+            {moduleAssignments.length > 0 || !assignmentsLoaded
+              ? "Complete the timed assessment for each module to earn points and test your understanding."
+              : "Coming soon. The assessments for this course haven't been added yet, and you can finish the course without them."}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             {moduleAssignments.map((a, i) => {
