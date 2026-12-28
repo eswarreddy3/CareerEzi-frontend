@@ -1,16 +1,19 @@
 "use client"
 
-import { useEffect, useState, useMemo } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { motion } from "framer-motion"
 import { GlassCard } from "@/components/glass-card"
 import { Input } from "@/components/ui/input"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Button } from "@/components/ui/button"
+import { PaginationBar } from "@/components/pagination-bar"
+import { FilterSelect } from "@/components/admin/filter-select"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
-import { MessageSquare, Search, Star, Loader2, Building2, GraduationCap } from "lucide-react"
+import { MessageSquare, Search, Star, Loader2, Building2, GraduationCap, Download, X } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import api from "@/lib/api"
+import { useBranches } from "@/lib/branches"
 
 interface FeedbackItem {
   id: number
@@ -29,6 +32,23 @@ interface FeedbackItem {
     college: string
   }
 }
+
+interface FeedbackStats { avg_rating: number | null; bug: number; feature: number }
+
+const NO_FILTERS = {
+  search: "", category: "all", rating: "all", college_id: "all", branch: "all", date_from: "", date_to: "",
+}
+type Filters = typeof NO_FILTERS
+
+/** Only the filters that are set, as the API takes them. */
+function queryOf(filters: Filters): Record<string, string> {
+  return Object.fromEntries(Object.entries(filters).filter(([, v]) => v && v !== "all"))
+}
+
+const RATING_OPTIONS = [
+  ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${n} star${n > 1 ? "s" : ""}` })),
+  { value: "none", label: "No rating" },
+]
 
 const CATEGORY_COLORS: Record<string, string> = {
   general:  "bg-primary/15 text-primary border-primary/30",
@@ -62,52 +82,106 @@ function fmtDate(iso: string) {
 export default function SuperAdminFeedbackPage() {
   const [items,    setItems]    = useState<FeedbackItem[]>([])
   const [total,    setTotal]    = useState(0)
+  const [pages,    setPages]    = useState(1)
+  const [stats,    setStats]    = useState<FeedbackStats>({ avg_rating: null, bug: 0, feature: 0 })
+  const [colleges, setColleges] = useState<{ id: number; name: string }[]>([])
   const [loading,  setLoading]  = useState(true)
-  const [search,   setSearch]   = useState("")
-  const [category, setCategory] = useState("all")
+  const [downloading, setDownloading] = useState(false)
+  const [searchInput, setSearchInput] = useState("")
+  const [filters,  setFilters]  = useState<Filters>(NO_FILTERS)
+  const [page,     setPage]     = useState(1)
+  const [pageSize, setPageSize] = useState(25)
   const [expanded, setExpanded] = useState<number | null>(null)
+  const { names: branchNames } = useBranches(filters.college_id === "all" ? null : Number(filters.college_id))
+
+  // Any filter change goes back to page 1
+  const change = useCallback((next: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...next }))
+    setPage(1)
+  }, [])
 
   useEffect(() => {
-    const params = new URLSearchParams({ per_page: "200" })
-    if (category !== "all") params.set("category", category)
-    if (search)             params.set("search", search)
-
-    const t = setTimeout(() => {
-      setLoading(true)
-      api.get(`/super-admin/feedback?${params}`)
-        .then(res => { setItems(res.data.feedback); setTotal(res.data.total) })
-        .catch(() => toast.error("Failed to load feedback"))
-        .finally(() => setLoading(false))
-    }, 300)
+    const search = searchInput.trim()
+    if (search === filters.search) return
+    const t = setTimeout(() => change({ search }), 300)
     return () => clearTimeout(t)
-  }, [search, category])
+  }, [searchInput, filters.search, change])
 
-  const avgRating = useMemo(() => {
-    const rated = items.filter(i => i.rating)
-    if (!rated.length) return null
-    return (rated.reduce((s, i) => s + (i.rating ?? 0), 0) / rated.length).toFixed(1)
-  }, [items])
+  useEffect(() => {
+    const ctrl = new AbortController()
+    setLoading(true)
+    api.get("/super-admin/feedback", { params: { ...queryOf(filters), page, per_page: pageSize }, signal: ctrl.signal })
+      .then(({ data }) => {
+        setItems(data.feedback)
+        setTotal(data.total)
+        setPages(data.pages)
+        setStats(data.stats)
+        setExpanded(null)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (ctrl.signal.aborted) return
+        toast.error("Failed to load feedback")
+        setLoading(false)
+      })
+    return () => ctrl.abort()
+  }, [filters, page, pageSize])
 
-  const categoryCounts = useMemo(() => {
-    const m: Record<string, number> = {}
-    items.forEach(i => { m[i.category] = (m[i.category] || 0) + 1 })
-    return m
-  }, [items])
+  useEffect(() => {
+    api.get("/super-admin/colleges", { params: { per_page: 100 } })
+      .then((r) => setColleges(r.data.colleges))
+      .catch(() => {})
+  }, [])
+
+  const hasFilters = searchInput !== "" || Object.keys(queryOf(filters)).length > 0
+
+  const download = async () => {
+    setDownloading(true)
+    try {
+      const params = queryOf({ ...filters, search: searchInput.trim() })
+      const { data } = await api.get("/super-admin/feedback/export", { params, responseType: "blob" })
+      const url = URL.createObjectURL(data as Blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = "student_feedback.csv"
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      toast.error("Could not download the feedback. Please try again.")
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="text-3xl font-bold font-serif text-foreground">Student Feedback</h1>
-        <p className="text-muted-foreground mt-1">All feedback submitted by students across colleges</p>
+      <motion.div
+        initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
+        <div>
+          <h1 className="text-3xl font-bold font-serif text-foreground">Student Feedback</h1>
+          <p className="text-muted-foreground mt-1">All feedback submitted by students across colleges</p>
+        </div>
+        <Button
+          variant="outline"
+          className="border-primary/30 text-primary hover:bg-primary/10"
+          onClick={download}
+          disabled={downloading || loading || total === 0}
+          title={hasFilters ? "Download all feedback matching the filters" : "Download all feedback"}
+        >
+          {downloading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Download className="h-4 w-4 mr-2" />}
+          Download CSV
+        </Button>
       </motion.div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: "Total",      value: total,      color: "text-primary",   bg: "bg-primary/10 border-primary/20" },
-          { label: "Avg Rating", value: avgRating ? `★ ${avgRating}` : "—", color: "text-warning", bg: "bg-warning/10 border-warning/20" },
-          { label: "Bug Reports",   value: categoryCounts['bug'] || 0,     color: "text-danger",    bg: "bg-danger/10 border-danger/20" },
-          { label: "Feature Reqs", value: categoryCounts['feature'] || 0, color: "text-coding", bg: "bg-coding/10 border-coding/20" },
+          { label: "Avg Rating", value: stats.avg_rating ? `★ ${stats.avg_rating.toFixed(1)}` : "—", color: "text-warning", bg: "bg-warning/10 border-warning/20" },
+          { label: "Bug Reports",   value: stats.bug,     color: "text-danger",    bg: "bg-danger/10 border-danger/20" },
+          { label: "Feature Reqs", value: stats.feature, color: "text-coding", bg: "bg-coding/10 border-coding/20" },
         ].map(s => (
           <motion.div key={s.label}
             initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
@@ -124,26 +198,49 @@ export default function SuperAdminFeedbackPage() {
       <GlassCard>
         {/* Filters */}
         <div className="flex flex-wrap gap-2 mb-5">
-          <div className="relative flex-1 min-w-[180px]">
+          <div className="relative flex-1 min-w-[240px]">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search name, roll no, title..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
+              placeholder="Search name, email, roll no, title, message..."
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
               className="pl-10 bg-secondary/50 border-border text-foreground"
             />
           </div>
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger className="w-[160px] bg-secondary/50 border-border text-foreground">
-              <SelectValue placeholder="Category" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              {Object.entries(CATEGORY_LABELS).map(([v, l]) => (
-                <SelectItem key={v} value={v}>{l}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FilterSelect
+            label="Categories" value={filters.category} onChange={(category) => change({ category })}
+            options={Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }))}
+          />
+          <FilterSelect
+            label="Ratings" value={filters.rating} onChange={(rating) => change({ rating })} className="w-36"
+            options={RATING_OPTIONS}
+          />
+          <FilterSelect
+            label="Colleges" value={filters.college_id} onChange={(college_id) => change({ college_id, branch: "all" })} className="w-56"
+            options={colleges.map((c) => ({ value: String(c.id), label: c.name }))}
+          />
+          <FilterSelect
+            label="Branches" value={filters.branch} onChange={(branch) => change({ branch })}
+            options={branchNames.map((b) => ({ value: b, label: b }))}
+          />
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Input
+              type="date" aria-label="From date" value={filters.date_from} max={filters.date_to || undefined}
+              onChange={(e) => change({ date_from: e.target.value })}
+              className="w-[150px] bg-secondary/50 border-border text-foreground"
+            />
+            to
+            <Input
+              type="date" aria-label="To date" value={filters.date_to} min={filters.date_from || undefined}
+              onChange={(e) => change({ date_to: e.target.value })}
+              className="w-[150px] bg-secondary/50 border-border text-foreground"
+            />
+          </div>
+          {hasFilters && (
+            <Button variant="ghost" className="text-muted-foreground" onClick={() => { setSearchInput(""); change(NO_FILTERS) }}>
+              <X className="h-4 w-4 mr-1" /> Clear filters
+            </Button>
+          )}
         </div>
 
         {loading ? (
@@ -153,7 +250,7 @@ export default function SuperAdminFeedbackPage() {
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <MessageSquare className="h-12 w-12 text-muted-foreground/20 mb-3" />
-            <p className="text-muted-foreground text-sm">No feedback yet</p>
+            <p className="text-muted-foreground text-sm">{hasFilters ? "No feedback matches these filters" : "No feedback yet"}</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -225,11 +322,17 @@ export default function SuperAdminFeedbackPage() {
           </div>
         )}
 
-        {items.length > 0 && (
-          <p className="text-xs text-muted-foreground mt-4 text-right">
-            Showing {items.length} of {total} feedback entries
-          </p>
-        )}
+        <PaginationBar
+          className="mt-4"
+          page={page}
+          pages={pages}
+          total={total}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={(n) => { setPageSize(n); setPage(1) }}
+          disabled={loading}
+          itemLabel="feedback entries"
+        />
       </GlassCard>
     </div>
   )

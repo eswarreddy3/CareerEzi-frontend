@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Plus_Jakarta_Sans, Outfit, JetBrains_Mono } from 'next/font/google'
+import localFont from 'next/font/local'
 import { Analytics } from '@vercel/analytics/next'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -8,23 +8,26 @@ import './globals.css'
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID
 
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
+// Fonts are kept in app/fonts (SIL Open Font License, see the OFL files there),
+// so the build never has to download them from Google.
+const plusJakarta = localFont({
+  src: './fonts/plus-jakarta-sans.woff2',
   variable: '--font-plus-jakarta',
-  weight: ['300', '400', '500', '600', '700', '800'],
+  weight: '200 800',
   display: 'swap',
 })
 
-const outfit = Outfit({
-  subsets: ['latin'],
+const outfit = localFont({
+  src: './fonts/outfit.woff2',
   variable: '--font-outfit',
-  weight: ['300', '400', '500', '600', '700', '800', '900'],
+  weight: '100 900',
   display: 'swap',
 })
 
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
+const jetbrainsMono = localFont({
+  src: './fonts/jetbrains-mono.woff2',
   variable: '--font-jetbrains',
+  weight: '100 800',
   display: 'swap',
 })
 

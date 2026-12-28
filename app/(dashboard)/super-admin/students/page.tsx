@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useEffect, useCallback, type FormEvent } from "react"
-import { Plus, Upload, UserCheck, UserX, Trash2, Download, KeyRound, Pencil } from "lucide-react"
+import { useState, useEffect, useCallback, useRef, type FormEvent } from "react"
+import { Plus, Upload, UserCheck, UserX, Trash2, Download, KeyRound, Pencil, X } from "lucide-react"
 import { toast } from "sonner"
 import { GlassCard } from "@/components/glass-card"
 import { ModalForm } from "@/components/modal-form"
@@ -33,7 +33,8 @@ import api from "@/lib/api"
 import { EditStudentDialog } from "@/components/admin/edit-student-dialog"
 import { BranchSelect } from "@/components/admin/branch-select"
 import { BulkUploadDialog, downloadSampleCsv } from "@/components/admin/bulk-upload-dialog"
-import { invalidateBranches } from "@/lib/branches"
+import { FilterSelect } from "@/components/admin/filter-select"
+import { invalidateBranches, useBranches, withCurrent } from "@/lib/branches"
 import { apiMessage, welcomeLabel, WELCOME_TONE_CLASS, type WelcomeStatus } from "@/lib/admin-students"
 
 interface Student {
@@ -65,6 +66,14 @@ interface College {
   name: string
 }
 
+const STATUS_OPTIONS = [
+  { value: "active", label: "Active (last 3 days)" },
+  { value: "inactive", label: "Inactive (3+ days)" },
+  { value: "onboarded", label: "Onboarded" },
+  { value: "pending", label: "Not onboarded" },
+  { value: "disabled", label: "Account disabled" },
+]
+
 type StudentAction = { type: "activate" | "deactivate" | "delete"; student: Student }
 
 function formatLastActive(iso: string | null): string {
@@ -86,6 +95,13 @@ export default function SuperAdminStudentsPage() {
   const [colleges, setColleges] = useState<College[]>([])
   const [loading, setLoading] = useState(true)
   const [collegeFilter, setCollegeFilter] = useState("all")
+  const [branchFilter, setBranchFilter] = useState("all")
+  const [sectionFilter, setSectionFilter] = useState("all")
+  const [yearFilter, setYearFilter] = useState("all")
+  const [statusFilter, setStatusFilter] = useState("all")
+  const [options, setOptions] = useState<{ sections: string[]; passout_years: number[] }>({ sections: [], passout_years: [] })
+  const { names: branchNames } = useBranches(collegeFilter === "all" ? null : Number(collegeFilter))
+  const lastRequest = useRef(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [pages, setPages] = useState(1)
@@ -111,25 +127,32 @@ export default function SuperAdminStudentsPage() {
   }, [searchInput])
 
   const fetchStudents = useCallback(async () => {
+    const request = ++lastRequest.current   // a slow older answer must not replace a newer one
     setLoading(true)
     try {
       const params: Record<string, string | number> = {
         page, per_page: pageSize, sort: sort.key, order: sort.dir,
       }
       if (collegeFilter !== "all") params.college_id = collegeFilter
+      if (branchFilter !== "all") params.branch = branchFilter
+      if (sectionFilter !== "all") params.section = sectionFilter
+      if (yearFilter !== "all") params.passout_year = yearFilter
+      if (statusFilter !== "all") params.status = statusFilter
       if (search) params.search = search
       const res = await api.get("/super-admin/students", { params })
+      if (request !== lastRequest.current) return
+      setOptions(res.data.filter_options ?? { sections: [], passout_years: [] })
       setStudents(res.data.students)
       setTotal(res.data.total)
       setPages(res.data.pages)
       // A delete can empty the last page — step back instead of showing nothing
       if (res.data.students.length === 0 && page > 1 && res.data.pages > 0) setPage(res.data.pages)
     } catch {
-      toast.error("Failed to load students")
+      if (request === lastRequest.current) toast.error("Failed to load students")
     } finally {
-      setLoading(false)
+      if (request === lastRequest.current) setLoading(false)
     }
-  }, [collegeFilter, page, pageSize, sort, search])
+  }, [collegeFilter, branchFilter, sectionFilter, yearFilter, statusFilter, page, pageSize, sort, search])
 
   useEffect(() => { fetchStudents() }, [fetchStudents])
 
@@ -138,6 +161,14 @@ export default function SuperAdminStudentsPage() {
       .then((r) => setColleges(r.data.colleges))
       .catch(() => {})
   }, [])
+
+  const pickCollege = (value: string) => {
+    setCollegeFilter(value)
+    // Branches, sections and years belong to the college
+    setBranchFilter("all"); setSectionFilter("all"); setYearFilter("all")
+    setPage(1)
+  }
+  const hasFilters = [collegeFilter, branchFilter, sectionFilter, yearFilter, statusFilter].some((f) => f !== "all")
 
   const handleCreate = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -379,19 +410,35 @@ export default function SuperAdminStudentsPage() {
         </div>
       </div>
 
-      {/* College filter */}
+      {/* Filters */}
       <GlassCard className="p-4">
-        <Select value={collegeFilter} onValueChange={(v) => { setCollegeFilter(v); setPage(1) }}>
-          <SelectTrigger className="w-64 bg-secondary/50 border-border text-foreground">
-            <SelectValue placeholder="All Colleges" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Colleges</SelectItem>
-            {colleges.map((c) => (
-              <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterSelect
+            label="Colleges" value={collegeFilter} onChange={pickCollege} className="w-64"
+            options={colleges.map((c) => ({ value: String(c.id), label: c.name }))}
+          />
+          <FilterSelect
+            label="Branches" value={branchFilter} onChange={(v) => { setBranchFilter(v); setPage(1) }}
+            options={withCurrent(branchNames, branchFilter === "all" ? null : branchFilter).map((b) => ({ value: b, label: b }))}
+          />
+          <FilterSelect
+            label="Sections" value={sectionFilter} onChange={(v) => { setSectionFilter(v); setPage(1) }}
+            options={options.sections.map((x) => ({ value: x, label: `Section ${x}` }))}
+          />
+          <FilterSelect
+            label="Passout Years" value={yearFilter} onChange={(v) => { setYearFilter(v); setPage(1) }}
+            options={options.passout_years.map((y) => ({ value: String(y), label: String(y) }))}
+          />
+          <FilterSelect
+            label="Statuses" value={statusFilter} onChange={(v) => { setStatusFilter(v); setPage(1) }} className="w-52"
+            options={STATUS_OPTIONS}
+          />
+          {hasFilters && (
+            <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => { pickCollege("all"); setStatusFilter("all") }}>
+              <X className="h-4 w-4 mr-1" /> Clear filters
+            </Button>
+          )}
+        </div>
       </GlassCard>
 
       {/* Table */}
