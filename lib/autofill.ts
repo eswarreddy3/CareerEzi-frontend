@@ -187,3 +187,24 @@ export function notifyExtensionApply(job: { ref: string; url: string; title: str
 export function refreshExtension(): void {
   for (const id of EXTENSION_IDS) void send(id, { type: "careerezi:refresh" })
 }
+
+// ─── "This page didn't fill" reports (super admin) ────────────────────────────
+
+export interface ReportedSite {
+  host: string
+  ats_name: string | null
+  reports: number
+  students: number
+  last_at: string
+  questions: { label: string; kind: string; count: number }[]
+  /** the newest ten */
+  pages: { id: number; page_url: string; ext_version: string | null; filled: number; created_at: string }[]
+}
+
+export async function fetchAutofillReports(resolved: boolean): Promise<ReportedSite[]> {
+  return (await api.get("/autofill/reports", { params: resolved ? { resolved: 1 } : {} })).data.sites
+}
+
+export async function resolveAutofillReports(host: string, resolved: boolean): Promise<void> {
+  await api.put("/autofill/reports", { host, resolved })
+}

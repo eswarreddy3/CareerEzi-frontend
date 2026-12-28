@@ -88,6 +88,8 @@ frontend/
 | /company-prep | student | ✅ |
 | /domain-programs | student | ✅ API-driven |
 | /jobs | student | ✅ Jobs (college + global + aggregated) with eligibility, resume match, AI Job Assist; **My applications** tab = application tracker |
+| /hackathons | student | ✅ Hackathons from other sites + My hackathons (`lib/hackathons.ts`) |
+| /admin/hackathons, /branch-admin/hackathons | college_admin, branch_admin | ✅ Read-only: which students opened or registered (`components/admin/hackathon-applications.tsx`) |
 | /feed, /feed/post/[id] | student, college_admin | ✅ |
 | /leaderboard | student | ✅ |
 | /profile | student | ✅ |
@@ -298,6 +300,7 @@ Utility classes:
 - **From the extension's job panel**, "Improve my resume for this job" opens `/resume?tab=ats&from=extension`; the resume page collects the job from the extension (`takeExtensionJob` → `careerezi:takeJob`, once) instead of sessionStorage — `job_id` (`ext-…`) when the posting is in our feed, else its text in the JD box.
 - **Resume copies** (`lib/resume-copies.ts`): the builder (`/resume`) calls `useResumeCopies` (`hooks/use-resume-copies.ts`), which keeps a rendered copy of each builder resume on the server (`PUT /student/resume/copies`, only resumes whose `contentKey` changed, 3 s after edits settle), and `/extension` calls `syncResumeCopies` on load — the extension's resume picker attaches and scores those. Keep both calls if the pages are restructured.
 - **Telling the extension** (`lib/autofill.ts`, fire and forget): `refreshExtension()` (`careerezi:refresh`) after resume copies, finalize/unfinalize, prefs or saved-answer changes, so its picker and answers update at once; `notifyExtensionApply()` (`careerezi:applyClicked`) right after Apply's `window.open` on `/jobs` and `/jobs/[id]`, so the employer form is scored against that job and its fill joins the same tracker row. Call both after any new Apply / resume-changing path.
+- **Reports** (`/super-admin/autofill`, `fetchAutofillReports`): "This page didn't fill properly" clicks from the extension, grouped by site; "Mark as fixed" resolves the whole site. The extension's AI answers and drafts are described in the privacy policy (§2.2 and the OpenAI row): update it when what is sent changes.
 - Env: `NEXT_PUBLIC_CAREEREZI_EXTENSION_IDS` (comma-separated extension IDs — store ID and/or an unpacked dev ID) and `NEXT_PUBLIC_CAREEREZI_EXTENSION_URL` (store listing, shows "Add to browser"). Without IDs the page says the extension isn't installed.
 - Add it to `components/landing/capability-grid.tsx` once the store listing is live (landing claims must stay true).
 

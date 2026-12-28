@@ -113,10 +113,11 @@ const studentNavBlocks: StudentNavBlock[] = [
   { type: "item", item: { href: "/my-plan",         label: "My Plan",         icon: Sparkles       }, color: "violet", highlight: true, requires: "ai_coach" },
   { type: "item", item: { href: "/mock-interview",  label: "Mock Interview",  icon: MessageSquare  }, color: "rose",   highlight: true, requires: "mock_interview" },
   {
-    type: "section", id: "placement", label: "Placement Cell", icon: GraduationCap, color: "emerald", highlight: true,
+    type: "section", id: "placement", label: "Opportunities", icon: GraduationCap, color: "emerald", highlight: true,
     items: [
       { href: "/placements", label: "Placement Drives", icon: GraduationCap     },
       { href: "/jobs",       label: "Jobs",             icon: BriefcaseBusiness },
+      { href: "/hackathons", label: "Hackathons",       icon: Trophy            },
     ],
   },
   { type: "item", item: { href: "/feed",            label: "College Feed",    icon: Newspaper      }, color: "rose"    },
@@ -158,6 +159,7 @@ const collegeAdminGroups: NavGroup[] = [
       { href: "/admin/placements/academic",    label: "Academic Records",    icon: ClipboardList     },
       { href: "/admin/placements/corrections", label: "Correction Requests", icon: ClipboardCheck    },
       { href: "/admin/jobs",                   label: "Job Postings",        icon: BriefcaseBusiness },
+      { href: "/admin/hackathons",             label: "Hackathons",          icon: Trophy            },
     ],
   },
 ]
@@ -174,6 +176,7 @@ const branchAdminNavItems: NavItem[] = [
   { href: "/branch-admin/placements", label: "Placement Cell", icon: GraduationCap, exact: true },
   { href: "/branch-admin/placements/analytics", label: "Placement Reports", icon: BarChart3 },
   { href: "/branch-admin/jobs",     label: "Job Postings", icon: BriefcaseBusiness },
+  { href: "/branch-admin/hackathons", label: "Hackathons", icon: Trophy           },
   { href: "/feed",                  label: "College Feed", icon: Newspaper        },
 ]
 
@@ -216,6 +219,7 @@ const superAdminNav: SuperAdminNav = {
       items: [
         { href: "/super-admin/jobs",     label: "Job Postings", icon: BriefcaseBusiness },
         { href: "/super-admin/feedback", label: "Feedback",     icon: MessageSquare     },
+        { href: "/super-admin/autofill", label: "Autofill Reports", icon: Zap           },
       ],
     },
   ],

@@ -112,6 +112,9 @@ export default function ExtensionPage() {
                 <p className="text-sm text-soft-foreground">
                   Open any job application. When the extension spots the form, click <strong>Autofill with CareerEzi</strong>, check the highlighted fields, then submit.
                 </p>
+                <p className="text-sm text-soft-foreground">
+                  If your college has AI Job Assist, AI can also answer leftover questions from your resume and draft longer answers for you to edit. You turn it on in the extension, and it marks everything it fills.
+                </p>
                 <div className="flex gap-2">
                   <Button variant="outline" onClick={connect} disabled={busy}>Reconnect</Button>
                   <Button variant="ghost" onClick={disconnect} disabled={busy}>Disconnect</Button>
