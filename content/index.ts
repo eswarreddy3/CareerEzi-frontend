@@ -97,5 +97,6 @@ const courseContent: Record<string, Record<number, string>> = {
 }
 
 export function getLessonContent(courseId: string, lessonOrder: number): string | null {
-  return courseContent[courseId]?.[lessonOrder] ?? null
+  // The JavaScript course was created with the id "javascript-1.ts"
+  return courseContent[courseId.replace(/\.ts$/, "")]?.[lessonOrder] ?? null
 }

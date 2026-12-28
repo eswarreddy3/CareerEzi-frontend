@@ -50,6 +50,7 @@ interface UploadResult {
   errors: number
   skipped_questions: { row: number; question: string; reason: string }[]
   error_details: { row: number; question?: string; reason: string }[]
+  lessons?: { id: number; title: string; imported: number }[]
 }
 
 interface LevelRow {
@@ -446,23 +447,36 @@ const CSV_SAMPLE_ROWS = [
   ],
 ]
 
-function downloadSampleCSV() {
+function downloadCSV(filename: string, headers: string[], rows: string[][]) {
   const escape = (v: string) => `"${v.replace(/"/g, '""')}"`
-  const lines = [
-    CSV_HEADERS.join(","),
-    ...CSV_SAMPLE_ROWS.map(row => row.map(escape).join(",")),
-  ]
-  const blob = new Blob([lines.join("\n")], { type: "text/csv" })
+  const lines = [headers.join(","), ...rows.map(row => row.map(escape).join(","))]
+  // The BOM makes Excel read the file as UTF-8, so symbols such as → and ≤ survive
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" })
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
-  a.download = "mcq_sample.csv"
+  a.download = filename
   a.click()
   URL.revokeObjectURL(url)
 }
 
-function MCQUploadModal({ lesson, onClose, onSuccess }: {
-  lesson: LessonRow
+/** One row per lesson with only the lesson filled in: copy a row for each further question. */
+function downloadCourseTemplate(course: CourseRow) {
+  const lessons = courseLessons(course)
+  const rows = lessons.map(l => {
+    // A title used twice cannot tell which lesson is meant, so those rows get the number
+    const repeated = lessons.filter(x => x.title.trim().toLowerCase() === l.title.trim().toLowerCase()).length > 1
+    return [repeated ? String(l.order) : l.title, ...CSV_HEADERS.map(() => "")]
+  })
+  downloadCSV(`${course.id}_mcq_template.csv`, ["lesson", ...CSV_HEADERS], rows)
+}
+
+const courseLessons = (course: CourseRow) =>
+  course.levels.flatMap(l => l.lessons).filter(l => l.is_active).sort((a, b) => a.order - b.order)
+
+/** Upload practice questions for one lesson, or for many lessons of a course in one file. */
+function MCQUploadModal({ target, onClose, onSuccess }: {
+  target: { lesson: LessonRow } | { course: CourseRow }
   onClose: () => void
   onSuccess: (result: UploadResult) => void
 }) {
@@ -471,12 +485,17 @@ function MCQUploadModal({ lesson, onClose, onSuccess }: {
   const [uploading, setUploading] = useState(false)
   const [result, setResult] = useState<UploadResult | null>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const course = "course" in target ? target.course : null
+  const title = "course" in target ? target.course.title : target.lesson.title
+  const url = "course" in target
+    ? `/super-admin/courses/${target.course.id}/mcq/upload`
+    : `/super-admin/lessons/${target.lesson.id}/mcq/upload`
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault()
     setDragging(false)
     const f = e.dataTransfer.files[0]
-    if (f?.name.endsWith(".csv")) setFile(f)
+    if (f?.name.toLowerCase().endsWith(".csv")) setFile(f)
     else toast.error("Only CSV files are supported")
   }
 
@@ -486,7 +505,7 @@ function MCQUploadModal({ lesson, onClose, onSuccess }: {
     try {
       const fd = new FormData()
       fd.append("file", file)
-      const res = await api.post(`/super-admin/lessons/${lesson.id}/mcq/upload`, fd, {
+      const res = await api.post(url, fd, {
         headers: { "Content-Type": "multipart/form-data" },
       })
       setResult(res.data)
@@ -509,8 +528,8 @@ function MCQUploadModal({ lesson, onClose, onSuccess }: {
       >
         <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border flex-shrink-0">
           <div>
-            <h3 className="text-base font-semibold text-foreground">Upload MCQ</h3>
-            <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[200px] sm:max-w-sm">{lesson.title}</p>
+            <h3 className="text-base font-semibold text-foreground">{course ? "Upload MCQs for the whole course" : "Upload MCQ"}</h3>
+            <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-[200px] sm:max-w-sm">{title}</p>
           </div>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
             <X className="h-4 w-4" />
@@ -520,7 +539,7 @@ function MCQUploadModal({ lesson, onClose, onSuccess }: {
         <div className="px-4 sm:px-6 py-5 space-y-4 overflow-y-auto">
           {/* Sample CSV download */}
           <button
-            onClick={downloadSampleCSV}
+            onClick={() => course ? downloadCourseTemplate(course) : downloadCSV("mcq_sample.csv", CSV_HEADERS, CSV_SAMPLE_ROWS)}
             className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-primary/25 bg-primary/5 hover:bg-primary/10 transition-colors group"
           >
             <div className="flex items-center gap-3">
@@ -528,14 +547,22 @@ function MCQUploadModal({ lesson, onClose, onSuccess }: {
                 <Download className="h-4 w-4 text-primary" />
               </div>
               <div className="text-left">
-                <p className="text-sm font-medium text-foreground">Download Sample CSV</p>
+                <p className="text-sm font-medium text-foreground">{course ? "Download template" : "Download Sample CSV"}</p>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  13 columns · 2 filled rows · open in Excel or Sheets
+                  {course ? `${courseLessons(course).length} lessons already filled in` : "13 columns · 2 filled rows"} · open in Excel or Sheets
                 </p>
               </div>
             </div>
             <ChevronRight className="h-4 w-4 text-primary/60 group-hover:text-primary transition-colors" />
           </button>
+
+          {course && !result && (
+            <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+              <li>Fill in one question per row, and copy the lesson name to each further row for that lesson.</li>
+              <li>The <code className="text-primary">lesson</code> column takes the lesson name or its number. Lessons left empty are ignored.</li>
+              <li>In Excel, save as <span className="text-foreground">CSV UTF-8</span>, or symbols such as → and ≤ turn into question marks.</li>
+            </ul>
+          )}
 
           {/* Upload result */}
           {result ? (
@@ -554,6 +581,18 @@ function MCQUploadModal({ lesson, onClose, onSuccess }: {
                   <p className="text-xs text-danger/70 mt-0.5">Errors</p>
                 </div>
               </div>
+
+              {course && !!result.lessons?.length && (
+                <div className="info-box info-box-success p-3 space-y-1.5 max-h-40 overflow-y-auto">
+                  <p className="text-xs font-medium text-success">Added to {result.lessons.length} lesson{result.lessons.length === 1 ? "" : "s"}</p>
+                  {result.lessons.map(l => (
+                    <p key={l.id} className="flex justify-between gap-3 text-xs text-muted-foreground">
+                      <span className="min-w-0 truncate">{l.title}</span>
+                      <span className="tabular-nums text-foreground">{l.imported}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
 
               {result.skipped_questions.length > 0 && (
                 <div className="info-box info-box-warning p-3 space-y-1.5 max-h-32 overflow-y-auto">
@@ -879,6 +918,7 @@ export default function CoursesPage() {
   // Question list (MCQs of a lesson, assignment of a level) and the uploads opened from it
   const [questions, setQuestions]         = useState<QuestionSource | null>(null)
   const [mcqUpload, setMcqUpload]         = useState<LessonRow | null>(null)
+  const [courseUpload, setCourseUpload]   = useState<CourseRow | null>(null)
 
   const [assignmentUpload, setAssignmentUpload] = useState<LevelRow | null>(null)
 
@@ -1137,6 +1177,12 @@ export default function CoursesPage() {
                       onClick={() => setLevelModal({ courseId: selected.id })}>
                       <Plus className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">Add Level</span>
                     </Button>
+                    {selected.levels.some(l => l.lessons.some(x => x.is_active)) && (
+                      <Button size="sm" variant="outline" className="border-border h-8" title="Upload practice questions for the whole course"
+                        onClick={() => setCourseUpload(selected)}>
+                        <Upload className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">Upload MCQs</span>
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" className="border-border h-8"
                       onClick={() => setCourseModal(selected)}>
                       <Pencil className="h-3.5 w-3.5 sm:mr-1.5" /><span className="sr-only sm:not-sr-only">Edit</span>
@@ -1281,8 +1327,16 @@ export default function CoursesPage() {
         {mcqUpload && (
           <MCQUploadModal
             key="mcq-upload"
-            lesson={mcqUpload}
+            target={{ lesson: mcqUpload }}
             onClose={() => { setQuestions({ kind: "mcq", id: mcqUpload.id, title: mcqUpload.title }); setMcqUpload(null) }}
+            onSuccess={() => fetchCourses()}
+          />
+        )}
+        {courseUpload && (
+          <MCQUploadModal
+            key="course-mcq-upload"
+            target={{ course: courseUpload }}
+            onClose={() => setCourseUpload(null)}
             onSuccess={() => fetchCourses()}
           />
         )}
