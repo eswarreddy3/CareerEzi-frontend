@@ -1,9 +1,13 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
-import { Calendar, Clock, ExternalLink, IndianRupee, MapPin, Search, Trophy, Users } from "lucide-react"
+import {
+  ArrowDownUp, Calendar, CheckCircle2, ExternalLink, ListChecks, MapPin, Search, SearchX, Trophy, Users, Wifi,
+} from "lucide-react"
 import { toast } from "sonner"
+import { AdminHero } from "@/components/admin-stat-card"
 import { GlassCard } from "@/components/glass-card"
+import { HackathonBadge, HackathonBanner } from "@/components/hackathon-art"
 import { PaginationBar } from "@/components/pagination-bar"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,9 +22,12 @@ import { cn } from "@/lib/utils"
 const MODE = { online: "Online", offline: "In person", hybrid: "Hybrid" }
 const NO_FILTERS = { mode: "all", city: "all", fee: "all", closing: "all", sort: "closing" }
 
-function daysLeft(iso: string) {
+function timeLeft(iso: string) {
   const days = Math.floor((new Date(iso).getTime() - Date.now()) / 86_400_000)
-  return days < 1 ? "closes within 24 hours" : `${days} day${days === 1 ? "" : "s"} left`
+  return {
+    text: days < 1 ? "Last 24 hours" : `${days} day${days === 1 ? "" : "s"} left`,
+    chip: days < 3 ? "bg-red-600 text-white" : days < 7 ? "bg-amber-400 text-black" : "bg-black/45 text-white",
+  }
 }
 
 function teamSize(h: Hackathon) {
@@ -29,12 +36,12 @@ function teamSize(h: Hackathon) {
   return h.team_min && h.team_min !== h.team_max ? `Team of ${h.team_min}–${h.team_max}` : `Team of ${h.team_max}`
 }
 
-function DidYouRegister({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
+function DidYouRegister({ onAnswer, className }: { onAnswer: (yes: boolean) => void; className?: string }) {
   return (
-    <div className="flex items-center gap-2 text-xs">
-      <span className="text-soft-foreground flex-1">Did you register?</span>
-      <Button size="sm" variant="outline" onClick={() => onAnswer(true)}>Yes</Button>
-      <Button size="sm" variant="ghost" onClick={() => onAnswer(false)}>No</Button>
+    <div className={cn("flex items-center gap-2 rounded-lg bg-warning/10 border border-warning/25 pl-3 pr-1.5 py-1.5 text-xs", className)}>
+      <span className="text-foreground font-medium flex-1">Did you register?</span>
+      <Button size="sm" variant="outline" className="h-7" onClick={() => onAnswer(true)}>Yes</Button>
+      <Button size="sm" variant="ghost" className="h-7" onClick={() => onAnswer(false)}>No</Button>
     </div>
   )
 }
@@ -42,39 +49,61 @@ function DidYouRegister({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
 function HackathonCard({ h, onRegister, onAnswer }: {
   h: Hackathon; onRegister: () => void; onAnswer: (yes: boolean) => void
 }) {
-  const place = h.mode === "online" ? null : [h.city, h.state].filter(Boolean).join(", ") || "Place on the event page"
+  const left = timeLeft(h.registration_ends_at)
   const team = teamSize(h)
+  const place = [h.city, h.state].filter(Boolean).join(", ") || "Place on the event page"
+  const PlaceIcon = h.mode === "online" ? Wifi : MapPin
   return (
-    <GlassCard className="flex flex-col gap-3 h-full">
+    <GlassCard className="group flex flex-col h-full p-0 overflow-hidden transition duration-300 hover:border-primary/40 hover:shadow-lg motion-safe:hover:-translate-y-1">
+      <HackathonBanner title={h.title} organiser={h.organiser}>
+        <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", left.chip)}>{left.text}</span>
+        {h.is_paid != null && <span className="rounded-full px-2.5 py-1 text-[11px] font-medium bg-black/45 text-white">{h.is_paid ? "Entry fee" : "Free entry"}</span>}
+      </HackathonBanner>
+      <div className="flex flex-col gap-4 flex-1 p-5">
       <div>
-        <h2 className="font-semibold text-foreground leading-snug break-words">{h.title}</h2>
-        {h.organiser && <p className="text-sm text-soft-foreground mt-0.5">{h.organiser}</p>}
+        <h2 className="font-semibold text-foreground leading-snug break-words line-clamp-2" title={h.title}>{h.title}</h2>
+        {h.organiser && <p className="text-sm text-soft-foreground mt-1 line-clamp-1" title={h.organiser}>{h.organiser}</p>}
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        <span className="chip chip-primary text-[11px]">{MODE[h.mode]}</span>
-        {h.is_paid != null && (
-          <span className={cn("chip text-[11px]", h.is_paid ? "chip-warning" : "chip-success")}>{h.is_paid ? "Entry fee" : "Free"}</span>
-        )}
-      </div>
-      <div className="space-y-1.5 text-xs text-soft-foreground">
-        {place && <p className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 shrink-0" /> {place}</p>}
-        <p className="flex items-center gap-1.5">
-          <Clock className="h-3.5 w-3.5 shrink-0" /> Register by {formatDay(h.registration_ends_at)} · {daysLeft(h.registration_ends_at)}
+
+      <div className="space-y-2 text-xs text-soft-foreground">
+        <p className="flex items-center gap-2">
+          <PlaceIcon className="h-3.5 w-3.5 shrink-0" /> {h.mode === "online" ? "Online" : `${MODE[h.mode]} · ${place}`}
         </p>
-        {h.starts_at && <p className="flex items-center gap-1.5"><Calendar className="h-3.5 w-3.5 shrink-0" /> Starts {formatDay(h.starts_at)}</p>}
-        {team && <p className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5 shrink-0" /> {team}</p>}
+        <p className="flex items-center gap-2">
+          <Calendar className="h-3.5 w-3.5 shrink-0" />
+          Register by {formatDay(h.registration_ends_at)}{h.starts_at && ` · starts ${formatDay(h.starts_at)}`}
+        </p>
+        {team && <p className="flex items-center gap-2"><Users className="h-3.5 w-3.5 shrink-0" /> {team}</p>}
         {h.prize_inr && (
-          <p className="flex items-center gap-1.5"><IndianRupee className="h-3.5 w-3.5 shrink-0" /> {h.prize_inr.toLocaleString("en-IN")} in cash prizes</p>
+          <p className="flex items-center gap-2 text-foreground font-medium">
+            <Trophy className="h-3.5 w-3.5 shrink-0 text-warning" /> ₹{h.prize_inr.toLocaleString("en-IN")} in cash prizes
+          </p>
         )}
       </div>
-      <div className="mt-auto pt-2 space-y-2">
+
+      <div className="mt-auto space-y-3">
         {h.application && !h.application.confirmed && <DidYouRegister onAnswer={onAnswer} />}
-        <Button className="w-full gap-2" variant={h.application ? "outline" : "default"} onClick={onRegister}>
-          {h.application?.confirmed ? "Registered · open again" : h.application ? "Open again" : "Register"} <ExternalLink className="h-4 w-4" />
-        </Button>
-        <p className="text-[11px] text-muted-foreground text-center">Source: {h.source_label}</p>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+          <span className="text-xs text-muted-foreground">via {h.source_label}</span>
+          <Button size="sm" className="gap-1.5" variant={h.application ? "outline" : "default"} onClick={onRegister}
+            title={h.application ? "Open the organiser's page again" : "Opens the organiser's page"}>
+            {h.application?.confirmed ? <><CheckCircle2 className="h-4 w-4 text-success" /> Registered</>
+              : <>{h.application ? "Open again" : "Register"} <ExternalLink className="h-3.5 w-3.5" /></>}
+          </Button>
+        </div>
+      </div>
       </div>
     </GlassCard>
+  )
+}
+
+function Empty({ icon: Icon, title, children }: { icon: typeof Trophy; title: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-20 text-center gap-3">
+      <Icon className="h-12 w-12 text-muted-foreground/30" />
+      <p className="text-lg font-medium text-foreground">{title}</p>
+      {children}
+    </div>
   )
 }
 
@@ -134,47 +163,62 @@ export default function HackathonsPage() {
   }
 
   const filtered = query !== "" || JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)
-  const pick = (key: keyof typeof NO_FILTERS, label: string, options: [string, string][]) => !mounted ? <Skeleton className="h-9 w-full" /> : (
+  const clear = () => { setQ(""); setQuery(""); setFilters(NO_FILTERS); setPage(1) }
+  const pill = (label: string, on: boolean, onClick: () => void) => (
+    <button key={label} onClick={onClick} aria-pressed={on}
+      className={cn("px-3 py-1.5 rounded-lg text-xs font-medium border transition-all whitespace-nowrap",
+        on ? "bg-primary/15 border-primary/40 text-primary" : "bg-secondary/40 border-border text-soft-foreground hover:text-foreground")}>
+      {label}
+    </button>
+  )
+  const pick = (key: "city" | "sort", label: string, icon: React.ReactNode, options: [string, string][]) => !mounted ? <Skeleton className="h-9 w-full sm:w-[180px]" /> : (
     <Select value={filters[key]} onValueChange={(v) => setFilter(key, v)}>
-      <SelectTrigger aria-label={label} className="w-full bg-secondary/50"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={label} className="w-full sm:w-[180px] bg-secondary/50">{icon}<SelectValue /></SelectTrigger>
       <SelectContent>{options.map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent>
     </Select>
   )
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-serif font-bold text-foreground flex items-center gap-2"><Trophy className="h-6 w-6 text-primary" /> Hackathons</h1>
-        <p className="text-sm text-soft-foreground mt-1">
-          Hackathons in India and online. You register on the organiser&apos;s page, so check the details there.
-        </p>
-        <p className="text-xs text-muted-foreground mt-1">Your college&apos;s admins can see the hackathons you open or register for here.</p>
-      </div>
+    <div className="space-y-6">
+      <AdminHero icon={Trophy} title="Hackathons" subtitle="Find hackathons across India and online, and register on the organiser's page" />
 
       <div className="flex gap-2">
-        {([["browse", "Browse"], ["mine", "My hackathons"]] as const).map(([key, label]) => (
+        {([["browse", "Browse", Trophy], ["mine", "My hackathons", ListChecks]] as const).map(([key, label, Icon]) => (
           <button key={key} onClick={() => setView(key)} aria-pressed={view === key}
-            className={cn("px-4 py-2 rounded-lg text-sm font-medium border transition-all",
-              view === key ? "bg-primary/15 border-primary/40 text-primary" : "bg-secondary/30 border-border text-muted-foreground hover:text-foreground")}>
-            {label}
+            className={cn("px-4 py-2 rounded-xl text-sm font-medium border transition-all flex items-center gap-2",
+              view === key ? "bg-primary/15 border-primary/40 text-primary" : "bg-secondary/40 border-border text-soft-foreground hover:text-foreground")}>
+            <Icon className="h-4 w-4" /> {label}
           </button>
         ))}
       </div>
 
       {view === "browse" && (
-        <GlassCard className="space-y-2">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input aria-label="Search hackathons" placeholder="Search hackathon or organiser…" className="pl-9 bg-secondary/50" value={q} onChange={(e) => setQ(e.target.value)} />
+        <GlassCard className="space-y-3 p-4">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input aria-label="Search hackathons" placeholder="Search hackathon or organiser…" className="pl-9 bg-secondary/50" value={q} onChange={(e) => setQ(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              {pick("city", "City", <MapPin className="h-3.5 w-3.5 text-muted-foreground" />, [["all", "All cities"], ...(data?.cities ?? []).map((c): [string, string] => [c, c])])}
+              {pick("sort", "Sort by", <ArrowDownUp className="h-3.5 w-3.5 text-muted-foreground" />, [["closing", "Closing first"], ["newest", "Newest first"]])}
+            </div>
           </div>
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
-            {pick("mode", "Mode", [["all", "Online and in person"], ["online", "Online"], ["offline", "In person"], ["hybrid", "Hybrid"]])}
-            {pick("city", "City", [["all", "All cities"], ...(data?.cities ?? []).map((c): [string, string] => [c, c])])}
-            {pick("fee", "Entry fee", [["all", "Free and paid"], ["free", "Free"], ["paid", "Entry fee"]])}
-            {pick("closing", "Closing", [["all", "Any deadline"], ["3", "Closing in 3 days"], ["7", "Closing in 7 days"], ["30", "Closing in 30 days"]])}
-            {pick("sort", "Sort by", [["closing", "Closing soonest"], ["newest", "Newest first"]])}
+          <div className="flex flex-wrap items-center gap-2">
+            {pill("All", filters.mode === "all", () => setFilter("mode", "all"))}
+            {(["online", "offline", "hybrid"] as const).map((m) => pill(MODE[m], filters.mode === m, () => setFilter("mode", m)))}
+            <span className="hidden sm:block w-px h-5 bg-border mx-1" aria-hidden />
+            {pill("Free entry", filters.fee === "free", () => setFilter("fee", filters.fee === "free" ? "all" : "free"))}
+            {pill("Closing this week", filters.closing === "7", () => setFilter("closing", filters.closing === "7" ? "all" : "7"))}
           </div>
         </GlassCard>
+      )}
+
+      {view === "browse" && !failed && !!data?.total && (
+        <div className="flex items-center gap-3 text-sm text-soft-foreground">
+          {data.total} hackathon{data.total === 1 ? "" : "s"} open
+          {filtered && <button onClick={clear} className="text-primary hover:underline text-xs">Clear filters</button>}
+        </div>
       )}
 
       {failed ? (
@@ -184,11 +228,15 @@ export default function HackathonsPage() {
         </div>
       ) : view === "mine" ? (
         loading && !mine ? <Skeleton className="h-40 w-full" /> : !mine?.length ? (
-          <p className="py-16 text-center text-sm text-muted-foreground">Hackathons you open from Browse are kept here.</p>
+          <Empty icon={ListChecks} title="No hackathons yet">
+            <p className="text-sm text-soft-foreground">The ones you open from Browse are kept here.</p>
+            <Button variant="outline" onClick={() => setView("browse")}>Browse hackathons</Button>
+          </Empty>
         ) : (
           <div className="space-y-3">
             {mine.map((a) => (
-              <GlassCard key={a.id} className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <GlassCard key={a.id} className="flex flex-col sm:flex-row sm:items-center gap-3 p-4">
+                <HackathonBadge title={a.title} organiser={a.organiser} className="self-start sm:self-center" />
                 <div className="flex-1 min-w-0">
                   <a href={a.url} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground hover:underline break-words">{a.title}</a>
                   <p className="text-xs text-soft-foreground mt-0.5">
@@ -196,7 +244,7 @@ export default function HackathonsPage() {
                   </p>
                 </div>
                 {a.confirmed ? <span className="chip chip-success text-xs self-start sm:self-center">Registered</span>
-                  : <DidYouRegister onAnswer={(yes) => answer(a, yes)} />}
+                  : <DidYouRegister className="sm:w-64" onAnswer={(yes) => answer(a, yes)} />}
               </GlassCard>
             ))}
           </div>
@@ -204,10 +252,9 @@ export default function HackathonsPage() {
       ) : loading && !data ? (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-64 w-full" />)}</div>
       ) : !data?.hackathons.length ? (
-        <div className="py-16 text-center space-y-3">
-          <p className="text-sm text-soft-foreground">{filtered ? "No hackathons match these filters." : "No open hackathons right now. Check back soon."}</p>
-          {filtered && <Button variant="outline" onClick={() => { setQ(""); setQuery(""); setFilters(NO_FILTERS); setPage(1) }}>Clear filters</Button>}
-        </div>
+        <Empty icon={filtered ? SearchX : Trophy} title={filtered ? "No hackathons match these filters" : "No open hackathons right now"}>
+          {filtered ? <Button variant="outline" onClick={clear}>Clear filters</Button> : <p className="text-sm text-soft-foreground">New ones are added through the day, so check back soon.</p>}
+        </Empty>
       ) : (
         <>
           <div className={cn("grid sm:grid-cols-2 xl:grid-cols-3 gap-4", loading && "opacity-60")}>
@@ -215,9 +262,11 @@ export default function HackathonsPage() {
               <HackathonCard key={h.id} h={h} onRegister={() => register(h)} onAnswer={(yes) => h.application && answer(h.application, yes)} />
             ))}
           </div>
-          <PaginationBar page={data.page} pages={data.pages} total={data.total} pageSize={data.per_page} onPageChange={setPage} itemLabel="hackathons" disabled={loading} />
+          <PaginationBar page={data.page} pages={data.pages} total={data.total} pageSize={data.per_page} onPageChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: "smooth" }) }} itemLabel="hackathons" disabled={loading} />
         </>
       )}
+
+      <p className="text-xs text-muted-foreground">Your college&apos;s admins can see the hackathons you open or register for here.</p>
     </div>
   )
 }
