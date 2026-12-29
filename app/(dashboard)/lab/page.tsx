@@ -6,7 +6,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import api from "@/lib/api"
+import { runPractice } from "@/lib/practice-run"
 import {
   Play, RotateCcw, Terminal, Eye, Plus, Minus, Loader2,
   CheckCircle2, XCircle, Clock, ChevronDown, Copy,
@@ -234,26 +234,27 @@ export default function LabPage() {
     }
   }
 
-  const run = useCallback(async () => {
+  // `typed` = the editor's text right now; `codes` can be a moment behind while typing
+  const run = useCallback(async (typed?: string) => {
     if (running) return
+    const code = typed ?? codes[langId]
     setRunning(true)
     setResult(null)
     setMobilePanel("output")
 
     if (isHtml) {
-      setHtmlSrc(codes[langId])
+      setHtmlSrc(code)
       setResult({ output: "", runtime_ms: 0, ok: true })
       setRunning(false)
       return
     }
 
     try {
-      const res = await api.post("/coding/run", {
+      const d = await runPractice("run", {
         language: langId,
-        code: codes[langId],
+        code,
         custom_input: stdin,
       })
-      const d  = res.data
       const ok = d.status === "success" || d.status === "passed"
       setResult({
         output:    ok ? (d.output || "(no output)") : (d.output || d.error || "Unknown error"),
@@ -268,6 +269,10 @@ export default function LabPage() {
       setRunning(false)
     }
   }, [running, isHtml, langId, codes, stdin])
+
+  // The editor takes Ctrl/Cmd + Enter for itself, so it gets its own command (onMount below)
+  const runRef = useRef(run)
+  useEffect(() => { runRef.current = run }, [run])
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -329,7 +334,7 @@ export default function LabPage() {
 
           {/* Run */}
           <button
-            onClick={run}
+            onClick={() => run()}
             disabled={running}
             className={cn(
               "flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-sm transition-all duration-200 select-none",
@@ -439,6 +444,9 @@ export default function LabPage() {
                   value={codes[langId]}
                   onChange={val => setCodes(prev => ({ ...prev, [langId]: val ?? "" }))}
                   theme="vs-dark"
+                  onMount={(e, monaco) => {
+                    e.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current(e.getValue()))
+                  }}
                   options={{
                     fontSize,
                     fontFamily: "'JetBrains Mono', 'Cascadia Code', monospace",

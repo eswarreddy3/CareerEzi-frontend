@@ -384,4 +384,5 @@ See memory file `feedback_course_content_from_docx.md` for the full extraction w
 
 - Domains: managed via super-admin UI — full CRUD + course mapping with up/down arrow reordering. Domain `id` is a permanent slug set at creation and **cannot be changed**. `bg_color` is auto-derived from `icon_color`. Course mapping uses `PUT /super-admin/domains/<id>/courses` (replaces full mapping atomically).
 - Aptitude questions: super-admin UI (`/super-admin/aptitude`) — CSV bulk upload only.
+- Running student code (`/coding`, `/lab`): always through `runPractice()` in `lib/practice-run.ts`. It queues the run and polls for the result; do not post to `/coding/run` or `/coding/submit` directly.
 - Coding problems: super-admin UI (`/super-admin/coding`) — CRUD form + JSON bulk import. Bulk import upserts by slug. (There is no coding seeder — `seed_coding.py` was removed; recover it from git history if the initial bulk data is needed again.)

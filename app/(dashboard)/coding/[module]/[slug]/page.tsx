@@ -25,6 +25,7 @@ import {
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { runPractice } from "@/lib/practice-run"
 import { saarthi } from "@/lib/saarthi-events"
 import { motion, AnimatePresence } from "framer-motion"
 
@@ -254,11 +255,11 @@ export default function CodingIDEPage({ params }: { params: Promise<{ module: st
       setConsoleTab("custom")
       setCustomOutput("Running...")
       try {
-        const res = await api.post("/coding/run", {
+        const data = await runPractice("run", {
           problem_slug: currentProblem.slug, language, code,
           custom_input: customInput,
         })
-        setCustomOutput(res.data.output || res.data.error || "(no output)")
+        setCustomOutput(data.output || data.error || "(no output)")
       } catch (err: any) {
         setCustomOutput(`Error: ${err?.response?.data?.error || "Failed to run code"}`)
       } finally {
@@ -267,10 +268,10 @@ export default function CodingIDEPage({ params }: { params: Promise<{ module: st
     } else {
       setConsoleTab("testcases")
       try {
-        const res = await api.post("/coding/run", {
+        const data = await runPractice("run", {
           problem_slug: currentProblem.slug, language, code,
         })
-        const results = res.data.test_results ?? []
+        const results = data.test_results ?? []
         setTestResults(results.map((r: any, i: number) => ({
           id: i + 1,
           input: r.input,
@@ -295,10 +296,10 @@ export default function CodingIDEPage({ params }: { params: Promise<{ module: st
     openConsole()
     setConsoleTab("testcases")
     try {
-      const res = await api.post("/coding/submit", {
+      const data = await runPractice("submit", {
         problem_slug: currentProblem.slug, language, code,
       })
-      const { status, message, test_results, points_awarded, milestone_bonus } = res.data
+      const { status, message, test_results, points_awarded, milestone_bonus } = data
       if (status === "accepted") {
         saarthi.emit("coding_accepted", { title: currentProblem.title })
         const baseDesc = points_awarded > 0 ? `+${points_awarded} points earned!` : message
