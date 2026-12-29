@@ -6,7 +6,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels"
 import { AlertTriangle, ArrowLeft, FlaskConical, Loader2, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { ResultTable } from "@/components/sql/result-table"
+import { ResultSummary, ResultTable } from "@/components/sql/result-table"
 import { SchemaPanel } from "@/components/sql/schema-panel"
 import { QueryMapView } from "@/components/sql/query-map"
 import { MapPanel, useMapPanel } from "@/components/sql/map-panel"
@@ -69,10 +69,7 @@ export default function SqlPlaygroundPage() {
         </div>
       ) : result ? (
         <div className="space-y-1.5">
-          <p className="text-[11px] text-muted-foreground">
-            {result.rows.length} row{result.rows.length !== 1 ? "s" : ""}{result.truncated ? " (only the first 1,000 are shown)" : ""}
-            {result.elapsed_ms !== undefined ? ` · ${result.elapsed_ms} ms` : ""}
-          </p>
+          <ResultSummary result={result} />
           <ResultTable columns={result.columns} rows={result.rows} />
         </div>
       ) : (

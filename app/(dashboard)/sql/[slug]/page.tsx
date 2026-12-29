@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { RichText } from "@/components/rich-text"
 import { PointsBurst } from "@/components/points-burst"
-import { ResultTable } from "@/components/sql/result-table"
+import { ResultSummary, ResultTable } from "@/components/sql/result-table"
 import { SchemaPanel } from "@/components/sql/schema-panel"
 import { QueryMapView } from "@/components/sql/query-map"
 import { MapPanel, useMapPanel } from "@/components/sql/map-panel"
@@ -46,7 +46,7 @@ export default function SqlQuestionPage({ params }: { params: Promise<{ slug: st
   const isMobile = useIsMobile()
   const editor = useRef<SqlEditorHandle>(null)
   const [reading, setReading] = useState<EditorReading | null>(null)
-  /** rows the last run gave, for the query map (none when cut at 1,000) */
+  /** rows the last run gave, for the query map (none when cut at 500) */
   const [ran, setRan] = useState<{ query: string; rows: number | null } | null>(null)
   const mapPanel = useMapPanel()
   const [question, setQuestion] = useState<SqlQuestion | null>(null)
@@ -287,10 +287,7 @@ function OutputView({ output, nextSlug }: { output: Output | null; nextSlug: str
 function ResultBlock({ result }: { result: SqlResult }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[11px] text-muted-foreground">
-        {result.rows.length} row{result.rows.length !== 1 ? "s" : ""}{result.truncated ? " (only the first are shown)" : ""}
-        {result.elapsed_ms !== undefined ? ` · ${result.elapsed_ms} ms` : ""}
-      </p>
+      <ResultSummary result={result} />
       <ResultTable columns={result.columns} rows={result.rows} />
     </div>
   )
