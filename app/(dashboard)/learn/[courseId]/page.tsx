@@ -37,6 +37,7 @@ import { FeedbackModal } from "@/components/feedback-modal"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
+import { lessonImage } from "@/lib/lesson-image"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAuthStore } from "@/store/authStore"
@@ -180,8 +181,10 @@ function CopyCodeBlock({ code, lang, isOutput }: { code: string; lang: string; i
 // ─── Zoomable image ───────────────────────────────────────────────────────────
 // Renders at natural size (never upscaled/cropped), centered, height-capped —
 // so the layout stays stable when the sidebar collapses and the column widens.
-function ZoomableImage({ src, alt }: { src: string; alt: string }) {
+function ZoomableImage({ src: original, alt }: { src: string; alt: string }) {
   const [zoomed, setZoomed] = useState(false)
+  const [failed, setFailed] = useState("")          // the picture whose .webp did not load
+  const src = failed === original ? original : lessonImage(original)
 
   // Lightbox: Esc closes, page scroll locked while open
   useEffect(() => {
@@ -209,6 +212,8 @@ function ZoomableImage({ src, alt }: { src: string; alt: string }) {
             src={src}
             alt={alt}
             loading="lazy"
+            decoding="async"
+            onError={() => setFailed(original)}
             className="block w-auto h-auto max-w-full max-h-[480px] object-contain"
           />
           <span className="pointer-events-none absolute top-2.5 right-2.5 flex items-center gap-1.5 rounded-full border border-border bg-background/90 px-2.5 py-1 text-[11px] font-medium text-foreground shadow-sm opacity-0 group-hover/img:opacity-100 transition-opacity">

@@ -37,9 +37,9 @@ export const metadata: Metadata = {
   generator: 'v0.app',
   icons: {
     icon: [
-      { url: '/c_logo.png', type: 'image/png' },
+      { url: '/icon-192.png', type: 'image/png' },
     ],
-    apple: '/c_logo2.png',
+    apple: '/apple-icon-180.png',
   },
 }
 

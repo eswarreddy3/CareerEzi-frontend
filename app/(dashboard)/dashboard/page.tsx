@@ -13,6 +13,7 @@ import {
 import Link from "next/link"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { belowTop, getLeaderboard, type LeaderboardEntry } from "@/lib/leaderboard"
 import { useAuthStore } from "@/store/authStore"
 import { usePlanStore } from "@/store/planStore"
 import type { Eligibility } from "@/lib/jobs"
@@ -53,16 +54,6 @@ interface DashboardData {
   coding_week_count?: number
   lesson_week_count: number
   course_progress: CourseProgress[]
-}
-
-interface LeaderboardEntry {
-  rank: number
-  id: number
-  name: string
-  points: number
-  streak: number
-  avatar?: string
-  is_current_user: boolean
 }
 
 interface CourseProgress {
@@ -1019,7 +1010,8 @@ export default function DashboardPage() {
       })
       .catch(() => toast.error("Failed to load dashboard"))
       .finally(() => setLoading(false))
-    api.get("/student/leaderboard?scope=college").then((r) => setLeaderboard(r.data)).catch(() => setLeaderboard([]))
+    // The first 10 and the places around the student: all this card shows
+    getLeaderboard({ scope: "college", top: 10 }).then((b) => setLeaderboard([...b.top, ...belowTop(b)])).catch(() => setLeaderboard([]))
     // Not the whole /jobs/ feed: that eligibility-checks ~500 jobs to show 3.
     api.get("/jobs/for-you", { params: { limit: 3 } }).then((r) => setJobs(r.data)).catch(() => setJobs({ jobs: [], open: 0, total: 0 }))
   }, []) // eslint-disable-line

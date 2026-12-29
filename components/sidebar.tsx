@@ -374,7 +374,7 @@ export function Sidebar() {
           {isCollapsed ? (
             <>
               <Link href={homeFor(user)} className="flex items-center justify-center">
-                <img src="/c_logo.png" alt="CareerEzi" className="w-7 h-7 object-contain" />
+                <img src="/c_logo.webp" alt="CareerEzi" className="w-7 h-7 object-contain" />
               </Link>
               <button
                 onClick={() => setIsCollapsed(!isCollapsed)}

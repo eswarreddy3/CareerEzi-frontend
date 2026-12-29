@@ -570,7 +570,7 @@ export function LaunchCurtain() {
           {/* Sized off the scale tokens, so <Logo>'s own inline height is bypassed. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/careerezi_logo.png" alt="CareerEzi"
+            src="/careerezi_logo.webp" alt="CareerEzi"
             className="w-auto object-contain"
             style={{ height: "var(--lc-logo)" }}
           />

@@ -8,20 +8,10 @@ import { UserAvatar } from "@/components/user-avatar"
 import { Search, Trophy, Flame, Medal, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
-import api from "@/lib/api"
+import { belowTop, getLeaderboard, type Leaderboard, type LeaderboardEntry } from "@/lib/leaderboard"
 import { AdminHero } from "@/components/admin-stat-card"
 
-interface LeaderboardEntry {
-  rank: number
-  id: number
-  name: string
-  branch: string
-  section: string
-  points: number
-  streak: number
-  is_current_user: boolean
-  avatar?: string | null
-}
+const TOP = 50
 
 const podiumColors = {
   1: "from-warning to-yellow-500",
@@ -37,24 +27,32 @@ const podiumBorders = {
 
 export default function LeaderboardPage() {
   const [scope, setScope] = useState("college")
-  const [entries, setEntries] = useState<LeaderboardEntry[]>([])
+  const [board, setBoard] = useState<Leaderboard | null>(null)
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
+  const [search, setSearch] = useState("")
+
+  // Search when the typing stops
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchQuery.trim()), 300)
+    return () => clearTimeout(timer)
+  }, [searchQuery])
 
   useEffect(() => {
+    let current = true            // a slow answer to an earlier search must not replace a newer one
     setLoading(true)
-    api.get(`/student/leaderboard?scope=${scope}`)
-      .then((res) => setEntries(res.data))
-      .catch(() => toast.error("Failed to load leaderboard"))
-      .finally(() => setLoading(false))
-  }, [scope])
+    getLeaderboard({ scope, top: TOP, q: search })
+      .then((b) => { if (current) setBoard(b) })
+      .catch(() => { if (current) toast.error("Failed to load leaderboard") })
+      .finally(() => { if (current) setLoading(false) })
+    return () => { current = false }
+  }, [scope, search])
 
-  const filtered = entries.filter(e =>
-    e.name.toLowerCase().includes(searchQuery.toLowerCase())
-  )
-
-  const topThree = filtered.slice(0, 3)
-  const restOfList = filtered.slice(3)
+  const entries = board?.top ?? []
+  const ownRows = board ? belowTop(board) : []
+  // Medals are for the real first three, not for the first three search results
+  const topThree = search ? [] : entries.slice(0, 3)
+  const listed = topThree.length >= 3 ? entries.slice(3) : entries
 
   return (
     <div className="space-y-8">
@@ -91,7 +89,7 @@ export default function LeaderboardPage() {
         <div className="flex justify-center py-16">
           <Loader2 className="h-8 w-8 text-primary animate-spin" />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : entries.length === 0 ? (
         <GlassCard>
           <div className="flex flex-col items-center justify-center py-12">
             <Trophy className="h-12 w-12 text-muted-foreground/30 mb-3" />
@@ -203,53 +201,67 @@ export default function LeaderboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(topThree.length >= 3 ? restOfList : filtered).map((entry) => (
-                    <tr
-                      key={entry.id}
-                      className={cn(
-                        "border-b border-border/50 transition-colors hover:bg-secondary/30",
-                        entry.is_current_user && "bg-primary/10"
-                      )}
-                    >
-                      <td className="py-3 px-4">
-                        <span className={cn("text-sm font-medium", entry.is_current_user ? "text-primary" : "text-foreground")}>
-                          #{entry.rank}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-3">
-                          <UserAvatar name={entry.name} photoUrl={entry.avatar} size="sm" points={entry.points} />
-                          <div>
-                            <p className={cn("text-sm font-medium", entry.is_current_user ? "text-primary" : "text-foreground")}>
-                              {entry.name}
-                              {entry.is_current_user && <span className="ml-2 text-xs text-muted-foreground">(You)</span>}
-                            </p>
-                            <p className="text-xs text-muted-foreground sm:hidden">
-                              {entry.branch}{entry.section ? ` - ${entry.section}` : ""}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 hidden sm:table-cell text-sm text-muted-foreground">
-                        {entry.branch}{entry.section ? ` - ${entry.section}` : ""}
-                      </td>
-                      <td className="py-3 px-4 text-right text-sm font-medium text-foreground">
-                        {entry.points.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-4 text-right hidden md:table-cell">
-                        <div className="flex items-center justify-end gap-1">
-                          <Flame className="h-3 w-3 text-streak" />
-                          <span className="text-sm text-foreground">{entry.streak}</span>
-                        </div>
-                      </td>
+                  {listed.map((entry) => <Row key={entry.id} entry={entry} />)}
+                  {ownRows.length > 0 && ownRows[0].rank > entries.length + 1 && (
+                    <tr className="border-b border-border/50">
+                      <td colSpan={5} className="py-1 text-center text-muted-foreground" aria-hidden>···</td>
                     </tr>
-                  ))}
+                  )}
+                  {ownRows.map((entry) => <Row key={entry.id} entry={entry} />)}
                 </tbody>
               </table>
             </div>
+            {board && board.total > entries.length && (
+              <p className="pt-3 text-center text-xs text-muted-foreground">
+                {search ? `First ${entries.length} of ${board.total} matches` : `Top ${entries.length} of ${board.total} students`}
+              </p>
+            )}
           </GlassCard>
         </>
       )}
     </div>
+  )
+}
+
+function Row({ entry }: { entry: LeaderboardEntry }) {
+  return (
+    <tr
+      className={cn(
+        "border-b border-border/50 transition-colors hover:bg-secondary/30",
+        entry.is_current_user && "bg-primary/10"
+      )}
+    >
+      <td className="py-3 px-4">
+        <span className={cn("text-sm font-medium", entry.is_current_user ? "text-primary" : "text-foreground")}>
+          #{entry.rank}
+        </span>
+      </td>
+      <td className="py-3 px-4">
+        <div className="flex items-center gap-3">
+          <UserAvatar name={entry.name} photoUrl={entry.avatar} size="sm" points={entry.points} />
+          <div>
+            <p className={cn("text-sm font-medium", entry.is_current_user ? "text-primary" : "text-foreground")}>
+              {entry.name}
+              {entry.is_current_user && <span className="ml-2 text-xs text-muted-foreground">(You)</span>}
+            </p>
+            <p className="text-xs text-muted-foreground sm:hidden">
+              {entry.branch}{entry.section ? ` - ${entry.section}` : ""}
+            </p>
+          </div>
+        </div>
+      </td>
+      <td className="py-3 px-4 hidden sm:table-cell text-sm text-muted-foreground">
+        {entry.branch}{entry.section ? ` - ${entry.section}` : ""}
+      </td>
+      <td className="py-3 px-4 text-right text-sm font-medium text-foreground">
+        {entry.points.toLocaleString()}
+      </td>
+      <td className="py-3 px-4 text-right hidden md:table-cell">
+        <div className="flex items-center justify-end gap-1">
+          <Flame className="h-3 w-3 text-streak" />
+          <span className="text-sm text-foreground">{entry.streak}</span>
+        </div>
+      </td>
+    </tr>
   )
 }
