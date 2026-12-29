@@ -24,7 +24,7 @@ interface Preview { ats: string; slug: string; name: string; total: number; kept
 
 const ATS_LABEL: Record<string, string> = {
   greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", workable: "Workable", smartrecruiters: "SmartRecruiters",
-  workday: "Workday", amazon: "amazon.jobs",
+  workday: "Workday", amazon: "amazon.jobs", keka: "Keka", zoho: "Zoho Recruit",
 }
 
 export function JobSourceCompanies() {
@@ -73,7 +73,7 @@ export function JobSourceCompanies() {
     } catch { toast.error("Couldn't remove") }
   }
 
-  const shown = (rows ?? []).filter((c) => !filter || c.name.toLowerCase().includes(filter.toLowerCase()))
+  const shown = (rows ?? []).filter((c) => !filter || `${c.name} ${ATS_LABEL[c.ats] ?? c.ats}`.toLowerCase().includes(filter.trim().toLowerCase()))
   const live = (rows ?? []).reduce((n, c) => n + (c.is_active ? c.live_jobs : 0), 0)
 
   return (
@@ -85,7 +85,7 @@ export function JobSourceCompanies() {
         </div>
         <p className="text-[11px] text-muted-foreground mt-0.5">
           Read straight from each company&apos;s hiring system — newest postings, real apply links, no API key.
-          Paste the link of a company&apos;s job list (Greenhouse, Lever, Ashby, Workable, SmartRecruiters or Workday — e.g. company.wd3.myworkdayjobs.com/Careers).
+          Paste the link of a company&apos;s job list (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday, Keka or Zoho Recruit — e.g. company.keka.com/careers).
         </p>
       </div>
 
@@ -120,7 +120,7 @@ export function JobSourceCompanies() {
           {rows.length > 8 && (
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter companies"
+              <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by company or hiring system, e.g. Keka"
                 className="h-8 pl-8 text-xs bg-secondary/50" />
             </div>
           )}

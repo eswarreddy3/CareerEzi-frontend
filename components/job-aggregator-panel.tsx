@@ -39,7 +39,7 @@ interface FetchConfig {
 // Arbeitnow, Remotive and RemoteOK were removed (EU / global-remote, mostly
 // experienced roles) — the feed is for Indian freshers and interns.
 const PROVIDER_META: Record<string, { label: string; hint: string }> = {
-  company: { label: "Company careers pages", hint: "Startups & tech companies, direct · no key" },
+  company: { label: "Company careers pages", hint: "Greenhouse, Lever, Workday, Keka, Zoho and more · no key" },
   adzuna:  { label: "Adzuna",                hint: "Indian job boards · free key" },
   jooble:  { label: "Jooble",                hint: "Indian job aggregator · free key" },
   jsearch: { label: "JSearch (Google Jobs)", hint: "LinkedIn, Indeed, Glassdoor · paid beyond 200/mo" },
