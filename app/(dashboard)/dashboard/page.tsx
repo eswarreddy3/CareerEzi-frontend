@@ -985,28 +985,31 @@ function InsightsRow({ data }: { data: DashboardData }) {
   )
 }
 
+/** Holds a card's place while its own data loads. */
+function LoadingCard() {
+  return (
+    <GlassCard className="h-full min-h-48 flex items-center justify-center">
+      <Loader2 className="h-6 w-6 text-primary animate-spin" />
+    </GlassCard>
+  )
+}
+
 // ── Page ──────────────────────────────────────────────────────────────────────
 export default function DashboardPage() {
   const { user, updateUser } = useAuthStore()
   // Saarthi no longer lives on this page — she is the right-edge drawer
   // mounted by SaarthiMount in the dashboard layout, on every route.
   const [data, setData] = useState<DashboardData | null>(null)
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
-  const [jobs, setJobs] = useState<JobsForYou>({ jobs: [], open: 0, total: 0 })
+  // null = still loading. The page shows as soon as `data` is in; these cards fill in on their own.
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | null>(null)
+  const [jobs, setJobs] = useState<JobsForYou | null>(null)
   const [loading, setLoading] = useState(true)
   const readiness = useReadiness(data)
 
   useEffect(() => {
-    Promise.all([
-      api.get("/student/dashboard"),
-      api.get("/student/leaderboard?scope=college"),
-      // Not the whole /jobs/ feed: that eligibility-checks ~500 jobs to show 3.
-      api.get("/jobs/for-you", { params: { limit: 3 } }).catch(() => ({ data: { jobs: [], open: 0, total: 0 } })),
-    ])
-      .then(([dashRes, lbRes, jobsRes]) => {
+    api.get("/student/dashboard")
+      .then((dashRes) => {
         setData(dashRes.data)
-        setLeaderboard(lbRes.data)
-        setJobs(jobsRes.data)
         updateUser({
           points: dashRes.data.points,
           streak: dashRes.data.streak,
@@ -1016,6 +1019,9 @@ export default function DashboardPage() {
       })
       .catch(() => toast.error("Failed to load dashboard"))
       .finally(() => setLoading(false))
+    api.get("/student/leaderboard?scope=college").then((r) => setLeaderboard(r.data)).catch(() => setLeaderboard([]))
+    // Not the whole /jobs/ feed: that eligibility-checks ~500 jobs to show 3.
+    api.get("/jobs/for-you", { params: { limit: 3 } }).then((r) => setJobs(r.data)).catch(() => setJobs({ jobs: [], open: 0, total: 0 }))
   }, []) // eslint-disable-line
 
   if (loading) {
@@ -1141,7 +1147,7 @@ export default function DashboardPage() {
             {/* Same number as the stat card above and, with the AI pack, as Saarthi. */}
             {readiness && <PlacementReadinessCard readiness={readiness} />}
             <ActivityHeatmapCard data={data} />
-            <CollegeLeaderboardCard leaderboard={leaderboard} />
+            {leaderboard ? <CollegeLeaderboardCard leaderboard={leaderboard} /> : <LoadingCard />}
           </div>
         </motion.div>
       )}
@@ -1156,7 +1162,7 @@ export default function DashboardPage() {
           <SectionHeading icon={Rocket} color={adminCardColor(2)} title="Keep Learning" subtitle="Courses in progress & jobs to apply for" />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <ActiveCoursesCard courses={data.course_progress} />
-            <UpcomingDrivesCard jobs={jobs} />
+            {jobs ? <UpcomingDrivesCard jobs={jobs} /> : <LoadingCard />}
           </div>
         </motion.div>
       )}
