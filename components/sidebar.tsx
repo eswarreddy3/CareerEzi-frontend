@@ -45,7 +45,7 @@ import {
   Handshake,
   FileCheck2,
 } from "lucide-react"
-import { staffCanOpen } from "@/lib/permissions"
+import { homeFor, staffCanOpen } from "@/lib/permissions"
 import { useState } from "react"
 import { motion } from "framer-motion"
 import { UserAvatar } from "@/components/user-avatar"
@@ -373,7 +373,7 @@ export function Sidebar() {
         )}>
           {isCollapsed ? (
             <>
-              <Link href="/dashboard" className="flex items-center justify-center">
+              <Link href={homeFor(user)} className="flex items-center justify-center">
                 <img src="/c_logo.png" alt="CareerEzi" className="w-7 h-7 object-contain" />
               </Link>
               <button
@@ -386,7 +386,7 @@ export function Sidebar() {
             </>
           ) : (
             <>
-              <Link href="/dashboard" className="flex items-center min-w-0">
+              <Link href={homeFor(user)} className="flex items-center min-w-0">
                 <motion.div
                   whileHover={{ scale: 1.05, rotate: -1 }}
                   whileTap={{ scale: 0.95 }}

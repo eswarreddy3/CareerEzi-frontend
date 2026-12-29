@@ -1,4 +1,7 @@
+"use client"
+
 import { TimeTracker } from "@/components/time-tracker"
+import { usePageAccess } from "@/hooks/usePageAccess"
 
 /**
  * Immersive layout — no sidebar, no top bar, no distractions.
@@ -7,9 +10,11 @@ import { TimeTracker } from "@/components/time-tracker"
  * tab and goes fullscreen, so any surrounding chrome would break the illusion
  * that you're sitting in front of an interviewer.
  *
- * Still authenticated — proxy.ts protects everything outside PUBLIC_ROUTES.
+ * Still authenticated, and students only: proxy.ts needs a login, usePageAccess checks the role.
  */
 export default function ImmersiveLayout({ children }: { children: React.ReactNode }) {
+  if (!usePageAccess()) return <div className="min-h-screen bg-background" />
+
   return (
     <div className="min-h-screen bg-background">
       {/* Longer idle limit: a student speaking their answers may not touch the mouse for minutes */}

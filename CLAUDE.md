@@ -160,7 +160,7 @@ frontend/
 | `exam_manager` | Exams |
 | `vendor` | My Colleges, Exams |
 
-**Staff permissions** live in `lib/permissions.ts` (same keys as the backend, which enforces them): `can(user, key)` to show or hide a control, `outsideOwnPages` for the page guard in `app/(dashboard)/layout.tsx` (staff: ticked pages, vendor: `/vendor/*`), `homeFor(user)` for every "where does this user land" redirect. Hide whole-item delete buttons behind `can(user, CONTENT_DELETE)`.
+**Staff permissions** live in `lib/permissions.ts` (same keys as the backend, which enforces them): `can(user, key)` to show or hide a control, `outsideOwnPages` for the page guard (every role: admins and vendors open only the pages in `OWN_PAGES`, staff their ticked pages, students everything outside the admin areas), applied by `hooks/usePageAccess.ts` in the `(dashboard)` and `(immersive)` layouts, `homeFor(user)` for every "where does this user land" redirect. Hide whole-item delete buttons behind `can(user, CONTENT_DELETE)`.
 
 **Shared admin pieces**: `components/admin/login-fields.tsx` (password field + copyable login details, for logins the super admin creates), `bulk-upload-dialog.tsx` (student file upload, super admin and vendor), `confirm-dialog.tsx` (one confirmation per page), `text-field.tsx` (label + input + error for react-hook-form).
 

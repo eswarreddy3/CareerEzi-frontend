@@ -3,11 +3,7 @@ import type { NextRequest } from "next/server"
 
 const PUBLIC_ROUTES = ["/", "/login", "/onboarding", "/activate", "/forgot-password", "/reset-password", "/u", "/verify", "/about", "/privacy", "/terms", "/cookies", "/delete-account"]
 
-const ROLE_HOME: Record<string, string> = {
-  student: "/dashboard",
-  college_admin: "/admin",
-  super_admin: "/super-admin",
-}
+// Only checks that someone is signed in. Which role may open which page: hooks/usePageAccess.ts
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl

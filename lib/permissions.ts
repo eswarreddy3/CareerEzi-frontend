@@ -1,4 +1,4 @@
-import type { User } from "@/store/authStore"
+import type { User, UserRole } from "@/store/authStore"
 
 // Staff permissions — same keys as app/services/permissions.py in the backend,
 // which is what enforces them. This file only decides what to show.
@@ -36,11 +36,23 @@ export function staffCanOpen(user: Viewer, pathname: string): boolean {
   return CONTENT_AREAS.some((a) => can(user, a.key) && isUnder(pathname, a.href))
 }
 
-/** Page guard for the roles that only have a few pages of their own (staff, exam manager, vendor). */
+/** The only signed-in pages each of these roles can open. A new shared page must be added here. */
+const OWN_PAGES: Partial<Record<UserRole, string[]>> = {
+  super_admin:   ["/super-admin", "/profile"],
+  college_admin: ["/admin", "/feed", "/profile"],
+  branch_admin:  ["/branch-admin", "/feed"],
+  vendor:        ["/vendor"],
+}
+/** Students open everything except these. */
+const ADMIN_AREAS = ["/admin", "/branch-admin", "/super-admin", "/vendor"]
+
+/** Page guard: is this page not for this role? Every role is checked; the backend enforces the data. */
 export function outsideOwnPages(user: Viewer, pathname: string): boolean {
-  if (user?.role === "staff" || user?.role === "exam_manager") return !staffCanOpen(user, pathname)
-  if (user?.role === "vendor") return !isUnder(pathname, "/vendor")
-  return false
+  if (!user) return false                       // signed out: usePageAccess sends them to /login
+  if (user.role === "staff" || user.role === "exam_manager") return !staffCanOpen(user, pathname)
+  const own = OWN_PAGES[user.role]
+  if (own) return !own.some((href) => isUnder(pathname, href))
+  return ADMIN_AREAS.some((href) => isUnder(pathname, href))
 }
 
 /** Where a signed-in user lands. */
