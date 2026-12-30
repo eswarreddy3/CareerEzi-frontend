@@ -83,6 +83,13 @@ export function onApiMutation(listener: MutationListener): () => void {
   return () => { mutationListeners.delete(listener) }
 }
 
+/** For work that is saved after its request has answered (a coding submission in the queue). */
+export function announceMutation(method: string, url: string) {
+  mutationListeners.forEach((l) => {
+    try { l(method, url) } catch { /* a listener must never break a request */ }
+  })
+}
+
 const WRITE_METHODS = new Set(["post", "put", "patch", "delete"])
 
 let isRefreshing = false
@@ -92,12 +99,7 @@ let refreshQueue: ((token: string | null) => void)[] = []
 api.interceptors.response.use(
   (res) => {
     const method = (res.config?.method ?? "").toLowerCase()
-    if (WRITE_METHODS.has(method) && mutationListeners.size) {
-      const url = res.config?.url ?? ""
-      mutationListeners.forEach((l) => {
-        try { l(method, url) } catch { /* a listener must never break a request */ }
-      })
-    }
+    if (WRITE_METHODS.has(method)) announceMutation(method, res.config?.url ?? "")
     return res
   },
   async (error) => {

@@ -1,12 +1,12 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Lock, Star, ArrowRight, Code, Database, Globe, Terminal, Braces, Server, Loader2, BookOpen, Search, X, Heart, Target, PenLine, MessageSquare, Mic, FileText, Briefcase, Users, Rocket } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
 import api from "@/lib/api"
+import { usePageData } from "@/lib/page-data"
 import { AdminHero } from "@/components/admin-stat-card"
 import type { LucideIcon } from "lucide-react"
 
@@ -73,17 +73,10 @@ const difficultyLabel: Record<string, string> = {
 
 export default function LearnPage() {
   const router = useRouter()
-  const [courses, setCourses] = useState<Course[]>([])
-  const [loading, setLoading] = useState(true)
+  const { data: courses = [], loading } = usePageData<Course[]>(
+    ["courses"], () => api.get("/learn/courses").then((r) => r.data), { error: "Failed to load courses" })
   const [activeTab, setActiveTab] = useState("all")
   const [search, setSearch] = useState("")
-
-  useEffect(() => {
-    api.get("/learn/courses")
-      .then((res) => setCourses(res.data))
-      .catch(() => toast.error("Failed to load courses"))
-      .finally(() => setLoading(false))
-  }, [])
 
   // Open courses first. Each keeps the colour of its place in this full list, so
   // cards don't change colour while the student types in the search box.

@@ -13,6 +13,7 @@ import {
 import Link from "next/link"
 import { toast } from "sonner"
 import api from "@/lib/api"
+import { usePageData } from "@/lib/page-data"
 import { belowTop, getLeaderboard, type LeaderboardEntry } from "@/lib/leaderboard"
 import { useAuthStore } from "@/store/authStore"
 import { usePlanStore } from "@/store/planStore"
@@ -30,6 +31,8 @@ import { CodingProfileStats } from "@/components/coding-profile-stats"
 import type { LucideIcon } from "lucide-react"
 
 interface DashboardData {
+  college_name?: string | null
+  college_logo_url?: string | null
   points: number
   streak: number
   longest_streak: number
@@ -990,31 +993,29 @@ export default function DashboardPage() {
   const { user, updateUser } = useAuthStore()
   // Saarthi no longer lives on this page — she is the right-edge drawer
   // mounted by SaarthiMount in the dashboard layout, on every route.
-  const [data, setData] = useState<DashboardData | null>(null)
-  // null = still loading. The page shows as soon as `data` is in; these cards fill in on their own.
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | null>(null)
-  const [jobs, setJobs] = useState<JobsForYou | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { data = null, loading } = usePageData<DashboardData>(
+    ["dashboard"], () => api.get("/student/dashboard").then((r) => r.data), { error: "Failed to load dashboard" })
+  // Undefined = still loading. The page shows as soon as `data` is in; these cards fill in on their own.
+  // The first 10 and the places around the student: all this card shows
+  const board = usePageData(["leaderboard", "college", 10], () => getLeaderboard({ scope: "college", top: 10 }))
+  const leaderboard = useMemo<LeaderboardEntry[] | null>(
+    () => (board.data ? [...board.data.top, ...belowTop(board.data)] : board.failed ? [] : null), [board.data, board.failed])
+  // Not the whole /jobs/ feed: that eligibility-checks ~500 jobs to show 3.
+  const forYou = usePageData<JobsForYou>(
+    ["jobs-for-you"], () => api.get("/jobs/for-you", { params: { limit: 3 } }).then((r) => r.data))
+  const jobs = forYou.data ?? (forYou.failed ? { jobs: [], open: 0, total: 0 } : null)
   const readiness = useReadiness(data)
 
+  // The sidebar shows these too
   useEffect(() => {
-    api.get("/student/dashboard")
-      .then((dashRes) => {
-        setData(dashRes.data)
-        updateUser({
-          points: dashRes.data.points,
-          streak: dashRes.data.streak,
-          college_name: dashRes.data.college_name ?? undefined,
-          college_logo_url: dashRes.data.college_logo_url ?? undefined,
-        })
-      })
-      .catch(() => toast.error("Failed to load dashboard"))
-      .finally(() => setLoading(false))
-    // The first 10 and the places around the student: all this card shows
-    getLeaderboard({ scope: "college", top: 10 }).then((b) => setLeaderboard([...b.top, ...belowTop(b)])).catch(() => setLeaderboard([]))
-    // Not the whole /jobs/ feed: that eligibility-checks ~500 jobs to show 3.
-    api.get("/jobs/for-you", { params: { limit: 3 } }).then((r) => setJobs(r.data)).catch(() => setJobs({ jobs: [], open: 0, total: 0 }))
-  }, []) // eslint-disable-line
+    if (!data) return
+    updateUser({
+      points: data.points,
+      streak: data.streak,
+      college_name: data.college_name ?? undefined,
+      college_logo_url: data.college_logo_url ?? undefined,
+    })
+  }, [data, updateUser])
 
   if (loading) {
     return (

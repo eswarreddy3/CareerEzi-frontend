@@ -9,8 +9,8 @@ import {
   Loader2, ArrowLeft,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
 import api from "@/lib/api"
+import { usePageData } from "@/lib/page-data"
 import { motion } from "framer-motion"
 
 interface ModuleInfo {
@@ -39,6 +39,8 @@ const diffConfig = {
   Hard:   { chip: "chip chip-danger",  text: "text-danger",  bar: "bg-danger",  active: "bg-danger/10 border-danger/25"  },
 }
 
+const NO_PROBLEMS: ProblemListItem[] = []
+
 type DiffFilter   = "All" | "Easy" | "Medium" | "Hard"
 type StatusFilter = "All" | "Solved" | "Unsolved"
 
@@ -46,25 +48,16 @@ export default function ModuleProblemListPage({ params }: { params: Promise<{ mo
   const { module: moduleSlug } = use(params)
   const router = useRouter()
 
-  const [moduleInfo, setModuleInfo] = useState<ModuleInfo | null>(null)
-  const [problems, setProblems]     = useState<ProblemListItem[]>([])
-  const [loading, setLoading]       = useState(true)
+  const { data, loading, failed } = usePageData<{ module: ModuleInfo; problems: ProblemListItem[] }>(
+    ["coding", moduleSlug], () => api.get(`/coding/modules/${moduleSlug}/problems`).then((r) => r.data),
+    { error: "Module not found" })
+  const moduleInfo = data?.module ?? null
+  const problems = data?.problems ?? NO_PROBLEMS
   const [search, setSearch]         = useState("")
   const [diffFilter, setDiffFilter] = useState<DiffFilter>("All")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All")
 
-  useEffect(() => {
-    api.get(`/coding/modules/${moduleSlug}/problems`)
-      .then(res => {
-        setModuleInfo(res.data.module)
-        setProblems(res.data.problems)
-      })
-      .catch(() => {
-        toast.error("Module not found")
-        router.push("/coding")
-      })
-      .finally(() => setLoading(false))
-  }, [moduleSlug])
+  useEffect(() => { if (failed) router.push("/coding") }, [failed, router])
 
   const filtered = useMemo(() => problems.filter(p => {
     if (diffFilter !== "All" && p.difficulty !== diffFilter) return false

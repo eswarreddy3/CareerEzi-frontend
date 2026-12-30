@@ -2,6 +2,7 @@
 
 import { useEffect } from "react"
 import { Sidebar } from "@/components/sidebar"
+import { QueryProvider } from "@/components/query-provider"
 import { SaarthiMount } from "@/components/saarthi/saarthi-mount"
 import { TimeTracker } from "@/components/time-tracker"
 import { useUIStore } from "@/store/uiStore"
@@ -45,7 +46,7 @@ export default function DashboardLayout({
         )}
       >
         <div className="p-4 sm:p-6 lg:p-8 pt-20 lg:pt-8 max-w-[1600px] mx-auto w-full">
-          {children}
+          <QueryProvider>{children}</QueryProvider>
         </div>
       </main>
 

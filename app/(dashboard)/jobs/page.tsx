@@ -27,6 +27,8 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
+import { useQueryClient } from "@tanstack/react-query"
+import { pageKey, usePageData } from "@/lib/page-data"
 import { notifyExtensionApply } from "@/lib/autofill"
 import { AdminHero } from "@/components/admin-stat-card"
 import { useAuthStore } from "@/store/authStore"
@@ -40,7 +42,7 @@ import { JobInbox } from "@/components/jobs/job-inbox"
 import { JobAlertsPanel } from "@/components/jobs/job-alerts"
 import {
   deleteApplication, fetchJobsPage, fetchMyApplications, recordApply, statusMeta,
-  type ApplicationBrief, type Eligibility, type JobFacets, type JobSort, type MyApplications,
+  type ApplicationBrief, type Eligibility, type JobPage, type JobSort, type MyApplications,
 } from "@/lib/jobs"
 
 interface Job {
@@ -128,6 +130,8 @@ function getPageWindow(current: number, total: number): (number | "…")[] {
   return out
 }
 
+const NO_JOBS: Job[] = []
+
 /** The id the resume-match API uses: "12" for CareerEzi jobs, "ext-34" for aggregated ones. */
 const matchId = (j: Job) => String(j.id)
 
@@ -136,12 +140,6 @@ export default function JobsPage() {
   const [final, setFinal] = useState<FinalResume | null | undefined>(undefined)
   const [matches, setMatches] = useState<Record<string, MatchBrief>>({})
   const [matchJob, setMatchJob] = useState<MatchJob | null>(null)
-  // The jobs on the current page only — the server filters, counts and sorts (GET /jobs/?page=…).
-  const [jobs, setJobs] = useState<Job[]>([])
-  const [listing, setListing] = useState<{ total: number; pages: number; facets: JobFacets | null; hasEligibility: boolean }>(
-    { total: 0, pages: 1, facets: null, hasEligibility: false })
-  const [loading, setLoading] = useState(true)     // first load: skeleton cards
-  const [fetching, setFetching] = useState(false)  // later loads: dim the current page
   const [f, setFState] = useState<JobFilterState>(EMPTY_FILTERS)
   const [sort, setSortState] = useState<JobSort>("newest")
   const [page, setPage] = useState(1)
@@ -165,21 +163,24 @@ export default function JobsPage() {
   const jobEmail = useJobEmail()
   const [myApps, setMyApps] = useState<MyApplications | null>(null)
 
-  const filtersKey = JSON.stringify({ ...f, q })
-  useEffect(() => {
-    const ctrl = new AbortController()
-    setFetching(true)
-    fetchJobsPage<Job>({ ...f, q }, sort, page, PAGE_SIZE, ctrl.signal)
-      .then((d) => {
-        setJobs(d.jobs)
-        setListing({ total: d.total, pages: d.pages, facets: d.facets, hasEligibility: d.has_eligibility })
-        if (d.page !== page) setPage(d.page)     // fewer pages than asked for
-      })
-      .catch(() => { if (!ctrl.signal.aborted) toast.error("Failed to load jobs") })
-      .finally(() => { if (!ctrl.signal.aborted) { setFetching(false); setLoading(false) } })
-    return () => ctrl.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filtersKey, sort, page])
+  // The jobs on the current page only — the server filters, counts and sorts (GET /jobs/?page=…).
+  const { data: list, loading, switching: fetching } = usePageData<JobPage<Job>>(
+    ["jobs", { ...f, q }, sort, page],
+    ({ signal }) => fetchJobsPage<Job>({ ...f, q }, sort, page, PAGE_SIZE, signal),
+    { error: "Failed to load jobs", previous: true, ownUpdates: true })
+  const jobs = list?.jobs ?? NO_JOBS
+  const listing = { total: list?.total ?? 0, pages: list?.pages ?? 1, facets: list?.facets ?? null, hasEligibility: list?.has_eligibility ?? false }
+  // Fewer pages than asked for
+  useEffect(() => { if (list && !fetching && list.page !== page) setPage(list.page) }, [list, fetching, page])
+
+  // Changes the job cards on screen after the student applied, undid it or edited the tracker.
+  // The copy stays marked as old, so opening the page again asks for the new counts.
+  const queryClient = useQueryClient()
+  const setJobs = useCallback((change: (prev: Job[]) => Job[]) => {
+    const key = { queryKey: pageKey("jobs") }
+    queryClient.setQueriesData<JobPage<Job>>(key, (d) => d && { ...d, jobs: change(d.jobs) })
+    queryClient.invalidateQueries({ ...key, refetchType: "none" })
+  }, [queryClient])
 
   useEffect(() => { fetchFinal().then(setFinal).catch(() => setFinal(null)) }, [])
 
@@ -214,7 +215,7 @@ export default function JobsPage() {
 
   const setJobApplication = useCallback((ref: string, a: ApplicationBrief | null) => {
     setJobs((prev) => prev.map((j) => (matchId(j) === ref ? { ...j, application: a } : j)))
-  }, [])
+  }, [setJobs])
 
   // Apply = open the employer's page (synchronously, so popup blockers allow it)
   // + record it in the tracker. Undo removes the tracker row for an accidental click.

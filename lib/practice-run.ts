@@ -1,6 +1,6 @@
 import axios from "axios"
 import { toast } from "sonner"
-import api from "@/lib/api"
+import api, { announceMutation } from "@/lib/api"
 
 /**
  * Run and Submit in coding practice and the Lab.
@@ -21,6 +21,15 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const failed = (error: string) => Object.assign(new Error(error), { response: { data: { error } } })
 
 export async function runPractice(kind: "run" | "submit", body: Record<string, unknown>): Promise<any> {
+  try {
+    return await waitForResult(kind, body)
+  } finally {
+    // Points, streak and "solved" may have changed, also when the answer was lost on the way
+    if (kind === "submit") announceMutation("post", "/coding/submit/result")
+  }
+}
+
+async function waitForResult(kind: "run" | "submit", body: Record<string, unknown>): Promise<any> {
   const { data } = await api.post(`/coding/${kind}`, { ...body, background: true })
   if (!data?.job_id) return data
 

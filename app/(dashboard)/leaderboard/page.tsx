@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input"
 import { UserAvatar } from "@/components/user-avatar"
 import { Search, Trophy, Flame, Medal, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
-import { belowTop, getLeaderboard, type Leaderboard, type LeaderboardEntry } from "@/lib/leaderboard"
+import { belowTop, getLeaderboard, type LeaderboardEntry } from "@/lib/leaderboard"
+import { usePageData } from "@/lib/page-data"
 import { AdminHero } from "@/components/admin-stat-card"
 
 const TOP = 50
@@ -27,8 +27,6 @@ const podiumBorders = {
 
 export default function LeaderboardPage() {
   const [scope, setScope] = useState("college")
-  const [board, setBoard] = useState<Leaderboard | null>(null)
-  const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [search, setSearch] = useState("")
 
@@ -38,15 +36,9 @@ export default function LeaderboardPage() {
     return () => clearTimeout(timer)
   }, [searchQuery])
 
-  useEffect(() => {
-    let current = true            // a slow answer to an earlier search must not replace a newer one
-    setLoading(true)
-    getLeaderboard({ scope, top: TOP, q: search })
-      .then((b) => { if (current) setBoard(b) })
-      .catch(() => { if (current) toast.error("Failed to load leaderboard") })
-      .finally(() => { if (current) setLoading(false) })
-    return () => { current = false }
-  }, [scope, search])
+  const { data: board, loading } = usePageData(
+    ["leaderboard", scope, TOP, search], () => getLeaderboard({ scope, top: TOP, q: search }),
+    { error: "Failed to load leaderboard" })
 
   const entries = board?.top ?? []
   const ownRows = board ? belowTop(board) : []

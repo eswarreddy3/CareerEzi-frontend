@@ -1,11 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Code2, ChevronRight, BookOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { toast } from "sonner"
 import api from "@/lib/api"
+import { usePageData } from "@/lib/page-data"
 import { AdminHero, adminCardGradient, SurfaceTexture } from "@/components/admin-stat-card"
 import { motion } from "framer-motion"
 
@@ -22,15 +21,8 @@ interface CodingModule {
 
 export default function CodingPage() {
   const router = useRouter()
-  const [modules, setModules] = useState<CodingModule[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    api.get("/coding/modules")
-      .then(res => setModules(res.data))
-      .catch(() => toast.error("Failed to load coding modules"))
-      .finally(() => setLoading(false))
-  }, [])
+  const { data: modules = [], loading } = usePageData<CodingModule[]>(
+    ["coding"], () => api.get("/coding/modules").then((r) => r.data), { error: "Failed to load coding modules" })
 
   const totalSolved = modules.reduce((s, m) => s + m.solved_count, 0)
   const totalProblems = modules.reduce((s, m) => s + m.total_problems, 0)
