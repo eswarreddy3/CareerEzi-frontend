@@ -36,6 +36,7 @@ import {
   type AccessColumns, type AccessDomain, type BranchAccess, type Plan,
 } from "@/lib/college-access"
 import { CollegeBranchesDialog } from "@/components/admin/college-branches-dialog"
+import { SocialLinksDialog, socialLinks } from "@/components/feed/socials-form"
 
 const BACKEND = process.env.NEXT_PUBLIC_API_URL?.replace(/\/api$/, "") ?? "http://localhost:5000"
 
@@ -121,11 +122,6 @@ export default function CollegesPage() {
 
   // Social links modal
   const [socialCollege, setSocialCollege] = useState<College | null>(null)
-  const [socialLinkedin, setSocialLinkedin] = useState("")
-  const [socialLinkedinEmbeds, setSocialLinkedinEmbeds] = useState<string[]>(["", "", ""])
-  const [socialInstagram, setSocialInstagram] = useState("")
-  const [socialInstagramEmbeds, setSocialInstagramEmbeds] = useState<string[]>(["", "", ""])
-  const [isSavingSocial, setIsSavingSocial] = useState(false)
 
   // Edit college modal
   const [editCollege, setEditCollege] = useState<College | null>(null)
@@ -212,43 +208,6 @@ export default function CollegesPage() {
       toast.error(err?.response?.data?.error || "Failed to create college")
     } finally {
       setIsSubmitting(false)
-    }
-  }
-
-  // ── Social links ─────────────────────────────────────────────────────────────
-
-  const openSocial = (college: College) => {
-    setSocialCollege(college)
-    setSocialLinkedin(college.linkedin_url ?? "")
-    const embeds = college.linkedin_post_embeds ?? []
-    setSocialLinkedinEmbeds([embeds[0] ?? "", embeds[1] ?? "", embeds[2] ?? ""])
-    setSocialInstagram(college.instagram_url ?? "")
-    const igEmbeds = college.instagram_post_embeds ?? []
-    setSocialInstagramEmbeds([igEmbeds[0] ?? "", igEmbeds[1] ?? "", igEmbeds[2] ?? ""])
-  }
-
-  const handleSaveSocial = async () => {
-    if (!socialCollege) return
-    setIsSavingSocial(true)
-    try {
-      const embedsList = socialLinkedinEmbeds.map(u => u.trim()).filter(Boolean)
-      const igEmbedsList = socialInstagramEmbeds.map(u => u.trim()).filter(Boolean)
-      await api.patch(`/super-admin/colleges/${socialCollege.id}`, {
-        linkedin_url: socialLinkedin.trim() || null,
-        linkedin_post_embeds: embedsList,
-        instagram_url: socialInstagram.trim() || null,
-        instagram_post_embeds: igEmbedsList,
-      })
-      toast.success("Social links updated")
-      setColleges(prev => prev.map(c => c.id === socialCollege.id
-        ? { ...c, linkedin_url: socialLinkedin.trim() || null, linkedin_post_embeds: embedsList, instagram_url: socialInstagram.trim() || null, instagram_post_embeds: igEmbedsList }
-        : c
-      ))
-      setSocialCollege(null)
-    } catch {
-      toast.error("Failed to update social links")
-    } finally {
-      setIsSavingSocial(false)
     }
   }
 
@@ -562,7 +521,7 @@ export default function CollegesPage() {
                             variant="ghost"
                             disabled={isActioning}
                             className="h-7 px-2 text-muted-foreground hover:text-sky-400"
-                            onClick={() => openSocial(college)}
+                            onClick={() => setSocialCollege(college)}
                             title="Edit social links"
                           >
                             <Link2 className="h-3.5 w-3.5" />
@@ -722,98 +681,15 @@ export default function CollegesPage() {
         </div>
       </ModalForm>
 
-      {/* Social Links Modal */}
-      <ModalForm
-        title={`Social Links — ${socialCollege?.name}`}
-        description="Configure LinkedIn and Instagram to display in the student College Feed."
-        isOpen={!!socialCollege}
-        onClose={() => setSocialCollege(null)}
-        onSubmit={(e) => { e.preventDefault(); handleSaveSocial() }}
-        isLoading={isSavingSocial}
-        submitLabel="Save Social Links"
-      >
-        <div className="space-y-5">
-
-          {/* LinkedIn profile URL */}
-          <div className="space-y-1.5">
-            <Label className="text-foreground flex items-center gap-2">
-              <span className="w-4 h-4 rounded bg-[#0A66C2] inline-flex items-center justify-center text-white text-[9px] font-bold">in</span>
-              LinkedIn Profile URL
-            </Label>
-            <Input
-              value={socialLinkedin}
-              onChange={e => setSocialLinkedin(e.target.value)}
-              placeholder="https://www.linkedin.com/in/your-profile or /company/college"
-              className="bg-secondary/50 border-border text-foreground"
-            />
-            <p className="text-xs text-muted-foreground">Shown as a profile link card in the feed.</p>
-          </div>
-
-          {/* LinkedIn post embed URLs */}
-          <div className="space-y-2 rounded-xl border border-[#0A66C2]/20 bg-[#0A66C2]/5 p-3">
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded bg-[#0A66C2] inline-flex items-center justify-center text-white text-[9px] font-bold flex-shrink-0">in</span>
-              <p className="text-xs font-semibold text-foreground">LinkedIn Post Embeds (up to 3)</p>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              On any LinkedIn post → click <strong>···</strong> → <strong>Embed this post</strong> → copy the <code className="bg-secondary px-1 rounded">src=</code> URL from the iframe code.
-              It looks like: <code className="bg-secondary px-1 rounded text-[10px]">https://www.linkedin.com/embed/feed/update/urn:li:activity:…</code>
-            </p>
-            {[0, 1, 2].map(i => (
-              <Input
-                key={i}
-                value={socialLinkedinEmbeds[i]}
-                onChange={e => {
-                  let val = e.target.value
-                  // Extract src URL if user pastes full <iframe ...> HTML
-                  const srcMatch = val.match(/src=["']([^"']+)["']/)
-                  if (srcMatch) val = srcMatch[1]
-                  setSocialLinkedinEmbeds(prev => { const n = [...prev]; n[i] = val; return n })
-                }}
-                placeholder="Paste iframe src URL or full <iframe> embed code"
-                className="bg-secondary/50 border-border text-foreground text-xs font-mono"
-              />
-            ))}
-          </div>
-
-          {/* Instagram URL */}
-          <div className="space-y-1.5">
-            <Label className="text-foreground flex items-center gap-2">
-              <span className="w-4 h-4 rounded-md inline-flex items-center justify-center text-white text-[9px]"
-                style={{ background: "linear-gradient(135deg,#f09433,#dc2743,#bc1888)" }}>◉</span>
-              Instagram Profile URL
-            </Label>
-            <Input
-              value={socialInstagram}
-              onChange={e => setSocialInstagram(e.target.value)}
-              placeholder="https://www.instagram.com/college_handle/"
-              className="bg-secondary/50 border-border text-foreground"
-            />
-          </div>
-
-          {/* Instagram post embed URLs */}
-          <div className="space-y-2 rounded-xl border border-[#E1306C]/20 bg-[#E1306C]/5 p-3">
-            <div className="flex items-center gap-2">
-              <span className="w-4 h-4 rounded-md inline-flex items-center justify-center text-white text-[9px] flex-shrink-0"
-                style={{ background: "linear-gradient(135deg,#f09433,#dc2743,#bc1888)" }}>◉</span>
-              <p className="text-xs font-semibold text-foreground">Instagram Post URLs (up to 3)</p>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Open any post → copy its URL from the browser address bar.
-              Example: <code className="bg-secondary px-1 rounded text-[10px]">https://www.instagram.com/p/ABC123/</code>
-            </p>
-            {[0, 1, 2].map(i => (
-              <Input
-                key={i}
-                value={socialInstagramEmbeds[i]}
-                onChange={e => setSocialInstagramEmbeds(prev => { const n = [...prev]; n[i] = e.target.value; return n })}
-                placeholder="https://www.instagram.com/p/..."
-                className="bg-secondary/50 border-border text-foreground text-xs font-mono"
-              />
-            ))}
-          </div>
-        </div>
-      </ModalForm>
+      {socialCollege && (
+        <SocialLinksDialog
+          name={socialCollege.name} links={socialCollege} onClose={() => setSocialCollege(null)}
+          save={async links => {
+            const { data } = await api.patch<{ college: College }>(`/super-admin/colleges/${socialCollege.id}`, links)
+            setColleges(prev => prev.map(c => (c.id === socialCollege.id ? { ...c, ...socialLinks(data.college) } : c)))
+          }}
+        />
+      )}
 
       {/* Edit College Modal */}
       <ModalForm

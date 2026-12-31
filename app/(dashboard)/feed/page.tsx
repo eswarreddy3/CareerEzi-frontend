@@ -11,6 +11,7 @@ import { Composer, type Start } from "@/components/feed/composer"
 import { PostCard, PostSkeleton } from "@/components/feed/post-card"
 import { Reports } from "@/components/feed/reports"
 import { CollegeSocials, type CollegeInfo } from "@/components/feed/socials"
+import { EditSocials } from "@/components/feed/socials-form"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -110,6 +111,8 @@ function Feed() {
     return () => seen.disconnect()
   }, [more, fetchNextPage])
 
+  const editSocials = user?.role === "college_admin" && college?.id ? <EditSocials college={college} /> : null
+
   // A post that moved while more was loading must not be there twice
   const seen = new Set<number>()
   const posts = (data?.pages ?? []).flatMap(p => [...p.pinned, ...p.posts]).filter(p => !seen.has(p.id) && seen.add(p.id))
@@ -137,6 +140,7 @@ function Feed() {
           </div>
 
           {!wide && <Topics topics={topics} tab={tab.id} current={topic} wide={false} />}
+          {!wide && editSocials}
           {!wide && <CollegeSocials college={college} wide={false} />}
           {!wide && <BlockedPeople />}
 
@@ -178,6 +182,7 @@ function Feed() {
         {wide && (
           <aside className="w-80 flex-shrink-0 space-y-4 xl:w-96">
             <Topics topics={topics} tab={tab.id} current={topic} wide />
+            {editSocials}
             <CollegeSocials college={college} wide />
             <BlockedPeople />
           </aside>

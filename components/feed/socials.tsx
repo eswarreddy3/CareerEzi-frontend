@@ -60,17 +60,15 @@ function IgTile({ post }: { post: IgPost }) {
 }
 
 function toIgEmbedUrl(url: string): string {
-  const match = url.match(/instagram\.com\/p\/([A-Za-z0-9_-]+)/)
-  if (match) return `https://www.instagram.com/p/${match[1]}/embed/`
-  if (url.includes("/embed/")) return url
-  return url.endsWith("/") ? url + "embed/" : url + "/embed/"
+  const code = url.match(/instagram\.com\/(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/)?.[1]
+  return code ? `https://www.instagram.com/p/${code}/embed/` : url
 }
 
 // ── Instagram panel ───────────────────────────────────────────────────────────
 function InstagramPanel({
   collegeInfo, igPosts, loading, height,
 }: { collegeInfo: CollegeInfo; igPosts: IgPost[]; loading: boolean; height: number }) {
-  const profileUrl = collegeInfo.instagram_url!
+  const profileUrl = collegeInfo.instagram_url
   const embeds = collegeInfo.instagram_post_embeds ?? []
   return (
     <div className="flex flex-col rounded-xl overflow-hidden border border-border bg-card" style={{ height }}>
@@ -86,11 +84,11 @@ function InstagramPanel({
             <span className="hidden text-[11px] text-muted-foreground sm:inline">· {collegeInfo.name}</span>
           )}
         </div>
-        <a href={profileUrl} target="_blank" rel="noopener noreferrer"
+        {profileUrl && <a href={profileUrl} target="_blank" rel="noopener noreferrer"
           className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full text-white hover:opacity-80 transition-opacity"
           style={{ background: "linear-gradient(135deg,#f09433,#dc2743,#bc1888)" }}>
           Follow <ExternalLink className="h-3 w-3" />
-        </a>
+        </a>}
       </div>
       <div className="flex-1 overflow-y-auto">
         {loading ? (
@@ -99,26 +97,26 @@ function InstagramPanel({
               <div key={i} className="aspect-square bg-secondary/40 animate-pulse rounded-sm" />
             ))}
           </div>
-        ) : igPosts.length > 0 ? (
-          <>
-            <div className="grid grid-cols-3 gap-0.5 p-0.5">
-              {igPosts.map(p => <IgTile key={p.shortcode} post={p} />)}
-            </div>
-            <a href={profileUrl} target="_blank" rel="noopener noreferrer"
-              className="flex items-center justify-center gap-1.5 py-3 text-xs font-semibold border-t border-[#E1306C]/15 hover:bg-[#E1306C]/8 transition-colors"
-              style={{ color: "#E1306C" }}>
-              View all on Instagram <ExternalLink className="h-3 w-3" />
-            </a>
-          </>
         ) : embeds.length > 0 ? (
           <>
             <div className="flex flex-col gap-2 p-2">
               {embeds.map((url, i) => (
                 <iframe key={i} src={toIgEmbedUrl(url)} className="w-full rounded-xl border-0"
-                  style={{ minHeight: 480 }} scrolling="no" allowFullScreen />
+                  style={{ minHeight: 480 }} title={`Instagram post ${i + 1}`} loading="lazy" allowFullScreen />
               ))}
             </div>
-            <a href={profileUrl} target="_blank" rel="noopener noreferrer"
+            {profileUrl && <a href={profileUrl} target="_blank" rel="noopener noreferrer"
+              className="flex items-center justify-center gap-1.5 py-3 text-xs font-semibold border-t border-[#E1306C]/15 hover:bg-[#E1306C]/8 transition-colors"
+              style={{ color: "#E1306C" }}>
+              View all on Instagram <ExternalLink className="h-3 w-3" />
+            </a>}
+          </>
+        ) : igPosts.length > 0 ? (
+          <>
+            <div className="grid grid-cols-3 gap-0.5 p-0.5">
+              {igPosts.map(p => <IgTile key={p.shortcode} post={p} />)}
+            </div>
+            <a href={profileUrl ?? undefined} target="_blank" rel="noopener noreferrer"
               className="flex items-center justify-center gap-1.5 py-3 text-xs font-semibold border-t border-[#E1306C]/15 hover:bg-[#E1306C]/8 transition-colors"
               style={{ color: "#E1306C" }}>
               View all on Instagram <ExternalLink className="h-3 w-3" />
@@ -127,8 +125,8 @@ function InstagramPanel({
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-3 p-6">
             <div className="text-4xl">📷</div>
-            <p className="text-xs text-muted-foreground text-center">Posts temporarily unavailable — try again shortly.</p>
-            <a href={profileUrl} target="_blank" rel="noopener noreferrer"
+            <p className="text-xs text-muted-foreground text-center">See the latest posts on Instagram.</p>
+            <a href={profileUrl ?? undefined} target="_blank" rel="noopener noreferrer"
               className="text-xs font-semibold px-4 py-2 rounded-full text-white"
               style={{ background: "linear-gradient(135deg,#f09433,#dc2743,#bc1888)" }}>
               Open on Instagram
@@ -179,7 +177,7 @@ function LinkedInPanel({ collegeInfo, height }: { collegeInfo: CollegeInfo; heig
             </div>
             <div>
               <p className="text-sm font-bold text-foreground mb-1">LinkedIn Profile</p>
-              <p className="text-xs text-muted-foreground">No posts embedded yet. Visit the profile to see latest updates.</p>
+              <p className="text-xs text-muted-foreground">See the latest updates on LinkedIn.</p>
             </div>
             <a href={collegeInfo.linkedin_url} target="_blank" rel="noopener noreferrer"
               className="flex items-center gap-2 text-sm font-semibold text-white bg-[#0A66C2] px-5 py-2.5 rounded-full hover:bg-[#0A66C2]/90 transition-colors">
@@ -199,7 +197,7 @@ function LinkedInPanel({ collegeInfo, height }: { collegeInfo: CollegeInfo; heig
 /** The college's Instagram and LinkedIn: beside the feed on a wide screen, behind a button on a phone. */
 export function CollegeSocials({ college, wide }: { college?: CollegeInfo; wide: boolean }) {
   const [open, setOpen] = useState(false)
-  const instagram = !!college?.instagram_url
+  const instagram = !!college?.instagram_url || !!college?.instagram_post_embeds?.length
   const linkedin = !!college?.linkedin_url || !!college?.linkedin_post_embeds?.length
   if (!college || (!instagram && !linkedin)) return null
 
@@ -223,8 +221,10 @@ export function CollegeSocials({ college, wide }: { college?: CollegeInfo; wide:
 }
 
 function Panels({ college, instagram, linkedin }: { college: CollegeInfo; instagram: boolean; linkedin: boolean }) {
+  // Instagram often refuses to give its posts, so the ones an admin chose are shown instead
+  const load = !!college.instagram_url && !college.instagram_post_embeds?.length
   const { data, loading } = usePageData<IgPost[]>(
-    ["college-instagram"], async () => (instagram ? (await api.get("/student/college-social-posts")).data.instagram ?? [] : []),
+    ["college-instagram", load && college.instagram_url], async () => (load ? (await api.get("/student/college-social-posts")).data.instagram ?? [] : []),
     { ownUpdates: true })
   const both = instagram && linkedin
   return (

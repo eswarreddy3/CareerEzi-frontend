@@ -47,7 +47,7 @@ frontend/
 │   ├── sort-button.tsx   # SortButton header, nextSort, compareValues (nulls last)
 │   ├── modal-form.tsx    # Dialog wrapper for forms
 │   ├── points-burst.tsx  # Animated +N pts overlay (framer-motion)
-│   ├── feed/             # College feed: composer, post-card, photos, interview, company-interviews (Company Prep tab), reactions, comments, reports, socials (types + API: lib/feed.ts)
+│   ├── feed/             # College feed: composer, post-card, photos, interview, company-interviews (Company Prep tab), reactions, comments, reports, socials (+ socials-form: the college admin's and super admin's form) (types + API: lib/feed.ts)
 │   ├── activity-feed.tsx, course-card.tsx, stats-card.tsx
 │   ├── progress-ring.tsx, streak-calendar.tsx
 │   └── theme-provider.tsx
