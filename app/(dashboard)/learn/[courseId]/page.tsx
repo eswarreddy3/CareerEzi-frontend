@@ -38,6 +38,8 @@ import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { lessonImage } from "@/lib/lesson-image"
+import { youtubeId } from "@/lib/youtube"
+import { LessonVideo } from "@/components/lesson-video"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAuthStore } from "@/store/authStore"
@@ -96,6 +98,7 @@ interface Lesson {
   id: number
   title: string
   content?: string | null
+  video_url?: string | null
   duration_mins: number
   order: number
   points: number
@@ -1366,6 +1369,11 @@ export default function CourseDetailPage() {
 
                 {/* Content area */}
                 <div className="px-6 py-6 max-w-none">
+                  {youtubeId(activeLesson.video_url) && (
+                    <div className="mb-6">
+                      <LessonVideo url={activeLesson.video_url} title={activeLesson.title} />
+                    </div>
+                  )}
                   {(() => {
                     const content = activeLesson.content || lessonTexts?.[activeLesson.order]
                     if (!content && lessonTextsFailed) return (
@@ -1379,6 +1387,7 @@ export default function CourseDetailPage() {
                         <Loader2 className="h-6 w-6 text-primary animate-spin" />
                       </div>
                     )
+                    if (!content && youtubeId(activeLesson.video_url)) return null
                     if (!content) return (
                       <p className="text-muted-foreground text-sm italic">Content coming soon for this lesson.</p>
                     )

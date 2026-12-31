@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils"
 import api from "@/lib/api"
 import { can, CONTENT_DELETE } from "@/lib/permissions"
 import { useAuthStore } from "@/store/authStore"
+import { youtubeId } from "@/lib/youtube"
+import { LessonVideo } from "@/components/lesson-video"
 import { CourseQuestionsPanel, type QuestionSource } from "@/components/admin/course-questions"
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -37,11 +39,20 @@ interface LessonRow {
   course_id: string
   level_id: number | null
   title: string
+  video_url: string | null
   duration_mins: number
   order: number
   points: number
   is_active: boolean
   mcq_count: number
+}
+
+interface LessonForm {
+  title: string
+  video_url: string
+  duration_mins: string
+  points: string
+  order: string
 }
 
 interface UploadResult {
@@ -355,19 +366,25 @@ function LevelModal({ initial, onSave, onClose }: {
 // ── Lesson Form ───────────────────────────────────────────────────────────────
 
 function LessonModal({ initial, courseId, onSave, onClose }: {
-  initial?: { title: string; duration_mins: string; points: string; order: string }
+  initial?: LessonForm
   courseId: string
-  onSave: (data: { title: string; duration_mins: string; points: string; order: string }) => Promise<void>
+  onSave: (data: LessonForm) => Promise<void>
   onClose: () => void
 }) {
-  const [form, setForm] = useState(initial ?? { title: "", duration_mins: "10", points: "10", order: "1" })
+  const [form, setForm] = useState(initial ?? { title: "", video_url: "", duration_mins: "10", points: "10", order: "1" })
   const [saving, setSaving] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
-    try { await onSave(form) } finally { setSaving(false) }
+    try {
+      await onSave(form)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || "Could not save the lesson")
+    } finally { setSaving(false) }
   }
+
+  const badVideo = !!form.video_url.trim() && !youtubeId(form.video_url)
 
   return (
     <Modal title={initial ? "Edit Lesson" : "Add Lesson"} onClose={onClose}>
@@ -375,6 +392,14 @@ function LessonModal({ initial, courseId, onSave, onClose }: {
         <Field label="Lesson Title *">
           <Input placeholder="Introduction to Python" className="bg-secondary/50" value={form.title}
             onChange={e => setForm(p => ({ ...p, title: e.target.value }))} required />
+        </Field>
+        <Field label="YouTube Video Link (optional)">
+          <Input placeholder="https://youtu.be/..." className="bg-secondary/50" value={form.video_url}
+            onChange={e => setForm(p => ({ ...p, video_url: e.target.value }))} />
+          {badVideo
+            ? <p className="text-[11px] text-danger">Enter a link to one YouTube video.</p>
+            : <p className="text-[11px] text-muted-foreground">Set the video to Unlisted on YouTube. Private videos do not play here.</p>}
+          <LessonVideo url={form.video_url} title={form.title} />
         </Field>
         <div className="grid grid-cols-3 sm:grid-cols-3 gap-3">
           <Field label="Duration (min)">
@@ -395,7 +420,7 @@ function LessonModal({ initial, courseId, onSave, onClose }: {
         </p>
         <div className="flex gap-2 pt-2">
           <Button type="button" variant="outline" className="flex-1 border-border" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={saving} className="flex-1 bg-primary text-primary-foreground">
+          <Button type="submit" disabled={saving || badVideo} className="flex-1 bg-primary text-primary-foreground">
             {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
             {initial ? "Save" : "Add Lesson"}
           </Button>
@@ -1046,10 +1071,11 @@ export default function CoursesPage() {
     }
   }
 
-  const handleCreateLesson = async (form: { title: string; duration_mins: string; points: string; order: string }) => {
+  const handleCreateLesson = async (form: LessonForm) => {
     if (!lessonModal) return
     await api.post(`/super-admin/courses/${lessonModal.courseId}/levels/${lessonModal.levelId}/lessons`, {
       title: form.title,
+      video_url: form.video_url.trim(),
       duration_mins: parseInt(form.duration_mins),
       points: parseInt(form.points),
       order: parseInt(form.order),
@@ -1059,10 +1085,11 @@ export default function CoursesPage() {
     await fetchCourses()
   }
 
-  const handleEditLesson = async (form: { title: string; duration_mins: string; points: string; order: string }) => {
+  const handleEditLesson = async (form: LessonForm) => {
     if (!lessonModal?.lesson) return
     await api.patch(`/super-admin/courses/${lessonModal.courseId}/lessons/${lessonModal.lesson.id}`, {
       title: form.title,
+      video_url: form.video_url.trim(),
       duration_mins: parseInt(form.duration_mins),
       points: parseInt(form.points),
       order: parseInt(form.order),
@@ -1409,6 +1436,7 @@ export default function CoursesPage() {
             courseId={lessonModal.courseId}
             initial={{
               title: lessonModal.lesson.title,
+              video_url: lessonModal.lesson.video_url ?? "",
               duration_mins: String(lessonModal.lesson.duration_mins),
               points: String(lessonModal.lesson.points),
               order: String(lessonModal.lesson.order),
