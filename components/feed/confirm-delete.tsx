@@ -5,8 +5,8 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
-export function ConfirmDelete({ title, text, open, onOpenChange, onConfirm }: {
-  title: string; text: string; open: boolean; onOpenChange: (open: boolean) => void; onConfirm: () => void
+export function ConfirmDelete({ title, text, action = "Delete", open, onOpenChange, onConfirm }: {
+  title: string; text: string; action?: string; open: boolean; onOpenChange: (open: boolean) => void; onConfirm: () => void
 }) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -17,7 +17,7 @@ export function ConfirmDelete({ title, text, open, onOpenChange, onConfirm }: {
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} className="bg-danger text-white hover:bg-danger/90">Delete</AlertDialogAction>
+          <AlertDialogAction onClick={onConfirm} className="bg-danger text-white hover:bg-danger/90">{action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

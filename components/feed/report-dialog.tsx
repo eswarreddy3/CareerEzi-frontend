@@ -8,10 +8,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import api from "@/lib/api"
-import { REPORT_REASONS, failed } from "@/lib/feed"
+import { REPORT_REASONS, failed, type ReportKind } from "@/lib/feed"
 
-export function ReportDialog({ kind, id, open, onOpenChange }: {
-  kind: "post" | "comment"; id: number; open: boolean; onOpenChange: (open: boolean) => void
+export function ReportDialog({ kind, id, name, open, onOpenChange }: {
+  kind: ReportKind; id: number; name?: string; open: boolean; onOpenChange: (open: boolean) => void
 }) {
   const [reason, setReason] = useState("")
   const [sending, setSending] = useState(false)
@@ -19,7 +19,7 @@ export function ReportDialog({ kind, id, open, onOpenChange }: {
   const send = async () => {
     setSending(true)
     try {
-      await api.post(`/feed/${kind}s/${id}/report`, { reason })
+      await api.post(`/feed/${kind === "person" ? "user" : kind}s/${id}/report`, { reason })
       toast.success("Reported. Your college admin will look at it")
       onOpenChange(false)
     } catch (e) { failed(e, "Couldn't send the report") }
@@ -30,7 +30,7 @@ export function ReportDialog({ kind, id, open, onOpenChange }: {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Report this {kind}</DialogTitle>
+          <DialogTitle>Report {kind === "person" ? name : `this ${kind}`}</DialogTitle>
           <DialogDescription>Your college admin sees the reason, not your name.</DialogDescription>
         </DialogHeader>
         <RadioGroup value={reason} onValueChange={setReason} className="gap-1">

@@ -37,6 +37,8 @@ export interface FeedPost {
   pinned_until: string | null
   can_edit: boolean; can_delete: boolean; can_pin: boolean
   author: FeedAuthor; created_at: string; updated_at: string
+  /** Only when one post is loaded: the reader blocked its author */
+  author_blocked?: boolean
 }
 
 export interface FeedComment {
@@ -47,8 +49,13 @@ export interface FeedComment {
 
 export interface FeedPart { pinned: FeedPost[]; posts: FeedPost[]; next: number | null }
 export interface FeedTopic { tag: string; count: number }
+export type ReportKind = "post" | "comment" | "person"
 export interface FeedReport {
-  kind: "post" | "comment"; id: number; post_id: number; text: string; author: FeedAuthor
+  kind: ReportKind; id: number; post_id: number | null; text: string; author: FeedAuthor
+  /** The student may not post any more */
+  muted: boolean
+  /** For the super admin */
+  college: string | null
   count: number; reasons: Record<string, number>; reported_at: string
 }
 export type FeedTab = "all" | "post" | "blog" | "mine" | "drafts"
@@ -155,6 +162,16 @@ export async function react(post: FeedPost, reaction: ReactionId | null) {
     changePost(post.id, { reactions, my_reaction, liked_by_me, like_count })
     failed(e, "Couldn't save your reaction")
   }
+}
+
+/** Hide a student's posts and comments from yourself, or show them again. */
+export async function setBlocked(person: { id: number; name: string }, blocked: boolean) {
+  try {
+    await (blocked ? api.post(`/feed/users/${person.id}/block`) : api.delete(`/feed/users/${person.id}/block`))
+    const client = getQueryClient()
+    for (const key of ["feed", "feed-post", "feed-comments", "feed-blocks"]) client.invalidateQueries({ queryKey: pageKey(key) })
+    toast.success(blocked ? `You won't see ${person.name}'s posts and comments` : `${person.name} is unblocked`)
+  } catch (e) { failed(e, "Couldn't save it") }
 }
 
 export async function copyLink(postId: number) {

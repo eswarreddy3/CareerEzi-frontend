@@ -2,14 +2,14 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { Flag, Link2, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Share2, ShieldCheck, Trash2 } from "lucide-react"
+import { Link2, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Share2, ShieldCheck, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { Comments } from "@/components/feed/comments"
 import { PostForm } from "@/components/feed/composer"
 import { ConfirmDelete } from "@/components/feed/confirm-delete"
+import { PersonDialogs, PersonItems, type Asking } from "@/components/feed/person-menu"
 import { PostText, shorten } from "@/components/feed/post-text"
 import { ReactionButton, ReactionSummary } from "@/components/feed/reactions"
-import { ReportDialog } from "@/components/feed/report-dialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
@@ -25,7 +25,7 @@ const PIN_FOR = [[1, "1 day"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"], [3
 
 /** A post or blog. `full`: on its own page, with the whole text and the comments open. */
 export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boolean; onDeleted?: () => void }) {
-  const [asking, setAsking] = useState<"edit" | "delete" | "report" | null>(null)
+  const [asking, setAsking] = useState<"edit" | "delete" | Asking | null>(null)
   const [comments, setComments] = useState(!!full)
   const [whole, setWhole] = useState(!!full)
   const [noCover, setNoCover] = useState(false)
@@ -100,7 +100,7 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
               )}
               {post.can_pin && post.pinned_until && <DropdownMenuItem onSelect={() => pin(0)}><PinOff className="h-4 w-4" /> Unpin</DropdownMenuItem>}
               {!draft && <DropdownMenuItem onSelect={() => copyLink(post.id)}><Link2 className="h-4 w-4" /> Copy link</DropdownMenuItem>}
-              {!post.can_edit && <DropdownMenuItem onSelect={() => setAsking("report")}><Flag className="h-4 w-4" /> Report</DropdownMenuItem>}
+              <PersonItems author={author} ask={setAsking} />
               {post.can_delete && (
                 <DropdownMenuItem variant="destructive" onSelect={() => setAsking("delete")}><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
               )}
@@ -165,7 +165,7 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
       <ConfirmDelete open={asking === "delete"} onOpenChange={close} onConfirm={remove}
         title={draft ? "Delete this draft?" : post.can_edit ? "Delete your post?" : `Delete ${author.name}'s post?`}
         text={draft ? "This can't be undone." : "Its comments and reactions are deleted too, and points earned with it are taken back."} />
-      <ReportDialog kind="post" id={post.id} open={asking === "report"} onOpenChange={close} />
+      <PersonDialogs kind="post" id={post.id} author={author} asking={asking} close={() => setAsking(null)} />
     </article>
   )
 }

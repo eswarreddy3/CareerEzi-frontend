@@ -5,7 +5,8 @@ import { useParams, useRouter } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 import { PostCard, PostSkeleton } from "@/components/feed/post-card"
 import api from "@/lib/api"
-import type { FeedComment, FeedPost } from "@/lib/feed"
+import { Button } from "@/components/ui/button"
+import { setBlocked, type FeedComment, type FeedPost } from "@/lib/feed"
 import { getQueryClient, pageKey, usePageData } from "@/lib/page-data"
 
 export default function FeedPostPage() {
@@ -24,7 +25,12 @@ export default function FeedPostPage() {
       <Link href="/feed" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> College Feed
       </Link>
-      {post ? <PostCard key={post.id} post={post} full onDeleted={() => router.replace("/feed")} />
+      {post?.author_blocked ? (
+        <div className="space-y-3 rounded-xl border border-border bg-card px-6 py-12 text-center">
+          <p className="text-sm text-foreground">You blocked {post.author.name}, so this post is hidden.</p>
+          <Button variant="outline" size="sm" onClick={() => setBlocked(post.author, false)}>Unblock</Button>
+        </div>
+      ) : post ? <PostCard key={post.id} post={post} full onDeleted={() => router.replace("/feed")} />
         : failed ? (
           <p className="rounded-xl border border-dashed border-border px-6 py-16 text-center text-sm text-muted-foreground">
             This post isn&apos;t here. It may have been deleted.

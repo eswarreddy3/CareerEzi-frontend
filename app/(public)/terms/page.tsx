@@ -78,7 +78,9 @@ export default function TermsPage() {
 
       <h2 id="takedown">5. Reporting content and takedown</h2>
       <p>
-        To report content that breaches these Terms or the law, email us at the address in section 15. We
+        In the app and on the website you can report any post, comment, person or AI answer from its menu, and
+        block other students. Your college&apos;s admins and we review reports, and may remove content or stop a
+        person from posting. You can also email us at the address in section 15. We
         will acknowledge your complaint within 24 hours and resolve it within 15 days. Complaints about content
         that exposes a person&apos;s private parts, shows them in full or partial nudity or in a sexual act, or
         is an impersonation in electronically altered form, will be acted on within 24 hours. We will remove or

@@ -1,10 +1,10 @@
 "use client"
 
 import { useState } from "react"
-import { Flag, Loader2, MoreHorizontal, Send, ThumbsUp, Trash2 } from "lucide-react"
+import { Loader2, MoreHorizontal, Send, ThumbsUp, Trash2 } from "lucide-react"
 import { ConfirmDelete } from "@/components/feed/confirm-delete"
+import { PersonDialogs, PersonItems, type Asking } from "@/components/feed/person-menu"
 import { PostText } from "@/components/feed/post-text"
-import { ReportDialog } from "@/components/feed/report-dialog"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -62,7 +62,7 @@ function Item({ comment, to, reply, update }: {
   comment: FeedComment; to?: string | null; reply: () => void; update: (by: Change) => void
 }) {
   const me = useAuthStore(s => s.user?.id)
-  const [asking, setAsking] = useState<"delete" | "report" | null>(null)
+  const [asking, setAsking] = useState<"delete" | Asking | null>(null)
   const [liking, setLiking] = useState(false)
   const own = comment.author.id === me
 
@@ -109,7 +109,7 @@ function Item({ comment, to, reply, update }: {
                 <MoreHorizontal className="h-4 w-4" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                {!own && <DropdownMenuItem onSelect={() => setAsking("report")}><Flag className="h-4 w-4" /> Report</DropdownMenuItem>}
+                <PersonItems author={comment.author} ask={setAsking} />
                 {comment.can_delete && (
                   <DropdownMenuItem variant="destructive" onSelect={() => setAsking("delete")}><Trash2 className="h-4 w-4" /> Delete</DropdownMenuItem>
                 )}
@@ -120,7 +120,7 @@ function Item({ comment, to, reply, update }: {
       </div>
       <ConfirmDelete open={asking === "delete"} onOpenChange={o => !o && setAsking(null)} onConfirm={remove}
         title="Delete this comment?" text={count(comment.replies) ? "Its replies are deleted too." : "This can't be undone."} />
-      <ReportDialog kind="comment" id={comment.id} open={asking === "report"} onOpenChange={o => !o && setAsking(null)} />
+      <PersonDialogs kind="comment" id={comment.id} author={comment.author} asking={asking} close={() => setAsking(null)} />
     </div>
   )
 }

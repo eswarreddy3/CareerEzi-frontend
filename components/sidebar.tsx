@@ -26,6 +26,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Newspaper,
+  Flag,
   FlaskConical,
   FileText,
   BriefcaseBusiness,
@@ -219,6 +220,7 @@ const superAdminNav: SuperAdminNav = {
       items: [
         { href: "/super-admin/jobs",     label: "Job Postings", icon: BriefcaseBusiness },
         { href: "/super-admin/feedback", label: "Feedback",     icon: MessageSquare     },
+        { href: "/super-admin/reports",  label: "Reports",      icon: Flag              },
         { href: "/super-admin/autofill", label: "Autofill Reports", icon: Zap           },
       ],
     },

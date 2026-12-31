@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { Loader2, Tag } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -87,6 +88,11 @@ export function PostForm({ post, onDone, onCancel }: { post?: FeedPost; onDone: 
         </div>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {!live && (
+          <p className="mr-auto text-xs text-muted-foreground">
+            By posting you agree to the <Link href="/terms#content" target="_blank" className="text-primary hover:underline">Terms</Link>.
+          </p>
+        )}
         <Button type="button" variant="ghost" onClick={onCancel} disabled={!!saving}>Cancel</Button>
         {!live && (
           <Button type="button" variant="outline" disabled={!ready} onClick={() => save(false)}>

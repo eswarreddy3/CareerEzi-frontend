@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Loader2, Newspaper, X } from "lucide-react"
 import { AdminHero } from "@/components/admin-stat-card"
+import { BlockedPeople } from "@/components/feed/blocked"
 import { Composer } from "@/components/feed/composer"
 import { PostCard, PostSkeleton } from "@/components/feed/post-card"
 import { Reports } from "@/components/feed/reports"
@@ -126,6 +127,7 @@ function Feed() {
 
           {!wide && <Topics topics={topics ?? []} tab={tab.id} current={topic} wide={false} />}
           {!wide && <CollegeSocials college={college} wide={false} />}
+          {!wide && <BlockedPeople />}
 
           {topic && (
             <p className="flex items-center gap-2 text-sm text-foreground">
@@ -160,6 +162,7 @@ function Feed() {
           <aside className="w-80 flex-shrink-0 space-y-4 xl:w-96">
             <Topics topics={topics ?? []} tab={tab.id} current={topic} wide />
             <CollegeSocials college={college} wide />
+            <BlockedPeople />
           </aside>
         )}
       </div>
