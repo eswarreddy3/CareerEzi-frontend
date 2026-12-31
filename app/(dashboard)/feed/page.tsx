@@ -1,17 +1,19 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useSyncExternalStore } from "react"
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useInfiniteQuery } from "@tanstack/react-query"
 import { Loader2, Newspaper, X } from "lucide-react"
 import { AdminHero } from "@/components/admin-stat-card"
 import { BlockedPeople } from "@/components/feed/blocked"
-import { Composer } from "@/components/feed/composer"
+import { Composer, type Start } from "@/components/feed/composer"
 import { PostCard, PostSkeleton } from "@/components/feed/post-card"
 import { Reports } from "@/components/feed/reports"
 import { CollegeSocials, type CollegeInfo } from "@/components/feed/socials"
 import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import api from "@/lib/api"
 import { isAdminRole, loadFeed, type FeedTab, type FeedTopic } from "@/lib/feed"
 import { usePageData } from "@/lib/page-data"
@@ -21,7 +23,9 @@ import { useAuthStore } from "@/store/authStore"
 const TABS: { id: FeedTab; label: string; empty: string }[] = [
   { id: "all",    label: "All",       empty: "No posts yet. Be the first to share something." },
   { id: "post",   label: "Posts",     empty: "No posts yet." },
-  { id: "blog",   label: "Blogs",     empty: "No blogs yet. Write about an interview, a project or something you learned." },
+  { id: "question", label: "Questions", empty: "No questions yet. Ask your seniors and classmates." },
+  { id: "interview", label: "Interviews", empty: "No interview experiences yet. Tell others what you were asked." },
+  { id: "blog",   label: "Blogs",     empty: "No blogs yet. Write about a project or something you learned." },
   { id: "mine",   label: "My posts",  empty: "You haven't posted anything yet." },
   { id: "drafts", label: "My drafts", empty: "No drafts. Use Save draft to finish a post later." },
 ]
@@ -44,13 +48,16 @@ const address = (tab: FeedTab, topic: string) => {
   return q.size ? `/feed?${q}` : "/feed"
 }
 
-function Topics({ topics, tab, current, wide }: { topics: FeedTopic[]; tab: FeedTab; current: string; wide: boolean }) {
-  if (!topics.length) return null
+function Topics({ topics, tab, current, wide }: { topics?: FeedTopic[]; tab: FeedTab; current: string; wide: boolean }) {
+  if (!wide && !topics?.length) return null        // the side column always has this box, so it is never blank
   return (
     <section aria-labelledby="topics" className={cn(wide && "rounded-xl border border-border bg-card p-4")}>
       <h2 id="topics" className={wide ? "mb-2 text-sm font-semibold text-foreground" : "sr-only"}>Topics this month</h2>
+      {topics?.length === 0 && (
+        <p className="text-sm text-muted-foreground">No topics yet. Add one to your post, like placement or events, and it shows here.</p>
+      )}
       <div className={wide ? "space-y-0.5" : "flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]"}>
-        {topics.map(t => {
+        {topics?.map(t => {
           const on = t.tag === current
           return (
             <Link
@@ -76,13 +83,17 @@ function Feed() {
   const wide = useWide()
   const tab = TABS.find(t => t.id === params.get("tab")) ?? TABS[0]
   const topic = params.get("topic") ?? ""
+  const [open, setOpen] = useState(false)         // questions: only those without an answer
+  // /feed?write=interview&company=TCS opens the form (from Company Prep)
+  const [start] = useState<Start | undefined>(() => (params.get("write") === "interview"
+    ? { type: "interview", company: params.get("company") ?? "" } : undefined))
 
   const { data: college } = usePageData<CollegeInfo>(["college-info"], async () => (await api.get("/student/college-info")).data, { ownUpdates: true })
   const { data: topics } = usePageData<FeedTopic[]>(["feed-topics"], async () => (await api.get("/feed/topics")).data, { ownUpdates: true })
   const feed = useInfiniteQuery({
-    queryKey: [user?.id, "feed", tab.id, topic],
+    queryKey: [user?.id, "feed", tab.id, topic, open && tab.id === "question"],
     enabled: user != null,
-    queryFn: ({ pageParam }) => loadFeed(tab.id, topic, pageParam),
+    queryFn: ({ pageParam }) => loadFeed(tab.id, topic, open, pageParam),
     initialPageParam: 0,
     getNextPageParam: last => last.next,
     meta: { ownUpdates: true },         // lib/feed.ts changes the copies after a write
@@ -109,7 +120,7 @@ function Feed() {
 
       <div className="flex items-start gap-6">
         <div className="min-w-0 flex-1 space-y-4">
-          <Composer />
+          <Composer start={start} />
           {isAdminRole(user?.role) && <Reports />}
 
           <div role="group" aria-label="Show" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
@@ -125,9 +136,15 @@ function Feed() {
             ))}
           </div>
 
-          {!wide && <Topics topics={topics ?? []} tab={tab.id} current={topic} wide={false} />}
+          {!wide && <Topics topics={topics} tab={tab.id} current={topic} wide={false} />}
           {!wide && <CollegeSocials college={college} wide={false} />}
           {!wide && <BlockedPeople />}
+
+          {tab.id === "question" && (
+            <Label className="flex w-fit cursor-pointer items-center gap-2 text-sm font-normal text-foreground">
+              <Switch checked={open} onCheckedChange={setOpen} /> Only without an answer
+            </Label>
+          )}
 
           {topic && (
             <p className="flex items-center gap-2 text-sm text-foreground">
@@ -144,7 +161,7 @@ function Feed() {
 
           {data && !posts.length && !hasNextPage && (
             <p className="rounded-xl border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
-              {topic ? `Nothing about #${topic} here.` : tab.empty}
+              {topic ? `Nothing about #${topic} here.` : open && tab.id === "question" ? "Every question has an answer." : tab.empty}
             </p>
           )}
           {((feed.isError && !data) || isFetchNextPageError) && (
@@ -160,7 +177,7 @@ function Feed() {
 
         {wide && (
           <aside className="w-80 flex-shrink-0 space-y-4 xl:w-96">
-            <Topics topics={topics ?? []} tab={tab.id} current={topic} wide />
+            <Topics topics={topics} tab={tab.id} current={topic} wide />
             <CollegeSocials college={college} wide />
             <BlockedPeople />
           </aside>

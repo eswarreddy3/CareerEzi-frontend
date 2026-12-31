@@ -27,6 +27,7 @@ const HARMLESS = [
   /^\/coding\/submit$/,                                  // only queued: runPractice announces the result
   /^\/student\/resume\/(ats-check|ats-tailor|ats-suggest|pdf)$/,
   /^\/student\/resume\/final\/job-match(es)?$/,
+  /^\/feed\/photos$/,
   /^\/feed\/(posts|comments|users)\/\d+\/(like|report)$/,
 ]
 

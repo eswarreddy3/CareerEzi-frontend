@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Loader2, MoreHorizontal, Send, ThumbsUp, Trash2 } from "lucide-react"
+import { Check, Loader2, MoreHorizontal, Send, ThumbsUp, Trash2 } from "lucide-react"
 import { ConfirmDelete } from "@/components/feed/confirm-delete"
 import { PersonDialogs, PersonItems, type Asking } from "@/components/feed/person-menu"
 import { PostText } from "@/components/feed/post-text"
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { UserAvatar } from "@/components/user-avatar"
 import api from "@/lib/api"
-import { MAX_LENGTH, changePost, failed, isAdminRole, timeAgo, type FeedComment, type FeedPost } from "@/lib/feed"
+import { MAX_LENGTH, changePost, chooseAnswer, failed, isAdminRole, timeAgo, type FeedComment, type FeedPost } from "@/lib/feed"
 import { getQueryClient, pageKey, usePageData } from "@/lib/page-data"
 import { cn } from "@/lib/utils"
 import { useAuthStore } from "@/store/authStore"
@@ -58,8 +58,10 @@ function Write({ label, autoFocus, onSend }: { label: string; autoFocus?: boolea
   )
 }
 
-function Item({ comment, to, reply, update }: {
+function Item({ comment, to, reply, update, answer }: {
   comment: FeedComment; to?: string | null; reply: () => void; update: (by: Change) => void
+  /** Only for the author of a question: choose this comment as the answer, or take it back */
+  answer?: () => void
 }) {
   const me = useAuthStore(s => s.user?.id)
   const [asking, setAsking] = useState<"delete" | Asking | null>(null)
@@ -86,7 +88,8 @@ function Item({ comment, to, reply, update }: {
     <div className="flex gap-2">
       <UserAvatar name={comment.author.name} photoUrl={comment.author.avatar} size="sm" points={comment.author.points} />
       <div className="min-w-0 flex-1">
-        <div className="rounded-xl bg-secondary/60 px-3 py-2">
+        <div className={cn("rounded-xl px-3 py-2", comment.is_answer ? "border border-success/40 bg-success/10" : "bg-secondary/60")}>
+          {comment.is_answer && <p className="mb-1 flex items-center gap-1 text-xs font-medium text-success"><Check className="h-3.5 w-3.5" /> Answer</p>}
           <p className="text-sm font-semibold text-foreground">
             {comment.author.name}
             <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -96,13 +99,18 @@ function Item({ comment, to, reply, update }: {
           {to && <p className="text-xs text-muted-foreground">to {to}</p>}
           <PostText text={comment.content} className="mt-0.5 text-sm text-foreground/90" />
         </div>
-        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           <span className="px-1">{timeAgo(comment.created_at)}</span>
           <button type="button" onClick={like} aria-pressed={comment.liked_by_me} aria-label={`Like, ${comment.like_count}`}
             className={cn("flex items-center gap-1 rounded-md px-2 py-1.5 font-medium hover:bg-secondary", comment.liked_by_me && "text-primary")}>
             <ThumbsUp className={cn("h-3.5 w-3.5", comment.liked_by_me && "fill-current")} /> {comment.like_count || "Like"}
           </button>
           <button type="button" onClick={reply} className="rounded-md px-2 py-1.5 font-medium hover:bg-secondary">Reply</button>
+          {answer && (
+            <button type="button" onClick={answer} className="rounded-md px-2 py-1.5 font-medium hover:bg-secondary">
+              {comment.is_answer ? "Not the answer" : "Mark as answer"}
+            </button>
+          )}
           {(comment.can_delete || !own) && (
             <DropdownMenu>
               <DropdownMenuTrigger aria-label="More about this comment" className="ml-auto rounded-md p-1.5 hover:bg-secondary">
@@ -151,14 +159,24 @@ export function Comments({ post, autoFocus }: { post: FeedPost; autoFocus?: bool
     }
   }
 
+  const answer = async (comment: FeedComment) => {
+    const chosen = comment.is_answer ? null : comment.id
+    try {
+      await chooseAnswer(post.id, chosen)
+      update(all => all.map(c => ({ ...c, is_answer: c.id === chosen })))
+    } catch (e) { failed(e, "Couldn't save it") }
+  }
+  const mine = post.type === "question" && post.can_edit
+
   if (broken) return <p className="text-sm text-muted-foreground">Couldn&apos;t load the comments.</p>
   if (!data) return <div className="space-y-3">{Array.from({ length: Math.min(post.comment_count, 3) || 1 }, (_, i) => <Skeleton key={i} className="h-14 rounded-xl" />)}</div>
 
   return (
     <div className="space-y-3">
-      {data.map(c => (
+      {/* The answer first */}
+      {[...data].sort((a, b) => Number(b.is_answer) - Number(a.is_answer)).map(c => (
         <div key={c.id} className="space-y-2">
-          <Item comment={c} update={update} reply={() => setReplyTo({ under: c.id, comment: c })} />
+          <Item comment={c} update={update} reply={() => setReplyTo({ under: c.id, comment: c })} answer={mine ? () => answer(c) : undefined} />
           <div className="space-y-2 pl-6 empty:hidden sm:pl-10">
             {thread(c).map(({ reply, to }) => (
               <Item key={reply.id} comment={reply} to={to} update={update} reply={() => setReplyTo({ under: c.id, comment: reply })} />
@@ -169,7 +187,7 @@ export function Comments({ post, autoFocus }: { post: FeedPost; autoFocus?: bool
           </div>
         </div>
       ))}
-      <Write label="Write a comment" autoFocus={autoFocus} onSend={t => send(t)} />
+      <Write label={post.type === "question" ? "Write an answer" : "Write a comment"} autoFocus={autoFocus} onSend={t => send(t)} />
     </div>
   )
 }

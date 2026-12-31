@@ -47,7 +47,7 @@ frontend/
 │   ├── sort-button.tsx   # SortButton header, nextSort, compareValues (nulls last)
 │   ├── modal-form.tsx    # Dialog wrapper for forms
 │   ├── points-burst.tsx  # Animated +N pts overlay (framer-motion)
-│   ├── feed/             # College feed: composer, post-card, reactions, comments, reports, socials (types + API: lib/feed.ts)
+│   ├── feed/             # College feed: composer, post-card, photos, interview, company-interviews (Company Prep tab), reactions, comments, reports, socials (types + API: lib/feed.ts)
 │   ├── activity-feed.tsx, course-card.tsx, stats-card.tsx
 │   ├── progress-ring.tsx, streak-calendar.tsx
 │   └── theme-provider.tsx
@@ -91,7 +91,7 @@ frontend/
 | /jobs | student | ✅ Jobs (college + global + aggregated) with eligibility, resume match, AI Job Assist; **My applications** tab = application tracker |
 | /hackathons | student | ✅ Hackathons from other sites + My hackathons (`lib/hackathons.ts`) |
 | /admin/hackathons, /branch-admin/hackathons | college_admin, branch_admin | ✅ Read-only: which students opened or registered (`components/admin/hackathon-applications.tsx`) |
-| /feed (`?tab=`, `?topic=`), /feed/post/[id] | student, college_admin, branch_admin | ✅ After a write, change kept posts with `changePost` / `reloadFeed` (`lib/feed.ts`) |
+| /feed (`?tab=`, `?topic=`, `?write=interview&company=TCS`), /feed/post/[id] | student, college_admin, branch_admin | ✅ After a write, change kept posts with `changePost` / `reloadFeed` (`lib/feed.ts`) |
 | /super-admin/reports | super_admin | ✅ Reported posts, comments and people of all colleges (`components/feed/reports.tsx`), and AI answers |
 | /leaderboard | student | ✅ |
 | /profile | student | ✅ |

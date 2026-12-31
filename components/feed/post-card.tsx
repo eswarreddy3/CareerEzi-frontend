@@ -8,6 +8,8 @@ import { Comments } from "@/components/feed/comments"
 import { PostForm } from "@/components/feed/composer"
 import { ConfirmDelete } from "@/components/feed/confirm-delete"
 import { PersonDialogs, PersonItems, type Asking } from "@/components/feed/person-menu"
+import { InterviewFacts } from "@/components/feed/interview"
+import { PhotoGrid } from "@/components/feed/photos"
 import { PostText, shorten } from "@/components/feed/post-text"
 import { ReactionButton, ReactionSummary } from "@/components/feed/reactions"
 import { Button } from "@/components/ui/button"
@@ -20,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { UserAvatar } from "@/components/user-avatar"
 import { copyLink, deletePost, failed, isAdminRole, pinPost, timeAgo, type FeedPost } from "@/lib/feed"
 import { cn } from "@/lib/utils"
+import { useAuthStore } from "@/store/authStore"
 
 const PIN_FOR = [[1, "1 day"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"], [30, "1 month"]] as const
 
@@ -30,9 +33,14 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
   const [whole, setWhole] = useState(!!full)
   const [noCover, setNoCover] = useState(false)
 
+  const student = useAuthStore(s => s.user?.role === "student")
+
   const { author } = post
   const admin = isAdminRole(author.role)
   const blog = post.type === "blog"
+  const long = blog || post.type === "interview"
+  const question = post.type === "question"
+  const answers = question ? ["answer", "answers", "Answer"] : ["comment", "comments", "Comment"]
   const draft = !post.is_published
   const page = `/feed/post/${post.id}`
   const short = whole ? null : shorten(post.content)
@@ -81,8 +89,14 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
               </Link>
               {edited && !draft && " · edited"}
               {blog && ` · Blog, ${post.reading_time} min read`}
+              {post.type === "interview" && " · Interview experience"}
             </p>
           </div>
+          {question && !draft && (
+            <span className={cn("rounded-md px-2 py-1 text-xs font-medium", post.answered ? "bg-success/15 text-success" : "bg-primary/10 text-primary")}>
+              {post.answered ? "Answered" : "Question"}
+            </span>
+          )}
           {draft && <span className="rounded-md bg-warning/15 px-2 py-1 text-xs font-medium text-warning">Draft</span>}
           <DropdownMenu>
             <DropdownMenuTrigger aria-label="More about this post" className="-mr-2 -mt-1 rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-foreground">
@@ -113,6 +127,7 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
             {full ? post.title : <Link href={page} className="hover:text-primary">{post.title}</Link>}
           </Title>
         )}
+        {post.interview && <InterviewFacts interview={post.interview} prep={student} />}
         {post.cover_image_url && !noCover && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={post.cover_image_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setNoCover(true)}
@@ -120,10 +135,11 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
         )}
         <div>
           <PostText text={short ?? post.content} className="text-sm leading-relaxed text-foreground/90 sm:text-[15px]" />
-          {short && (blog && !draft
-            ? <Link href={page} className="mt-1 inline-block text-sm font-medium text-primary hover:underline">Read the blog</Link>
+          {short && (long && !draft
+            ? <Link href={page} className="mt-1 inline-block text-sm font-medium text-primary hover:underline">{blog ? "Read the blog" : "Read all of it"}</Link>
             : <button type="button" onClick={() => setWhole(true)} className="mt-1 text-sm font-medium text-primary hover:underline">See more</button>)}
         </div>
+        <PhotoGrid photos={post.photos} author={author.name} />
         {post.tags.length > 0 && (
           <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
             {post.tags.map(t => (
@@ -143,7 +159,7 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
           <button type="button" onClick={() => setComments(o => full || !o)} aria-expanded={comments}
             className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
             <MessageCircle className="h-4 w-4" />
-            {post.comment_count ? <>{post.comment_count}<span className="sr-only sm:not-sr-only">{post.comment_count === 1 ? "comment" : "comments"}</span></> : "Comment"}
+            {post.comment_count ? <>{post.comment_count}<span className="sr-only sm:not-sr-only">{post.comment_count === 1 ? answers[0] : answers[1]}</span></> : answers[2]}
           </button>
           <button type="button" onClick={() => copyLink(post.id)} aria-label="Copy the link to this post"
             className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
@@ -157,8 +173,8 @@ export function PostCard({ post, full, onDeleted }: { post: FeedPost; full?: boo
       )}
 
       <Dialog open={asking === "edit"} onOpenChange={close}>
-        <DialogContent className="sm:max-w-xl" onInteractOutside={e => e.preventDefault()}>
-          <DialogHeader><DialogTitle>{draft ? "Your draft" : blog ? "Edit blog" : "Edit post"}</DialogTitle></DialogHeader>
+        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl" onInteractOutside={e => e.preventDefault()}>
+          <DialogHeader><DialogTitle>{draft ? "Your draft" : `Edit ${{ post: "post", blog: "blog", question: "question", interview: "interview experience" }[post.type]}`}</DialogTitle></DialogHeader>
           <PostForm post={post} onDone={() => setAsking(null)} onCancel={() => setAsking(null)} />
         </DialogContent>
       </Dialog>

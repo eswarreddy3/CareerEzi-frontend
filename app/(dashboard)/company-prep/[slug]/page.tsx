@@ -19,6 +19,7 @@ import { toast } from "sonner"
 import api from "@/lib/api"
 import { companyGradient, companyLetter, companyLogoSrc } from "@/lib/company-logos"
 import { RichText } from "@/components/rich-text"
+import { CompanyInterviews } from "@/components/feed/company-interviews"
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -699,6 +700,7 @@ export default function CompanyDetailPage() {
           { value: "aptitude", label: "Aptitude",        icon: FileQuestion,  count: company.aptitude_count   },
           { value: "coding",   label: "Coding",          icon: Code,          count: company.coding_count     },
           { value: "tips",     label: "Interview Tips",  icon: MessageSquare, count: company.tips_count       },
+          { value: "experiences", label: "Experiences",  icon: Users,         count: null                     },
         ].map(({ value, label, icon: Icon, count }) => (
           <button
             key={value}
@@ -732,6 +734,7 @@ export default function CompanyDetailPage() {
         {activeTab === "aptitude" && <AptitudeTab slug={slug} />}
         {activeTab === "coding"   && <CodingTab   slug={slug} />}
         {activeTab === "tips"     && <TipsTab      slug={slug} />}
+        {activeTab === "experiences" && <CompanyInterviews slug={slug} name={company.name} />}
       </div>
     </div>
   )

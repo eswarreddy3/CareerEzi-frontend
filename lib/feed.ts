@@ -26,10 +26,27 @@ export const REPORT_REASONS = [
 ] as const
 
 // Limits of the server
-export const MAX_LENGTH = { post: 5000, blog: 15000, comment: 2000 }
+export const MAX_LENGTH = { post: 5000, question: 5000, blog: 15000, interview: 15000, comment: 2000 }
+export const MAX_PHOTOS = 4
+
+export type PostType = "post" | "question" | "interview" | "blog"
+export interface FeedPhoto { url: string; width: number; height: number }
+
+export const INTERVIEW_RESULTS = { selected: "Selected", rejected: "Not selected", waiting: "Waiting for the result" } as const
+export const INTERVIEW_LEVELS = { easy: "Easy", medium: "Medium", hard: "Hard" } as const
+export interface FeedInterview {
+  company: string; role: string; result: keyof typeof INTERVIEW_RESULTS; level: keyof typeof INTERVIEW_LEVELS; rounds: number | null
+  /** When Company Prep has this company */
+  slug: string | null
+}
 
 export interface FeedPost {
-  id: number; type: "post" | "blog"; title: string | null; content: string
+  id: number; type: PostType; title: string | null; content: string
+  photos: FeedPhoto[]
+  /** Of an interview experience */
+  interview: FeedInterview | null
+  /** The author of a question chose an answer */
+  answered: boolean
   cover_image_url: string | null; reading_time: number; is_published: boolean; tags: string[]
   like_count: number; reactions: Partial<Record<ReactionId, number>>; my_reaction: ReactionId | null; liked_by_me: boolean
   comment_count: number
@@ -44,6 +61,7 @@ export interface FeedPost {
 export interface FeedComment {
   id: number; post_id: number; parent_id: number | null; content: string
   like_count: number; liked_by_me: boolean; can_delete: boolean
+  is_answer: boolean
   replies: FeedComment[]; author: FeedAuthor; created_at: string
 }
 
@@ -51,14 +69,14 @@ export interface FeedPart { pinned: FeedPost[]; posts: FeedPost[]; next: number 
 export interface FeedTopic { tag: string; count: number }
 export type ReportKind = "post" | "comment" | "person"
 export interface FeedReport {
-  kind: ReportKind; id: number; post_id: number | null; text: string; author: FeedAuthor
+  kind: ReportKind; id: number; post_id: number | null; text: string; photos: FeedPhoto[]; author: FeedAuthor
   /** The student may not post any more */
   muted: boolean
   /** For the super admin */
   college: string | null
   count: number; reasons: Record<string, number>; reported_at: string
 }
-export type FeedTab = "all" | "post" | "blog" | "mine" | "drafts"
+export type FeedTab = "all" | PostType | "mine" | "drafts"
 
 export const isAdminRole = (role?: string) => role === "college_admin" || role === "branch_admin"
 
@@ -81,9 +99,10 @@ export function failed(error: unknown, fallback: string) {
 
 // ── Reading ───────────────────────────────────────────────────────────────────
 
-export async function loadFeed(tab: FeedTab, topic: string, after: number): Promise<FeedPart> {
+export async function loadFeed(tab: FeedTab, topic: string, open: boolean, after: number): Promise<FeedPart> {
   const params: Record<string, string | number> = { after }
-  if (tab === "post" || tab === "blog") params.type = tab
+  if (tab !== "all" && tab !== "mine" && tab !== "drafts") params.type = tab
+  if (open && tab === "question") params.open = 1
   if (tab === "mine") params.mine = 1
   if (tab === "drafts") params.draft = "true"
   if (topic) params.topic = topic
@@ -115,8 +134,39 @@ export function reloadFeed() {
 // ── Changing ──────────────────────────────────────────────────────────────────
 
 export interface PostFields {
-  type: "post" | "blog"; title: string; content: string; tags: string[]
+  type: PostType; title: string; content: string; tags: string[]
+  photos: string[]; interview?: Omit<FeedInterview, "slug" | "result" | "level"> & { result: string; level: string }
   is_published: boolean; notify_students: boolean
+}
+
+/** Made small here first: a phone photo of 5 MB takes long on a slow connection. The server checks it again. */
+export async function uploadPhoto(file: File): Promise<FeedPhoto> {
+  const form = new FormData()
+  form.append("file", await smaller(file), "photo.jpg")
+  return (await api.post<FeedPhoto>("/feed/photos", form)).data
+}
+
+async function smaller(file: File, side = 1600): Promise<Blob> {
+  try {
+    const picture = await createImageBitmap(file)
+    const scale = Math.min(1, side / Math.max(picture.width, picture.height))
+    if (scale === 1 && file.size < 500_000) return file
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.round(picture.width * scale)
+    canvas.height = Math.round(picture.height * scale)
+    const draw = canvas.getContext("2d")!
+    draw.fillStyle = "white"
+    draw.fillRect(0, 0, canvas.width, canvas.height)
+    draw.drawImage(picture, 0, 0, canvas.width, canvas.height)
+    picture.close()
+    return (await new Promise<Blob | null>(done => canvas.toBlob(done, "image/jpeg", 0.88))) ?? file
+  } catch { return file }       // the server says what is wrong with it
+}
+
+/** Choose the comment that answered your question, or take that back with null. */
+export async function chooseAnswer(postId: number, commentId: number | null) {
+  await api.post(`/feed/posts/${postId}/answer`, { comment_id: commentId })
+  changePost(postId, { answered: commentId !== null })
 }
 
 /** Create a post, or change `post`. Returns the points it earned. */

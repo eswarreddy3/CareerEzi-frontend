@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ChevronDown, Flag } from "lucide-react"
 import { toast } from "sonner"
 import { ConfirmDelete } from "@/components/feed/confirm-delete"
+import { PhotoGrid } from "@/components/feed/photos"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import api from "@/lib/api"
@@ -68,6 +69,7 @@ export function Reports({ page }: { page?: boolean }) {
                 {r.kind === "person" ? "Person" : `${r.kind === "post" ? "Post" : "Comment"} by ${r.author.name}`}{r.college && ` · ${r.college}`} · reported {timeAgo(r.reported_at).toLowerCase()}
               </p>
               <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-foreground">{r.kind === "person" ? <strong>{r.author.name}{r.author.branch && `, ${r.author.branch}`}</strong> : r.text}</p>
+              <div className="max-w-xs"><PhotoGrid photos={r.photos ?? []} author={r.author.name} /></div>
               <p className="text-xs font-medium text-warning">
                 {Object.entries(r.reasons).map(([reason, n]) => (n > 1 ? `${reason} (${n})` : reason)).join(", ")}
               </p>
