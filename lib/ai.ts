@@ -159,7 +159,7 @@ export interface GoalOption {
   name: string
   /** What it is made of: course titles. */
   covers: string[]
-  /** Days every topic takes, by study minutes a day ("30", "45", "60"). */
+  /** Days every topic takes, by study minutes a day ("30", "45" … "420"). */
   days: Record<string, number>
   /** Are there questions for a level check? */
   check: boolean
@@ -171,9 +171,6 @@ export type TargetChoice =
   | { kind: "role" | "skill"; id: string; days: number; minutes?: number }
 
 // ─── The daily path to the target (services/ai/coach/path.py) ────────────────
-/** Study time a day the backend accepts. */
-export const PATH_MINUTES = [30, 45, 60] as const
-
 export interface PathStep {
   kind: "learn" | "fix" | "practise" | "revise" | "interview" | "warmup" | "check"
   label: string
@@ -185,6 +182,8 @@ export interface PathStep {
   progress: number
   target: number
   done: boolean
+  /** Index in the day's `topics`. */
+  topic: number
 }
 
 export interface PathDayShort {
@@ -194,8 +193,9 @@ export interface PathDayShort {
   type: "topic" | "review" | "mock" | "test" | "goal"
   title: string
   area: string
-  /** Past days: open = a missed mock interview, moved = its topic is on a later day now. */
-  status: "done" | "today" | "upcoming" | "open" | "moved" | "skipped"
+  /** Past days: open = a missed mock interview, moved = its topic is on a later day now,
+   *  partly = some topics done, the others moved. */
+  status: "done" | "today" | "upcoming" | "open" | "moved" | "skipped" | "partly"
   /** The topic is back after a low score. */
   again: boolean
   /** Percent right at the first try; null without enough answers. */
@@ -204,8 +204,16 @@ export interface PathDayShort {
   verdict: "strong" | "ok" | "again" | null
 }
 
+/** One topic of a day. Days over an hour have several. */
+export interface PathTopic extends Pick<PathDayShort, "title" | "area" | "status" | "again" | "score" | "verdict"> {
+  minutes: number
+  /** The day a moved topic is on now; null when there was no room left. Not in the plan payload. */
+  moved_to?: number | null
+}
+
 export interface PathDay extends PathDayShort {
   minutes: number
+  topics: PathTopic[]
   steps: PathStep[]
 }
 
@@ -343,8 +351,8 @@ export async function setPathMinutes(minutes: number): Promise<StudyPath | null>
   return data.path
 }
 
-export async function markPathGuideRead(day: number): Promise<StudyPath | null> {
-  const { data } = await api.post(`/ai/coach/path/${day}/read`)
+export async function markPathGuideRead(day: number, topic = 0): Promise<StudyPath | null> {
+  const { data } = await api.post(`/ai/coach/path/${day}/read`, { topic })
   return data.path
 }
 

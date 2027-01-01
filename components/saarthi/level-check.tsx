@@ -5,7 +5,8 @@
  * what the student knows and gives weak areas more days (coach/level_check.py).
  *
  * It never says which answers were right: the same questions are in Practice MCQ.
- * Closing the window keeps the answers until the page is left.
+ * Only the X and Escape close it, never a click beside it. Closing keeps the answers
+ * until the page is left.
  */
 
 import { useCallback, useEffect, useState } from "react"
@@ -100,7 +101,7 @@ export function LevelCheckDialog({ open, onClose, before, onDone }: {
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader className="flex-row items-center gap-3 space-y-0 pr-6 text-left">
           <SaarthiOrb mood={mood} size={48} className="shrink-0" />
           <div className="min-w-0">

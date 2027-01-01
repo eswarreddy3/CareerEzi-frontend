@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner"
 
 import { GlassCard } from "@/components/glass-card"
+import { StudyTimeSlider } from "@/components/saarthi/study-time"
 import { GoalPicker } from "@/components/saarthi/goal-picker"
 import { Button } from "@/components/ui/button"
 import {
@@ -35,10 +36,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-  clearTarget, fetchTargetOptions, PATH_MINUTES, setTarget,
+  clearTarget, fetchTargetOptions, setTarget,
   type PlanTarget, type StudyPlan, type TargetChoice, type TargetOptions, type TargetPhase,
 } from "@/lib/ai"
 import { usePlanStore } from "@/store/planStore"
+import { STUDY_DEFAULT } from "@/lib/study-time"
 import { cn } from "@/lib/utils"
 
 const PHASE_CHIP: Record<TargetPhase, string> = {
@@ -281,7 +283,7 @@ function TargetDialog({
   const current = usePlanStore((s) => s.plan?.path_today?.daily_minutes)
   const currentKind = usePlanStore((s) => s.plan?.target?.kind)
   const [picked, setMinutes] = useState<number | null>(null)
-  const minutes = picked ?? current ?? 45
+  const minutes = picked ?? current ?? STUDY_DEFAULT
 
   const form = useForm<CompanyForm>({
     resolver: zodResolver(companySchema),
@@ -318,7 +320,7 @@ function TargetDialog({
         <DialogHeader>
           <DialogTitle>What are you preparing for?</DialogTitle>
           <DialogDescription>
-            Choose a goal and Saarthi gives you one topic to study each day.
+            Choose a goal and Saarthi plans what to study each day.
           </DialogDescription>
         </DialogHeader>
 
@@ -329,17 +331,7 @@ function TargetDialog({
           </div>
         ) : (
           <>
-          <div className="space-y-1.5">
-            <Label id="target-minutes">How long can you study each day?</Label>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby="target-minutes">
-              {PATH_MINUTES.map((m) => (
-                <Button key={m} type="button" size="sm" variant={minutes === m ? "default" : "outline"}
-                        aria-pressed={minutes === m} onClick={() => setMinutes(m)}>
-                  {m} min
-                </Button>
-              ))}
-            </div>
-          </div>
+          <StudyTimeSlider label="How long can you study each day?" minutes={minutes} onChange={setMinutes} disabled={saving} />
           <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
             <TabsList className="grid w-full grid-cols-4">
               <TabsTrigger value="drive">Drive</TabsTrigger>

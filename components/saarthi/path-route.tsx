@@ -32,11 +32,13 @@ function road(count: number) {
   return d
 }
 
-export function PathRoute({ days, today, open, onOpen }: {
+export function PathRoute({ days, today, open, onOpen, stayOnToday }: {
   days: PathDayShort[]
   today: number
   open: number
   onOpen: (n: number) => void
+  /** The Today button only scrolls: opening a day leaves the page. */
+  stayOnToday?: boolean
 }) {
   const reduced = useReducedMotion()
   const box = useRef<HTMLDivElement>(null)
@@ -99,7 +101,7 @@ export function PathRoute({ days, today, open, onOpen }: {
                   )}>
                     {d.title}
                   </span>
-                  {d.score != null && d.status === "done" && (
+                  {d.score != null && (d.status === "done" || d.status === "partly") && (
                     <span className={cn("font-mono text-[11px] tabular-nums",
                       d.score >= 80 ? "text-success" : d.score >= 60 ? "text-soft-foreground" : "text-warning")}>
                       {d.score}%
@@ -115,7 +117,7 @@ export function PathRoute({ days, today, open, onOpen }: {
         <Button type="button" variant="ghost" size="icon" aria-label="Earlier days" onClick={() => page(-1)}>
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => { onOpen(today); centre(today, !reduced) }}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => { if (!stayOnToday) onOpen(today); centre(today, !reduced) }}>
           <LocateFixed className="mr-1.5 h-3.5 w-3.5" />Today
         </Button>
         <Button type="button" variant="ghost" size="icon" aria-label="Later days" onClick={() => page(1)}>
@@ -128,7 +130,7 @@ export function PathRoute({ days, today, open, onOpen }: {
 
 const STATUS_TEXT: Record<PathDayShort["status"], string> = {
   done: "done", today: "today", upcoming: "coming up", open: "to catch up",
-  moved: "moved to a later day", skipped: "skipped",
+  moved: "moved to a later day", skipped: "skipped", partly: "partly done",
 }
 
 function Stop({ day, isToday, isOpen }: { day: PathDayShort; isToday: boolean; isOpen: boolean }) {
@@ -138,6 +140,7 @@ function Stop({ day, isToday, isOpen }: { day: PathDayShort; isToday: boolean; i
       "relative grid h-10 w-10 place-items-center rounded-full border-2 bg-card font-mono text-xs font-semibold tabular-nums transition-shadow",
       day.status === "done" ? "border-success text-success"
         : isToday ? "border-primary bg-primary text-primary-foreground"
+        : day.status === "partly" ? "border-dashed border-success text-success"
         : day.status === "open" ? "border-warning text-warning"
         : day.status === "moved" || day.status === "skipped" ? "border-dashed border-border text-muted-foreground"
         : day.again ? "border-coding text-coding"

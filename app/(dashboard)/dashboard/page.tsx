@@ -27,6 +27,7 @@ import { getShield } from "@/lib/shields"
 import { UserAvatar } from "@/components/user-avatar"
 import { AdminStatCard, SectionHeading, SurfaceTexture, adminCardColor } from "@/components/admin-stat-card"
 import { UpcomingExams } from "@/components/exams/upcoming-exams"
+import { PathCard } from "@/components/saarthi/path-card"
 import { CodingProfileStats } from "@/components/coding-profile-stats"
 import type { LucideIcon } from "lucide-react"
 
@@ -1067,6 +1068,9 @@ export default function DashboardPage() {
 
       {/* ── Exams to write now or soon (only renders when there are any) ── */}
       <UpcomingExams />
+
+      {/* ── Today on the daily path (only renders once a goal is set) ── */}
+      <PathCard />
 
       {/* ── Academic details missing ──
           Drives that filter on CGPA / backlogs stay closed without them (same rule as

@@ -3,7 +3,7 @@
 /**
  * The daily path: "Day 6 of 30 · Time and Work" until the target date.
  *
- * One main topic a day (services/ai/coach/path.py), chosen by rules from the
+ * One main topic a day, more when the student has over an hour (services/ai/coach/path.py), chosen by rules from the
  * lessons and questions we have, and adjusted each new day to how the last ones
  * went. Steps tick from the student's own activity, so the only thing this card
  * ever saves is "I opened the guide". What Saarthi says here is rules too.
@@ -11,9 +11,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  ArrowRight, BookOpen, Check, CornerDownRight, Dumbbell, Gauge, History, Mic, RotateCcw, Route, Sparkles, Sun, Wrench,
+  ArrowRight, BookOpen, Check, ChevronDown, CornerDownRight, Dumbbell, Gauge, History, Mic, RotateCcw, Route, Sparkles, Sun, Wrench,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -23,17 +24,16 @@ import type { SaarthiMood } from "@/components/saarthi/orb"
 import { LevelCheckDialog } from "@/components/saarthi/level-check"
 import { PathRoute } from "@/components/saarthi/path-route"
 import { ScoreRing } from "@/components/saarthi/score-ring"
+import { StudyTimeButton } from "@/components/saarthi/study-time"
 import { TopicGuideSheet } from "@/components/saarthi/topic-guide-sheet"
 import { Button } from "@/components/ui/button"
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
-  fetchPath, markPathGuideRead, PATH_MINUTES, setPathMinutes,
-  type PathDayShort, type PathStep, type PathToday, type StudyPath,
+  fetchPath, markPathGuideRead, setPathMinutes,
+  type PathDay, type PathDayShort, type PathStep, type PathToday, type StudyPath,
 } from "@/lib/ai"
 import { fireStars } from "@/lib/effects"
+import { studyTime } from "@/lib/study-time"
 import { usePlanStore } from "@/store/planStore"
 import { cn } from "@/lib/utils"
 
@@ -71,13 +71,18 @@ function todayLines(path: StudyPath, next: PathStep | undefined): string[] {
       : `Level check: ${check.score}%. We start from the basics, and that's fine.`)
   }
   if (day.status === "done") {
-    if (day.verdict === "strong") out.push(`${day.score}% at the first try in ${day.title}. That one is yours.`)
+    if (day.topics.length > 1) {
+      const hard = day.topics.filter((t) => t.verdict === "again").map((t) => t.title)
+      if (day.score != null) out.push(`All ${day.topics.length} topics done, ${day.score}% at the first try. Well played.`)
+      else out.push(`All ${day.topics.length} topics done. Well played.`)
+      if (hard.length) out.push(`${names(hard)} ${hard.length > 1 ? "were" : "was"} hard. I'll bring ${hard.length > 1 ? "them" : "it"} back soon, starting with easier questions.`)
+    } else if (day.verdict === "strong") out.push(`${day.score}% at the first try in ${day.title}. That one is yours.`)
     else if (day.verdict === "again") out.push(`${day.score}% at the first try in ${day.title}. No problem: I'll bring it back soon, starting with easier questions.`)
     else if (day.score != null) out.push(`${day.score}% at the first try in ${day.title}. Good work, you'll revise it in a few days.`)
     else out.push("Today is done. Well played.")
   }
   if (note?.moved.length) {
-    out.push(note.moved[0] === day.title
+    out.push(day.topics.some((t) => t.title === note.moved[0])
       ? `You didn't get to ${names(note.moved)}, so I moved ${note.moved.length > 1 ? "them, starting today" : "it to today"}. Your end date stays the same.`
       : `You didn't get to ${names(note.moved)}, so I moved ${note.moved.length > 1 ? "them" : "it"} to the days ahead.`)
   }
@@ -86,7 +91,7 @@ function todayLines(path: StudyPath, next: PathStep | undefined): string[] {
   if (note?.dropped) out.push(`To fit everything in, I left out ${note.dropped === 1 ? "the last topic" : `the last ${note.dropped} topics`}.`)
   if (day.status !== "done") {
     out.push(next
-      ? `Today is ${day.title}${day.minutes ? `, about ${day.minutes} minutes` : ""}. Next: ${next.label.charAt(0).toLowerCase()}${next.label.slice(1)}.`
+      ? `Today is ${day.title}${day.minutes ? `, about ${studyTime(day.minutes)}` : ""}. Next: ${next.label.charAt(0).toLowerCase()}${next.label.slice(1)}${day.topics.length > 1 ? ` (${next.detail})` : ""}.`
       : EMPTY_TEXT[day.type])
   }
   return out
@@ -95,22 +100,28 @@ function todayLines(path: StudyPath, next: PathStep | undefined): string[] {
 /** ... and about another day, when that one is open. */
 function dayLine(path: StudyPath): string {
   const { day } = path
+  if (day.status === "partly") {
+    return `You finished ${day.topics.filter((t) => t.status === "done").length} of ${day.topics.length} topics that day. I moved the others.`
+  }
   if (day.status === "moved") {
-    const later = path.days.find((d) => d.n > day.n && d.title === day.title && d.status !== "moved")
-    return later ? `You didn't get to this one that day. It's on day ${later.n} now.` : "You didn't get to this one, and there was no room left for it."
+    if (day.topics.length > 1) return "You didn't get to these that day, so I moved them."
+    const later = day.topics[0].moved_to
+    return later ? `You didn't get to this one that day. It's on day ${later} now.` : "You didn't get to this one, and there was no room left for it."
   }
   if (day.status === "done") return day.score != null ? `You got ${day.score}% at the first try here.` : "You finished this day."
   if (day.status === "skipped") return "A revision day you missed. Nothing to catch up on."
   if (day.status === "open") return "You can still take this one."
   if (day.again) return `${day.title.replace(" · again", "")} is back because the first round was hard. We'll start with easier questions.`
-  return day.type === "topic" ? "This one is coming up. You can start it early if you like." : EMPTY_TEXT[day.type]
+  return day.type === "topic" ? `${day.topics.length > 1 ? "These are" : "This one is"} coming up. You can start early if you like.` : EMPTY_TEXT[day.type]
 }
 
 export function DailyPath({ targetName }: { targetName?: string | null }) {
+  /** ?day=, from the dashboard: a number or "today" */
+  const asked = useSearchParams().get("day")
   const [path, setPath] = useState<StudyPath | null>(null)
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading")
   /** The day being looked at; null = follow today. */
-  const [openDay, setOpenDay] = useState<number | null>(null)
+  const [openDay, setOpenDay] = useState<number | null>(Number(asked) || null)
   const [guide, setGuide] = useState<{ topic: string; day: number } | null>(null)
   const [saving, setSaving] = useState(false)
   // The plan is fetched again after any activity: the path's ticks follow it.
@@ -123,6 +134,14 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
       .catch(() => { if (alive) setState((s) => (s === "ready" ? s : "failed")) })
     return () => { alive = false }
   }, [openDay, loadedAt])
+
+  // Opened from the dashboard: show the path, not the top of the page
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (state !== "ready" || !asked) return
+    box.current?.scrollIntoView({ block: "start" })
+    window.history.replaceState(window.history.state, "", window.location.pathname)
+  }, [state, asked])
 
   // Stars when today gets finished while looking at it, not on every visit
   const before = useRef<string | null>(null)
@@ -150,20 +169,22 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
     usePlanStore.getState().fetch(true).catch(() => {})       // the panel's topic may have changed
   }
 
-  async function openGuide(topic: string, day: number) {
-    setGuide({ topic, day })
-    try { setPath(await markPathGuideRead(day)) } catch { /* finishing the practice ticks it too */ }
+  async function openGuide(step: PathStep, day: number) {
+    setGuide({ topic: step.guide!, day })
+    try { setPath(await markPathGuideRead(day, step.topic)) } catch { /* finishing the practice ticks it too */ }
   }
 
-  async function changeMinutes(value: string) {
+  async function changeMinutes(value: number) {
     setSaving(true)
     try {
-      setPath(await setPathMinutes(Number(value)))
+      setPath(await setPathMinutes(value))
       setOpenDay(null)
       usePlanStore.getState().fetch(true).catch(() => {})     // the panel and the target form show it too
-      toast.success(`Your path now fits ${value} minutes a day`)
+      toast.success(`Your path now fits ${studyTime(value)} a day`)
+      return true
     } catch (e: any) {
       toast.error(e?.response?.data?.message ?? "Could not change your study time")
+      return false
     } finally { setSaving(false) }
   }
 
@@ -189,6 +210,7 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
     : day.status === "done" ? "concerned" : "idle"
 
   return (
+    <div ref={box} className="scroll-mt-20">
     <GlassCard className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -201,12 +223,7 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
             {path.done} day{path.done === 1 ? "" : "s"} finished
           </p>
         </div>
-        <Select value={String(path.minutes)} onValueChange={changeMinutes} disabled={saving}>
-          <SelectTrigger size="sm" className="w-auto" aria-label="Study time a day"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {PATH_MINUTES.map((m) => <SelectItem key={m} value={String(m)}>{m} min a day</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <StudyTimeButton minutes={path.minutes} saving={saving} onSave={changeMinutes} />
       </div>
 
       <div className="mt-4">
@@ -269,27 +286,18 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
             <span className={cn("chip", CHIP[day.status])}>{isToday && day.status === "done" ? "Done for today" : CHIP_TEXT[day.status]}</span>
             {!isToday && <span>Day {day.n}, {shortDate(day.date)}</span>}
             <span>{day.area}</span>
-            {day.minutes > 0 && <span>about {day.minutes} min</span>}
+            {day.minutes > 0 && <span>about {studyTime(day.minutes)}</span>}
           </div>
           <div className="mt-2 flex items-center justify-between gap-4">
             <h3 className="min-w-0 font-serif text-xl font-bold leading-tight">{day.title}</h3>
             {day.score != null && <ScoreRing score={day.score} label="right at the first try" />}
           </div>
 
-          {day.status === "moved" ? null : day.steps.length ? (
-            <ol className="mt-3 grid gap-2 lg:grid-cols-2">
-              {day.steps.map((step, i) => (
-                <motion.li
-                  key={`${step.kind}-${step.detail}-${i}`}
-                  initial={reduced ? false : { opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.05 + i * 0.07, type: "spring", stiffness: 320, damping: 26 }}
-                >
-                  <StepRow step={step} next={isToday && step === day.steps.find((st) => !st.done)}
-                           onGuide={(topic) => openGuide(topic, day.n)} onCheck={() => setChecking(true)} />
-                </motion.li>
-              ))}
-            </ol>
+          {day.topics.length > 1 ? (
+            <Topics day={day} isToday={isToday} onGuide={(step) => openGuide(step, day.n)} onCheck={() => setChecking(true)} />
+          ) : day.status === "moved" ? null : day.steps.length ? (
+            <Steps steps={day.steps} next={isToday ? day.steps.find((st) => !st.done) : undefined}
+                   onGuide={(step) => openGuide(step, day.n)} onCheck={() => setChecking(true)} />
           ) : (
             <p className="mt-3 rounded-xl border border-border bg-card/60 p-3 text-sm text-soft-foreground">
               {isToday && day.type === "review"
@@ -326,20 +334,82 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
       <LevelCheckDialog open={checking} onClose={closeCheck} before={path.check.last} onDone={checked} />
       <TopicGuideSheet topic={guide?.topic ?? null} open={!!guide} onClose={closeGuide} />
     </GlassCard>
+    </div>
   )
 }
 
 const CHIP: Record<PathDayShort["status"], string> = {
   done: "chip-success", today: "chip-primary", upcoming: "chip-neutral", open: "chip-warning",
-  moved: "chip-neutral", skipped: "chip-neutral",
+  moved: "chip-neutral", skipped: "chip-neutral", partly: "chip-success",
 }
 const CHIP_TEXT: Record<PathDayShort["status"], string> = {
   done: "Done", today: "Today", upcoming: "Coming up", open: "To catch up", moved: "Moved", skipped: "Skipped",
+  partly: "Partly done",
+}
+
+type StepActions = { onGuide: (step: PathStep) => void; onCheck: () => void }
+
+function Steps({ steps, next, ...actions }: { steps: PathStep[]; next: PathStep | undefined } & StepActions) {
+  const reduced = useReducedMotion()
+  return (
+    <ol className="mt-3 grid gap-2 lg:grid-cols-2">
+      {steps.map((step, i) => (
+        <motion.li
+          key={`${step.kind}-${step.detail}-${i}`}
+          initial={reduced ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 + i * 0.07, type: "spring", stiffness: 320, damping: 26 }}
+        >
+          <StepRow step={step} next={step === next} {...actions} />
+        </motion.li>
+      ))}
+    </ol>
+  )
+}
+
+/** A day with several topics: one open at a time, the first unfinished one to begin with. */
+function Topics({ day, isToday, ...actions }: { day: PathDay; isToday: boolean } & StepActions) {
+  const first = day.topics.findIndex((t) => t.status !== "done" && t.status !== "moved")
+  const [open, setOpen] = useState(first)
+  useEffect(() => { setOpen(first) }, [first])        // finished one: on to the next
+  const next = isToday ? day.steps.find((st) => !st.done) : undefined
+  return (
+    <ol className="mt-3 space-y-2">
+      {day.topics.map((t, i) => {
+        const steps = day.steps.filter((st) => st.topic === i)
+        const done = t.status === "done"
+        const moved = t.status === "moved"
+        const shown = open === i && !moved
+        return (
+          <li key={`${t.title}-${i}`} className={cn("rounded-xl border", shown ? "border-primary/40 bg-primary/5" : "border-border bg-card/60")}>
+            <button type="button" disabled={moved} aria-expanded={moved ? undefined : shown}
+                    onClick={() => setOpen(shown ? -1 : i)} className="flex w-full items-center gap-3 p-3 text-left">
+              <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-full border font-mono text-xs font-semibold",
+                done ? "border-success/40 bg-success/15 text-success" : moved ? "border-dashed border-border text-muted-foreground"
+                  : "border-primary/30 bg-primary/10 text-primary")}>
+                {done ? <Check className="h-4 w-4" /> : moved ? <CornerDownRight className="h-4 w-4" /> : i + 1}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold leading-snug">{t.title}</span>
+                <span className="block text-xs text-soft-foreground">
+                  {moved ? (t.moved_to ? `Moved to day ${t.moved_to}` : "No room left for it")
+                    : `${t.area}, ${done ? "done" : `${steps.filter((st) => st.done).length} of ${steps.length} steps, about ${studyTime(t.minutes)}`}`}
+                </span>
+              </span>
+              {t.score != null && <span className="font-mono text-xs font-semibold tabular-nums">{t.score}%</span>}
+              {!moved && <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", shown && "rotate-180")} />}
+            </button>
+            {shown && <div className="px-3 pb-3"><Steps steps={steps} next={next} {...actions} /></div>}
+          </li>
+        )
+      })}
+    </ol>
+  )
 }
 
 function StepRow({ step, next, onGuide, onCheck }: {
-  step: PathStep; next: boolean; onGuide: (topic: string) => void; onCheck: () => void
-}) {
+  step: PathStep; next: boolean
+} & StepActions) {
   const reduced = useReducedMotion()
   const Icon = STEP_ICON[step.kind]
   const className = cn(
@@ -383,7 +453,7 @@ function StepRow({ step, next, onGuide, onCheck }: {
   )
   if (step.kind === "check") return <button type="button" className={className} onClick={onCheck}>{inside}</button>
   return step.guide
-    ? <button type="button" className={className} onClick={() => onGuide(step.guide!)}>{inside}</button>
+    ? <button type="button" className={className} onClick={() => onGuide(step)}>{inside}</button>
     : <Link href={step.link ?? "/my-plan"} className={className}>{inside}</Link>
 }
 
