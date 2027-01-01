@@ -43,9 +43,6 @@ import { LessonVideo } from "@/components/lesson-video"
 import { toast } from "sonner"
 import api from "@/lib/api"
 import { useAuthStore } from "@/store/authStore"
-import { DiceRoller } from "@/components/dice-roller"
-import { COURSE_THEMES, getCourseTheme, type ThemeVariant } from "@/lib/course-themes"
-import { CourseMascot } from "@/components/course-mascot"
 import { ShowAnswerButton } from "@/components/show-answer-button"
 
 interface McqQState {
@@ -739,7 +736,7 @@ function renderContent(content: string): React.ReactNode[] {
 export default function CourseDetailPage() {
   const { courseId } = useParams<{ courseId: string }>()
   const router = useRouter()
-  const { user, updateUser } = useAuthStore()
+  const { updateUser } = useAuthStore()
 
   const contentPanelRef = useRef<HTMLDivElement>(null)
   const lessonCardRef   = useRef<HTMLDivElement>(null)
@@ -759,7 +756,6 @@ export default function CourseDetailPage() {
 
   const [activeTab, setActiveTab] = useState<"lessons" | "practice" | "assignment">("lessons")
   const [mcqLessonCounts, setMcqLessonCounts] = useState<Record<string, number>>({})
-  const [mascotCollapsed, setMascotCollapsed] = useState(false)
 
   // Inline MCQ state
   const [mcqTopic, setMcqTopic] = useState<{ lessonId: number; lessonTitle: string } | null>(null)
@@ -771,10 +767,6 @@ export default function CourseDetailPage() {
   const [moduleAssignments, setModuleAssignments] = useState<ModuleAssignment[]>([])
   const [assignmentsLoaded, setAssignmentsLoaded] = useState(false)
   const [panelOpen, setPanelOpen] = useState(true)
-
-  // ── Course world theme (dice roller) ────────────────────────────────────────
-  const [themeIndex, setThemeIndex] = useState(0)
-  const [themeFlash, setThemeFlash] = useState(false)
 
   const MCQ_LETTERS = ["A", "B", "C", "D", "E"]
 
@@ -800,21 +792,6 @@ export default function CourseDetailPage() {
       .then(res => setMcqLessonCounts(res.data))
       .catch(() => {})
   }, [activeTab, courseId])
-
-  // Load saved theme index from localStorage
-  useEffect(() => {
-    if (!courseId) return
-    try {
-      const saved = localStorage.getItem(`careerezi-theme-${courseId}`)
-      if (saved !== null) {
-        const idx = parseInt(saved, 10)
-        const variants = COURSE_THEMES[courseId]?.variants
-        if (!isNaN(idx) && variants && idx < variants.length) {
-          setThemeIndex(idx)
-        }
-      }
-    } catch {}
-  }, [courseId])
 
   function normalizeMcqQuestions(raw: any[]): ApiMcqQuestion[] {
     return raw.map(q => ({
@@ -1018,18 +995,6 @@ export default function CourseDetailPage() {
     }
   }
 
-  function handleRoll(newIndex: number, variant: ThemeVariant) {
-    setThemeFlash(true)
-    setTimeout(() => setThemeFlash(false), 600)
-    setThemeIndex(newIndex)
-    try {
-      localStorage.setItem(`careerezi-theme-${courseId}`, String(newIndex))
-    } catch {}
-  }
-
-  const currentTheme = getCourseTheme(courseId, themeIndex)
-  const hasTheme = Boolean(currentTheme && COURSE_THEMES[courseId])
-
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -1071,52 +1036,9 @@ export default function CourseDetailPage() {
 
   const isModular = ACTIVE_MODULES.length > 0
 
-  const MASCOT_COURSE_IDS = ["python", "sql", "sql-for-all", "dsa", "excel"]
-  const hasMascot = MASCOT_COURSE_IDS.includes(courseId)
-
   return (
-    <div
-      className="space-y-6 transition-[padding-right] duration-300"
-      style={{
-        ...(hasTheme ? { ...(currentTheme!.cssVars as React.CSSProperties), backgroundImage: currentTheme!.bgRadial } : {}),
-        ...(hasMascot ? { paddingRight: mascotCollapsed ? 28 : 132 } : {}),
-      }}
-    >
-      {/* Theme-change flash */}
-      <AnimatePresence>
-        {themeFlash && (
-          <motion.div
-            key="theme-flash"
-            className="fixed inset-0 z-[60] pointer-events-none"
-            style={{ background: currentTheme?.glow ?? 'transparent' }}
-            initial={{ opacity: 0.4 }}
-            animate={{ opacity: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-          />
-        )}
-      </AnimatePresence>
-
+    <div className="space-y-6">
       <PointsBurst points={earnedPoints} show={showPointsBurst} onDone={() => setShowPointsBurst(false)} />
-
-      {/* Course companion mascot — right panel, evolves with progress */}
-      <CourseMascot
-        courseId={courseId}
-        progress={progress}
-        onCollapsedChange={setMascotCollapsed}
-        themeColor={currentTheme?.primary}
-      />
-
-      {/* Dice roller — floats below the header controls, slides with mascot panel */}
-      {hasTheme && (
-        <DiceRoller
-          courseId={courseId}
-          currentIndex={themeIndex}
-          userPoints={user?.points ?? 0}
-          onRoll={handleRoll}
-          rightOffset={hasMascot ? (mascotCollapsed ? 36 : 140) : 24}
-        />
-      )}
 
       <AnimatePresence>
         {lessonCompleteAnim && (

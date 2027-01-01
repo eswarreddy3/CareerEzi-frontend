@@ -6,10 +6,7 @@
  * सारथी, "the one who steers the chariot": Krishna was Arjuna's saarthi — not
  * the one who fought the battle, but the one who guided the fighter to it.
  *
- * Deliberately an abstract orb rather than a fifth creature. The four course
- * mascots (components/course-mascot/) are a snake, golem, robot and wizard;
- * another animal would read as one more course mascot instead of a
- * platform-wide companion.
+ * Deliberately an abstract orb rather than a creature.
  *
  * What makes it feel alive, in order of effect per line of code:
  *   1. Gaze tracking      — pupils follow the cursor
