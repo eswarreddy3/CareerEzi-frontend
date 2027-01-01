@@ -14,15 +14,16 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import {
-  ArrowRight, BookOpen, Check, ChevronDown, CornerDownRight, Dumbbell, Gauge, History, Mic, RotateCcw, Route, Sparkles, Sun, Wrench,
+  ArrowRight, CornerDownRight, Gauge, History, Route, Sparkles,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { GlassCard } from "@/components/glass-card"
-import { CoachSays } from "@/components/saarthi/coach-says"
+import { AGENTS, Dot, EASE, PALETTE } from "@/components/saarthi/agents"
+import { CoachSays, type LogRow } from "@/components/saarthi/coach-says"
 import type { SaarthiMood } from "@/components/saarthi/orb"
 import { LevelCheckDialog } from "@/components/saarthi/level-check"
-import { PathRoute } from "@/components/saarthi/path-route"
+import { PathRoute, shortDate } from "@/components/saarthi/path-route"
 import { ScoreRing } from "@/components/saarthi/score-ring"
 import { StudyTimeButton } from "@/components/saarthi/study-time"
 import { TopicGuideSheet } from "@/components/saarthi/topic-guide-sheet"
@@ -37,23 +38,12 @@ import { studyTime } from "@/lib/study-time"
 import { usePlanStore } from "@/store/planStore"
 import { cn } from "@/lib/utils"
 
-const STEP_ICON: Record<PathStep["kind"], typeof BookOpen> = {
-  learn: BookOpen, fix: Wrench, practise: Dumbbell, revise: RotateCcw, interview: Mic, warmup: Sun, check: Gauge,
-}
-const STEP_NAME: Record<PathStep["kind"], string> = {
-  learn: "Learn", fix: "Fix", practise: "Practise", revise: "Revise", interview: "Interview", warmup: "Warm up", check: "Finish",
-}
-
 const EMPTY_TEXT: Record<PathDayShort["type"], string> = {
   topic: "Nothing left to do here.",
   review: "Saarthi picks your weakest topics on the day, from how you have done by then.",
   mock: "Nothing left to do here.",
   test: "No new topics today. Rest, and go in calm. Good luck!",
   goal: "You made it to the end of this path. Pick your next goal when you are ready.",
-}
-
-function shortDate(iso: string) {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
 }
 
 const names = (list: string[]) =>
@@ -95,6 +85,22 @@ function todayLines(path: StudyPath, next: PathStep | undefined): string[] {
       : EMPTY_TEXT[day.type])
   }
   return out
+}
+
+/** What was looked at and changed for today (coach/path.py), in the order it happens there. */
+function todayLog({ days, day, done, total, known, note }: StudyPath): LogRow[] {
+  const scores = days.flatMap((d) => (d.score == null ? [] : [d.score]))
+  const log: LogRow[] = [{ label: "Read your progress", value: `${done} of ${total} days finished` }]
+  if (scores.length) {
+    log.push({ label: "Checked your first tries", value: `${Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)}% on average` })
+  }
+  if (note?.moved.length) log.push({ label: "Moved what you missed", value: names(note.moved) })
+  if (note?.again.length) log.push({ label: "Brought back", value: names(note.again) })
+  if (known) log.push({ label: "Skipped what you know", value: `${known} topic${known === 1 ? "" : "s"}` })
+  if (day.steps.length) {
+    log.push({ label: "Planned today", value: `${day.steps.length} step${day.steps.length === 1 ? "" : "s"}, about ${studyTime(day.minutes)}` })
+  }
+  return log
 }
 
 /** ... and about another day, when that one is open. */
@@ -159,6 +165,8 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
     return path.day.n === path.today ? todayLines(path, path.day.steps.find((st) => !st.done)) : [dayLine(path)]
   }, [path])
 
+  const log = useMemo(() => (path && path.day.n === path.today ? todayLog(path) : []), [path])
+
   const closeGuide = useCallback(() => setGuide(null), [])
   const [checking, setChecking] = useState(false)
   const closeCheck = useCallback(() => setChecking(false), [])
@@ -204,7 +212,6 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
   const { day } = path
   const isToday = day.n === path.today
   const nextLate = path.catch_up.find((n) => n !== day.n)
-  const note = isToday ? path.note : null
   const mood: SaarthiMood = saving ? "thinking"
     : day.status === "done" && day.verdict !== "again" ? "celebrating"
     : day.status === "done" ? "concerned" : "idle"
@@ -227,25 +234,7 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
       </div>
 
       <div className="mt-4">
-        <CoachSays lines={lines} mood={mood}>
-          {note && (note.moved.length > 0 || note.again.length > 0) && (
-            <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="What changed today">
-              {[...note.moved.map((t) => ({ t, moved: true })), ...note.again.map((t) => ({ t, moved: false }))]
-                .slice(0, 6).map(({ t, moved }, i) => (
-                  <motion.li
-                    key={`${t}-${moved}`}
-                    initial={reduced ? false : { opacity: 0, x: -28, rotate: -4 }}
-                    animate={{ opacity: 1, x: 0, rotate: 0 }}
-                    transition={{ delay: 0.5 + i * 0.12, type: "spring", stiffness: 300, damping: 18 }}
-                    className={cn("chip inline-flex items-center gap-1", moved ? "chip-primary" : "chip-coding")}
-                  >
-                    {moved ? <CornerDownRight className="h-3 w-3" /> : <RotateCcw className="h-3 w-3" />}
-                    {t}{moved ? " moved" : " comes back"}
-                  </motion.li>
-                ))}
-            </ul>
-          )}
-        </CoachSays>
+        <CoachSays log={log} lines={lines} mood={mood} />
       </div>
 
       {path.check.available && day.type !== "goal" && (path.check.last ? (
@@ -257,30 +246,31 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setChecking(true)}>Check again</Button>
         </div>
       ) : (
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-coding/30 bg-coding/8 p-3">
-          <Gauge className="h-5 w-5 shrink-0 text-coding" />
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
+          <Gauge aria-hidden className="h-5 w-5 shrink-0 text-soft-foreground" />
           <p className="min-w-0 flex-1 basis-52 text-sm">
             <span className="font-medium">Know some of this already?</span>{" "}
             <span className="text-soft-foreground">Take a 10-minute level check and your path skips it.</span>
           </p>
-          <Button size="sm" onClick={() => setChecking(true)}>Check my level</Button>
+          <Button variant="outline" size="sm" onClick={() => setChecking(true)}>Check my level</Button>
         </div>
       ))}
 
       <div className="mt-5">
         <PathRoute days={path.days} today={path.today} open={day.n}
-                   onOpen={(n) => setOpenDay(n === path.today ? null : n)} />
+                   onOpen={(n) => setOpenDay(n === path.today ? null : n)}
+                   steps={day.steps} />
       </div>
 
       {/* ── The open day ───────────────────────────────────────────────── */}
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={day.n}
-          initial={reduced ? { opacity: 0 } : { opacity: 0, x: 24 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, x: -24 }}
-          transition={{ duration: 0.18 }}
-          className="mt-3"
+          initial={{ opacity: 0, y: reduced ? 0 : 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, transition: { duration: 0.12 } }}
+          transition={{ duration: 0.35, ease: EASE }}
+          className="mt-3 border-t border-border pt-5"
         >
           <div className="flex flex-wrap items-center gap-2 text-xs text-soft-foreground">
             <span className={cn("chip", CHIP[day.status])}>{isToday && day.status === "done" ? "Done for today" : CHIP_TEXT[day.status]}</span>
@@ -299,7 +289,7 @@ export function DailyPath({ targetName }: { targetName?: string | null }) {
             <Steps steps={day.steps} next={isToday ? day.steps.find((st) => !st.done) : undefined}
                    onGuide={(step) => openGuide(step, day.n)} onCheck={() => setChecking(true)} />
           ) : (
-            <p className="mt-3 rounded-xl border border-border bg-card/60 p-3 text-sm text-soft-foreground">
+            <p className="mt-3 text-sm text-soft-foreground">
               {isToday && day.type === "review"
                 ? "Nothing to revise yet. A good day to start tomorrow's topic early."
                 : EMPTY_TEXT[day.type]}
@@ -349,17 +339,23 @@ const CHIP_TEXT: Record<PathDayShort["status"], string> = {
 
 type StepActions = { onGuide: (step: PathStep) => void; onCheck: () => void }
 
+/** The steps in order, on a line from one to the next. */
 function Steps({ steps, next, ...actions }: { steps: PathStep[]; next: PathStep | undefined } & StepActions) {
   const reduced = useReducedMotion()
   return (
-    <ol className="mt-3 grid gap-2 lg:grid-cols-2">
+    <ol className="mt-4">
       {steps.map((step, i) => (
         <motion.li
-          key={`${step.kind}-${step.detail}-${i}`}
-          initial={reduced ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 + i * 0.07, type: "spring", stiffness: 320, damping: 26 }}
+          key={`${step.kind}-${step.detail}-${i}`} className="relative pb-5 last:pb-0"
+          initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: EASE, delay: 0.06 + Math.min(i, 8) * 0.07 }}
         >
+          {i < steps.length - 1 && (
+            <span aria-hidden className="absolute bottom-1 left-[21px] top-12 w-0.5 bg-border">
+              <motion.span className="block h-full origin-top bg-success" initial={reduced ? false : { scaleY: 0 }} animate={{ scaleY: step.done ? 1 : 0 }}
+                           transition={{ duration: reduced ? 0 : 0.5, ease: EASE, delay: reduced ? 0 : 0.25 + i * 0.12 }} />
+            </span>
+          )}
           <StepRow step={step} next={step === next} {...actions} />
         </motion.li>
       ))}
@@ -367,94 +363,87 @@ function Steps({ steps, next, ...actions }: { steps: PathStep[]; next: PathStep 
   )
 }
 
-/** A day with several topics: one open at a time, the first unfinished one to begin with. */
-function Topics({ day, isToday, ...actions }: { day: PathDay; isToday: boolean } & StepActions) {
-  const first = day.topics.findIndex((t) => t.status !== "done" && t.status !== "moved")
-  const [open, setOpen] = useState(first)
-  useEffect(() => { setOpen(first) }, [first])        // finished one: on to the next
-  const next = isToday ? day.steps.find((st) => !st.done) : undefined
-  return (
-    <ol className="mt-3 space-y-2">
-      {day.topics.map((t, i) => {
-        const steps = day.steps.filter((st) => st.topic === i)
-        const done = t.status === "done"
-        const moved = t.status === "moved"
-        const shown = open === i && !moved
-        return (
-          <li key={`${t.title}-${i}`} className={cn("rounded-xl border", shown ? "border-primary/40 bg-primary/5" : "border-border bg-card/60")}>
-            <button type="button" disabled={moved} aria-expanded={moved ? undefined : shown}
-                    onClick={() => setOpen(shown ? -1 : i)} className="flex w-full items-center gap-3 p-3 text-left">
-              <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-full border font-mono text-xs font-semibold",
-                done ? "border-success/40 bg-success/15 text-success" : moved ? "border-dashed border-border text-muted-foreground"
-                  : "border-primary/30 bg-primary/10 text-primary")}>
-                {done ? <Check className="h-4 w-4" /> : moved ? <CornerDownRight className="h-4 w-4" /> : i + 1}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold leading-snug">{t.title}</span>
-                <span className="block text-xs text-soft-foreground">
-                  {moved ? (t.moved_to ? `Moved to day ${t.moved_to}` : "No room left for it")
-                    : `${t.area}, ${done ? "done" : `${steps.filter((st) => st.done).length} of ${steps.length} steps, about ${studyTime(t.minutes)}`}`}
-                </span>
-              </span>
-              {t.score != null && <span className="font-mono text-xs font-semibold tabular-nums">{t.score}%</span>}
-              {!moved && <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", shown && "rotate-180")} />}
-            </button>
-            {shown && <div className="px-3 pb-3"><Steps steps={steps} next={next} {...actions} /></div>}
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
-
-function StepRow({ step, next, onGuide, onCheck }: {
-  step: PathStep; next: boolean
-} & StepActions) {
-  const reduced = useReducedMotion()
-  const Icon = STEP_ICON[step.kind]
-  const className = cn(
-    "group relative flex h-full w-full items-center gap-3 overflow-hidden rounded-xl border p-3 text-left transition-[border-color,box-shadow] hover:shadow-lg",
-    step.done ? "border-success/30 bg-success/5"
-      : next ? "border-primary/60 bg-primary/8 shadow-md shadow-primary/10"
-      : "border-border bg-card/60 hover:border-primary/40",
-  )
+function StepRow({ step, next, onGuide, onCheck }: { step: PathStep; next: boolean } & StepActions) {
+  const agent = AGENTS[step.kind]
+  const className = "group flex w-full items-center gap-3.5 rounded-full text-left transition-transform duration-200 motion-safe:active:scale-[0.99]"
   const inside = (
     <>
-      {/* The step fills up as it gets done */}
-      {!step.done && step.progress > 0 && (
-        <motion.span
-          aria-hidden
-          className="absolute inset-0 origin-left bg-primary/12"
-          initial={reduced ? false : { scaleX: 0 }}
-          animate={{ scaleX: step.progress / step.target }}
-          transition={{ duration: 0.8, ease: "easeOut" }}
-        />
-      )}
-      <span className={cn(
-        "relative grid h-9 w-9 shrink-0 place-items-center rounded-lg border",
-        step.done ? "border-success/40 bg-success/15 text-success" : "border-primary/30 bg-primary/10 text-primary",
-      )}>
-        {step.done ? (
-          <motion.span initial={reduced ? false : { scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }}
-                       transition={{ type: "spring", stiffness: 420, damping: 14, delay: 0.2 }}>
-            <Check className="h-4 w-4" />
-          </motion.span>
-        ) : <Icon className="h-4 w-4" />}
-      </span>
-      <span className="relative min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{STEP_NAME[step.kind]}: {step.detail}</span>
-        <span className="block text-xs text-soft-foreground">
-          {step.label}
-          {step.target > 1 && <span className="font-mono tabular-nums"> ({step.progress}/{step.target})</span>}
+      <Dot colour={agent.colour} size={44} progress={step.progress / step.target} done={step.done} strong={next}>
+        <agent.icon className="h-[18px] w-[18px]" />
+      </Dot>
+      <span className="min-w-0 flex-1">
+        <span className={cn("block text-sm font-medium leading-snug", step.done && "text-soft-foreground")}>{step.label}</span>
+        <span className="mt-0.5 block text-xs text-soft-foreground">
+          {agent.name}, {step.detail}
+          {step.target > 1 && !step.done && step.progress > 0 && <span className="tabular-nums"> ({step.progress} of {step.target})</span>}
         </span>
       </span>
-      <ArrowRight className="relative h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+      <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs font-medium transition-colors",
+        next ? "rounded-md bg-primary px-3 py-1.5 text-primary-foreground" : "pr-1 text-muted-foreground group-hover:text-foreground")}>
+        {next ? "Start" : step.done ? "Open again" : "Open"}
+        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+      </span>
     </>
   )
   if (step.kind === "check") return <button type="button" className={className} onClick={onCheck}>{inside}</button>
   return step.guide
     ? <button type="button" className={className} onClick={() => onGuide(step)}>{inside}</button>
     : <Link href={step.link ?? "/my-plan"} className={className}>{inside}</Link>
+}
+
+/** A day with several topics: a circle each, the steps of the chosen one below. */
+function Topics({ day, isToday, ...actions }: { day: PathDay; isToday: boolean } & StepActions) {
+  const reduced = useReducedMotion()
+  const first = Math.max(0, day.topics.findIndex((t) => t.status !== "done" && t.status !== "moved"))
+  const [open, setOpen] = useState(first)
+  useEffect(() => { setOpen(first) }, [first])        // finished one: on to the next
+  const next = isToday ? day.steps.find((st) => !st.done) : undefined
+  const topic = day.topics[open]
+  return (
+    <div className="mt-5">
+      <ul className="flex flex-wrap gap-x-2 gap-y-4">
+        {day.topics.map((t, i) => {
+          const steps = day.steps.filter((st) => st.topic === i)
+          const moved = t.status === "moved"
+          const on = i === open
+          const colour = PALETTE[i % PALETTE.length]
+          return (
+            <li key={`${t.title}-${i}`} className="w-[5.75rem] sm:w-28">
+              <button
+                type="button" disabled={moved} aria-pressed={on} onClick={() => setOpen(i)}
+                className={cn("group flex w-full flex-col items-center rounded-2xl text-center", moved && "opacity-50")}
+              >
+                <span className="relative grid h-[52px] w-[52px] place-items-center">
+                  {on && (
+                    <motion.span aria-hidden layoutId="path-topic" className="absolute inset-0 rounded-full border-2 border-primary"
+                                 transition={{ duration: reduced ? 0 : 0.45, ease: EASE }} />
+                  )}
+                  <Dot colour={colour} size={40} done={t.status === "done"}
+                       progress={steps.length ? steps.filter((st) => st.done).length / steps.length : 0}>
+                    {moved ? <CornerDownRight className="h-4 w-4" /> : <span className="text-sm font-semibold tabular-nums">{i + 1}</span>}
+                  </Dot>
+                </span>
+                <span className={cn("mt-1 line-clamp-2 text-xs leading-snug transition-colors", on ? "font-medium" : "text-soft-foreground group-hover:text-foreground")}>{t.title}</span>
+                {(moved || t.score != null) && (
+                  <span className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                    {!moved ? `${t.score}%` : t.moved_to ? `Now day ${t.moved_to}` : "No room left"}
+                  </span>
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {topic && topic.status !== "moved" && (
+        <div key={open} className="mt-6">
+          <p className="text-sm text-soft-foreground">
+            <span className="font-semibold text-foreground">{topic.title}</span>, {topic.area}{topic.minutes > 0 && `, about ${studyTime(topic.minutes)}`}
+          </p>
+          <Steps steps={day.steps.filter((st) => st.topic === open)} next={next} {...actions} />
+        </div>
+      )}
+    </div>
+  )
 }
 
 /** Today's topic in one row, for the side panel. */

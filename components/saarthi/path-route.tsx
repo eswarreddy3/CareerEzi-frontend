@@ -1,275 +1,405 @@
 "use client"
 
 /**
- * The daily path drawn as a winding road: one stop a day, the test at the end.
- * Scroll it, tap a stop to open that day.
+ * The daily path as a roadmap: a circle a day on one winding line, filled up to today.
  *
- * Once it is on screen Saarthi travels the last stretch to today, the finished road fills
- * behind her and the stops arrive one by one. A day finished while looking bursts.
- * Loops move only transforms or the short stretch ahead, pause off screen, and none of it
- * runs under reduced motion.
+ * Tap a day (or use the arrow keys) and Saarthi travels the curve to it. Hovering a day draws the
+ * way there, a subject lights up its days, the line can be dragged, the bar below slides through
+ * the whole path, and "Play" tours it. Motion runs along the line and never bounces.
+ *
+ * The entrance waits until it is on screen, the light on the line pauses off screen, and none of
+ * it runs under reduced motion.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
-import { motion, useInView, useReducedMotion } from "framer-motion"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { animate, motion, useInView, useMotionValue, useReducedMotion, useTransform } from "framer-motion"
 import {
-  Check, ChevronLeft, ChevronRight, CornerDownRight, Flag, LocateFixed, Mic, RotateCcw,
+  BookOpen, Brain, Check, ChevronLeft, ChevronRight, CornerDownRight, Flag, Mic, Play, RotateCcw, Square,
 } from "lucide-react"
 
+import { Arc, EASE, PALETTE, tint } from "@/components/saarthi/agents"
 import { SaarthiOrb } from "@/components/saarthi/orb"
 import { Button } from "@/components/ui/button"
-import type { PathDayShort } from "@/lib/ai"
+import type { PathDayShort, PathStep } from "@/lib/ai"
 import { cn } from "@/lib/utils"
 
-const GAP = 96          // px between two days
-const HEIGHT = 184
-const ABOVE = 42        // Saarthi floats this far over the road
-const ORB = 36
-const TRIP = 3          // stops she travels to get to today
-const AHEAD = 5         // stops the moving dashes reach
-const NEAR = 7          // stops around today that arrive one by one; the rest are off screen
-const at = (i: number) => ({ x: GAP / 2 + i * GAP, y: 82 + Math.sin(i * 0.95) * 24 })
+const PITCH = 124       // centre to centre
+const DOT = 48
+const RING = 64         // around the open day
+const PAD = 72          // room before the first centre
+const LINE = 84         // from the top to the middle of the line
+const BEND = 22         // how far the line swings up and down
+const HEIGHT = 208
+const NEAR = 6          // days around today that arrive one by one; the rest are off screen
+const ORB = 30          // Saarthi, on top of the ring
+const BEAT = 0.13       // seconds the line takes from one day to the next
+const centreOf = (i: number) => PAD + i * PITCH
+const high = (i: number) => LINE + (i % 2 ? BEND : -BEND)
 
-/** A smooth line through the stops `from` to `to`, both included. */
+/** The height of the line at any point between two days: the same curve `road` draws. */
+function heightAt(at: number) {
+  const i = Math.floor(at)
+  const t = at - i
+  return high(i) + (high(i + 1) - high(i)) * t * t * (3 - 2 * t)
+}
+
+/** The line from one day's centre to another's. */
 function road(from: number, to: number) {
-  const first = at(from)
-  let d = `M ${first.x} ${first.y}`
-  for (let i = from + 1; i <= to; i++) {
-    const p = at(i)
-    const q = at(i - 1)
-    const mid = (p.x + q.x) / 2
-    d += ` C ${mid} ${q.y}, ${mid} ${p.y}, ${p.x} ${p.y}`
+  let d = `M ${centreOf(from)} ${high(from)}`
+  for (let i = from; i < to; i++) {
+    d += ` C ${centreOf(i) + PITCH / 3} ${high(i)}, ${centreOf(i) + (2 * PITCH) / 3} ${high(i + 1)}, ${centreOf(i + 1)} ${high(i + 1)}`
   }
   return d
 }
 
-/** The same line as points, for something that moves along it. */
-function trip(from: number, to: number) {
-  const x = [at(from).x]
-  const y = [at(from).y]
-  for (let i = from + 1; i <= to; i++) {
-    const p = at(i)
-    const q = at(i - 1)
-    for (let k = 1; k <= 8; k++) {
-      const t = k / 8
-      const u = 1 - t
-      const mid = (p.x + q.x) / 2
-      x.push(u ** 3 * q.x + 3 * u * t * mid + t ** 3 * p.x)
-      y.push((u ** 3 + 3 * u * u * t) * q.y + (3 * u * t * t + t ** 3) * p.y)
-    }
-  }
-  return { x: x.map((v) => v - ORB / 2), y: y.map((v) => v - ABOVE - ORB / 2) }
+export function shortDate(iso: string) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
 }
 
-export function PathRoute({ days, today, open, onOpen, stayOnToday }: {
+const subject = (d: PathDayShort) => d.area.split(", ")[0]
+
+export function PathRoute({ days, today, open, onOpen, steps }: {
   days: PathDayShort[]
   today: number
   open: number
   onOpen: (n: number) => void
-  /** The Today button only scrolls: opening a day leaves the page. */
-  stayOnToday?: boolean
+  /** The open day's steps, once known: its progress. */
+  steps?: PathStep[]
 }) {
-  const reduced = useReducedMotion()
+  const reduced = !!useReducedMotion()
   const box = useRef<HTMLDivElement>(null)
-  const id = useId()
   const onScreen = useInView(box, { amount: 0.3 })
-  const seen = useInView(box, { amount: 0.3, once: true }) || !!reduced      // the entrance waits for the student
-  const last = days.length - 1
-  const from = Math.max(0, today - 1 - TRIP)
-  const path = useMemo(() => trip(from, today - 1), [from, today])
-  const arrive = 0.4 + (today - 1 - from) * 0.45          // seconds until Saarthi reaches today
-  const ring = at(open - 1)
+  const seen = useInView(box, { amount: 0.3, once: true }) || reduced
+  const [lit, setLit] = useState<string | null>(null)
+
+  const subjects = useMemo(() => {
+    const out = new Map<string, { colour: string; count: number }>()
+    for (const d of days) {
+      const s = out.get(subject(d))
+      if (s) s.count++
+      else out.set(subject(d), { colour: PALETTE[out.size % PALETTE.length], count: 1 })
+    }
+    return out
+  }, [days])
 
   const centre = useCallback((n: number, smooth: boolean) => {
     const el = box.current
-    if (el) el.scrollTo({ left: at(n - 1).x - el.clientWidth / 2, behavior: smooth ? "smooth" : "auto" })
+    if (el) el.scrollTo({ left: centreOf(n - 1) - el.clientWidth / 2, behavior: smooth ? "smooth" : "auto" })
   }, [])
-  const page = (dir: 1 | -1) =>
+  /** The day the tour is at; null = no tour. */
+  const [tour, setTour] = useState<number | null>(null)
+  const touring = tour != null
+  const [hover, setHover] = useState<number | null>(null)
+  const glide = useRef<{ stop: () => void } | null>(null)       // the line rolling on after a drag
+
+  function page(dir: 1 | -1) {
+    setTour(null)
     box.current?.scrollBy({ left: dir * box.current.clientWidth * 0.7, behavior: reduced ? "auto" : "smooth" })
+  }
+
+  // Stable, so a tour or a hover only redraws the days it touches
+  const report = useRef(onOpen)
+  report.current = onOpen
+  const pick = useCallback((n: number) => {
+    glide.current?.stop()
+    setTour(null)
+    report.current(n)
+    centre(n, !reduced)
+  }, [centre, reduced])
+
+  function onKey(e: React.KeyboardEvent) {
+    const n = open + (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0)
+    if (n === open || n < 1 || n > days.length) return
+    e.preventDefault()
+    pick(n)
+    box.current?.querySelector<HTMLElement>(`[data-day="${n}"]`)?.focus({ preventScroll: true })
+  }
 
   useEffect(() => { centre(today, false) }, [today, centre])
 
+  // Drag with the mouse; touch scrolls by itself. A drag is not a tap
+  const dragged = useRef(false)
+  function grab(e: React.PointerEvent) {
+    dragged.current = false
+    glide.current?.stop()
+    if (touring) setTour(null)
+    const el = box.current
+    if (e.pointerType !== "mouse" || e.button || !el) return
+    const from = e.clientX
+    const left = el.scrollLeft
+    let last = { x: from, t: e.timeStamp }
+    let speed = 0
+    const move = (m: PointerEvent) => {
+      if (m.timeStamp > last.t) speed = (speed + ((last.x - m.clientX) / (m.timeStamp - last.t)) * 1000) / 2
+      last = { x: m.clientX, t: m.timeStamp }
+      if (Math.abs(m.clientX - from) > 6) dragged.current = true
+      if (dragged.current) el.scrollLeft = left - (m.clientX - from)
+    }
+    const stop = (m: PointerEvent) => {
+      if (dragged.current && !reduced && m.timeStamp - last.t < 60) {
+        glide.current = animate(el.scrollLeft, el.scrollLeft, {
+          type: "inertia", velocity: speed, power: 0.35, timeConstant: 220, onUpdate: (x) => { el.scrollLeft = x },
+        })
+      }
+      window.removeEventListener("pointermove", move)
+      window.removeEventListener("pointerup", stop)
+      window.removeEventListener("pointercancel", stop)
+    }
+    window.addEventListener("pointermove", move)
+    window.addEventListener("pointerup", stop)
+    window.addEventListener("pointercancel", stop)
+  }
+
+  function light(name: string) {
+    const next = lit === name ? null : name
+    setLit(next)
+    const at = next && (days.find((d) => d.n >= today && subject(d) === next) ?? days.find((d) => subject(d) === next))
+    if (at) centre(at.n, !reduced)
+  }
+
+  const first = Math.max(0, today - 1 - NEAR)           // where the line starts to fill
+  const fill = (today - 1 - first) * BEAT
+  const width = PAD * 2 + (days.length - 1) * PITCH
+  const lines = useMemo(() => ({
+    all: road(0, days.length - 1), before: road(0, first), filling: road(first, today - 1), ahead: road(today - 1, days.length - 1),
+  }), [days.length, first, today])
+
+  // The ring, as a place on the line, so it takes the curves instead of cutting across
+  const ring = useMotionValue(open - 1)
+  const ringX = useTransform(ring, (at) => centreOf(at) - RING / 2)
+  const ringY = useTransform(ring, (at) => heightAt(at) - RING / 2)
+  useEffect(() => {
+    if (touring) return
+    const move = animate(ring, open - 1, { duration: reduced ? 0 : 0.7, ease: EASE })
+    return () => move.stop()
+  }, [ring, open, reduced, touring])
+
+  // The tour: back to the first day, then along the whole line, and home to the open day
+  const end = days.length - 1
+  const toured = useTransform(ring, centreOf)
+  const homeward = useRef(false)
+  const goHome = useCallback(() => { homeward.current = true; setTour(null) }, [])
+  useEffect(() => {
+    if (!touring) return
+    const el = box.current!
+    let home: ReturnType<typeof setTimeout>
+    const follow = (at: number) => {
+      ring.set(at)
+      el.scrollLeft = centreOf(at) - el.clientWidth / 2
+      setTour((t) => (t == null ? t : Math.round(at) + 1))
+    }
+    let run = animate(ring.get(), 0, {
+      duration: 0.9, ease: "easeInOut", onUpdate: follow,
+      onComplete: () => {
+        run = animate(0, end, {
+          duration: Math.min(14, Math.max(4, end * 0.28)), ease: "linear", delay: 0.3, onUpdate: follow,
+          onComplete: () => { home = setTimeout(goHome, 1200) },
+        })
+      },
+    })
+    return () => {
+      run.stop()
+      clearTimeout(home)
+      // Only now: a last step of the tour would cut the smooth scroll off
+      if (homeward.current) { homeward.current = false; centre(open, true) }
+    }
+  }, [touring, end, ring, centre, open, goHome])
+
+  // The bar: shows which part is on screen, and moves it. Set directly, so scrolling draws nothing else
+  const bar = useRef<HTMLInputElement>(null)
+  const frame = useRef<HTMLSpanElement>(null)
+  const showPlace = useCallback(() => {
+    const el = box.current
+    if (!el || !bar.current || !frame.current) return
+    const part = Math.min(1, el.clientWidth / el.scrollWidth)
+    const at = el.scrollLeft / Math.max(1, el.scrollWidth - el.clientWidth)
+    frame.current.style.width = `${part * 100}%`
+    frame.current.style.left = `${at * (1 - part) * 100}%`
+    bar.current.value = String(at * 1000)
+    const mid = Math.round((el.scrollLeft + el.clientWidth / 2 - PAD) / PITCH) + 1
+    bar.current.setAttribute("aria-valuetext", `Around day ${Math.min(days.length, Math.max(1, mid))} of ${days.length}`)
+  }, [days.length])
+  useEffect(() => {
+    showPlace()
+    window.addEventListener("resize", showPlace)
+    return () => window.removeEventListener("resize", showPlace)
+  }, [showPlace])
+  function slide(value: string) {
+    const el = box.current!
+    glide.current?.stop()
+    setTour(null)
+    el.scrollLeft = (Number(value) / 1000) * (el.scrollWidth - el.clientWidth)
+  }
+  const overview = useMemo(() => {
+    const stops = days.map((d, i) => {
+      const colour = d.status === "done" ? "var(--success)" : d.n === today ? "var(--primary)"
+        : d.n < today ? "var(--border)" : tint(subjects.get(subject(d))!.colour, 45)
+      return `${colour} ${(i / days.length) * 100}% ${((i + 1) / days.length) * 100}%`
+    })
+    return `linear-gradient(90deg, ${stops.join(", ")})`
+  }, [days, today, subjects])
+
+
+  const openDay = days[open - 1]
+  const progress = openDay.status === "done" ? 1 : steps?.length ? steps.filter((s) => s.done).length / steps.length : 0
+
   return (
     <div>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 sm:flex-nowrap">
+        <div className="-ml-2 flex min-w-0 flex-wrap gap-x-1 gap-y-0.5" role="group" aria-label="Light up the days of a subject">
+          {[...subjects].map(([name, { colour, count }]) => (
+            <button
+              key={name} type="button" aria-pressed={lit === name} onClick={() => light(name)}
+              className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-1.5 text-xs text-soft-foreground transition-colors hover:text-foreground",
+                lit === name && "bg-secondary font-medium text-foreground")}
+            >
+              <span className="h-2 w-2 rounded-full" style={{ background: colour }} />
+              {name}
+              <span className="tabular-nums text-muted-foreground">{count}</span>
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex shrink-0 items-center">
+          {!reduced && end > 0 && (
+            <Button type="button" variant="ghost" size="sm" className="h-8 rounded-full px-3 text-xs tabular-nums"
+                    onClick={() => { if (touring) goHome(); else { glide.current?.stop(); setLit(null); setTour(open) } }}>
+              {touring ? <><Square className="mr-1.5 h-3 w-3 fill-current" />Stop, day {tour}</> : <><Play className="mr-1.5 h-3 w-3 fill-current" />Play my path</>}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label="Earlier days" onClick={() => page(-1)}>
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button type="button" variant="ghost" size="sm" className="h-8 rounded-full px-3 text-xs" onClick={() => { setLit(null); pick(today) }}>
+            Today
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8 rounded-full" aria-label="Later days" onClick={() => page(1)}>
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
       <div
-        ref={box}
-        className="overflow-x-auto overscroll-x-contain [mask-image:linear-gradient(to_right,transparent,black_24px,black_calc(100%-24px),transparent)]"
+        ref={box} onPointerDown={grab} onKeyDown={onKey} onScroll={showPlace}
+        onWheel={() => { glide.current?.stop(); if (touring) setTour(null) }} onTouchStart={() => { if (touring) setTour(null) }}
+        onClickCapture={(e) => { if (dragged.current) { e.preventDefault(); e.stopPropagation(); dragged.current = false } }}
+        className="mt-2 cursor-grab select-none overflow-x-auto overscroll-x-contain active:cursor-grabbing [mask-image:linear-gradient(to_right,transparent,black_36px,black_calc(100%-36px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        <ol className="relative" style={{ width: days.length * GAP, height: HEIGHT }}>
-          <svg aria-hidden className="absolute inset-0" width={days.length * GAP} height={HEIGHT} fill="none">
-            <defs>
-              <linearGradient id={`${id}done`} gradientUnits="userSpaceOnUse" x1={at(0).x} x2={at(today - 1).x + 1} y1="0" y2="0">
-                <stop offset="0%" stopColor="var(--success)" />
-                <stop offset="100%" stopColor="var(--primary)" />
-              </linearGradient>
-            </defs>
-            <path d={road(0, last)} stroke="var(--border)" strokeWidth={8} strokeLinecap="round" />
-            {today > 1 && (
-              <motion.path
-                d={road(0, today - 1)} stroke={`url(#${id}done)`} strokeWidth={8} strokeLinecap="round"
-                initial={reduced ? false : { pathLength: from / (today - 1), opacity: 0 }}
-                animate={seen ? { pathLength: 1, opacity: 1 } : undefined}
-                transition={{ pathLength: { duration: arrive, ease: "easeInOut" }, opacity: { duration: 0.2 } }}
-              />
+        <div className="relative" style={{ width, height: HEIGHT }}>
+          <svg aria-hidden width={width} height={HEIGHT} fill="none" strokeWidth={4} strokeLinecap="round" className="pointer-events-none absolute inset-0">
+            <path d={lines.all} className="stroke-border" />
+            {first > 0 && <path d={lines.before} className="stroke-primary" />}
+            {today - 1 > first && (
+              <>
+                <motion.path d={lines.filling} className="stroke-primary" initial={reduced ? false : { pathLength: 0, opacity: 0 }}
+                             animate={seen ? { pathLength: 1, opacity: 1 } : undefined}
+                             transition={{ pathLength: { duration: fill, ease: "linear" }, opacity: { duration: 0.01 } }} />
+                {/* A light that runs to today now and then */}
+                {!reduced && (
+                  <path d={lines.filling} pathLength={100} strokeDasharray="7 200" strokeWidth={2}
+                        className="stroke-primary-foreground [stroke-dashoffset:8] animate-[path-light_5s_ease-in-out_infinite]"
+                        style={{ animationDelay: "1.5s", animationPlayState: onScreen ? "running" : "paused" }} />
+                )}
+              </>
+            )}
+            {/* The way to the day under the cursor */}
+            {today - 1 < end && !touring && (
+              <motion.path d={lines.ahead} strokeOpacity={0.55} initial={false}
+                           style={{ stroke: hover ? subjects.get(subject(days[hover - 1]))!.colour : "var(--primary)", transition: "stroke 0.3s" }}
+                           animate={{ pathLength: hover && hover > today ? (hover - today) / (end + 1 - today) : 0, opacity: hover && hover > today ? 1 : 0 }}
+                           transition={{ duration: reduced ? 0 : 0.5, ease: EASE }} />
             )}
           </svg>
-          {/* The way ahead: dashes running towards the goal. A small layer of its own, as it repaints */}
-          {today - 1 < last && (
-            <svg aria-hidden className="absolute top-0" style={{ left: at(today - 1).x }} fill="none"
-                 width={Math.min(AHEAD, last - today + 1) * GAP} height={HEIGHT}
-                 viewBox={`${at(today - 1).x} 0 ${Math.min(AHEAD, last - today + 1) * GAP} ${HEIGHT}`}>
-              <path d={road(today - 1, Math.min(last, today - 1 + AHEAD))} stroke="var(--primary)" strokeOpacity={0.55}
-                    strokeWidth={3} strokeLinecap="round" strokeDasharray="2 12"
-                    className="motion-safe:animate-[road-flow_1.1s_linear_infinite]"
-                    style={{ animationPlayState: onScreen ? "running" : "paused" }} />
-            </svg>
+          {/* Where the tour has been: a finished line behind a window that opens, lighter than redrawing it */}
+          {touring && (
+            <motion.div aria-hidden className="pointer-events-none absolute inset-y-0 left-0 overflow-hidden" style={{ width: toured }}>
+              <svg width={width} height={HEIGHT} fill="none" strokeWidth={4} className="max-w-none"><path d={lines.all} className="stroke-primary" strokeOpacity={0.5} /></svg>
+            </motion.div>
           )}
-          {/* The open day's ring glides from stop to stop */}
+
+          <ol>
+            {days.map((d, i) => (
+              <Day key={d.n} day={d} i={i} colour={subjects.get(subject(d))!.colour} isToday={d.n === today} isOpen={d.n === open}
+                   dim={!!lit && subject(d) !== lit && d.n !== open} seen={seen}
+                   delay={reduced || Math.abs(d.n - today) > NEAR ? null : (i - first) * BEAT}
+                   near={tour === d.n} onOpen={pick} onHover={setHover} />
+            ))}
+          </ol>
+
           <motion.span
-            aria-hidden className="absolute left-0 top-0 h-[52px] w-[52px] rounded-full bg-primary/25"
-            initial={false} animate={{ x: ring.x - 26, y: ring.y - 26 }}
-            transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 260, damping: 24 }}
-          />
-          {days.map((d, i) => {
-            const p = at(i)
-            const isToday = d.n === today
-            return (
-              <li key={d.n} className="absolute" style={{ left: p.x - GAP / 2, top: p.y - 22, width: GAP }}>
-                <motion.button
-                  type="button"
-                  onClick={() => onOpen(d.n)}
-                  aria-current={d.n === open ? "true" : undefined}
-                  aria-label={`Day ${d.n}, ${d.title}, ${STATUS_TEXT[d.status]}`}
-                  initial={reduced || Math.abs(d.n - today) > NEAR ? false : { opacity: 0, scale: 0.3, y: 18 }}
-                  animate={seen ? { opacity: 1, scale: 1, y: 0 } : undefined}
-                  transition={{ type: "spring", stiffness: 380, damping: 18, delay: Math.max(0, Math.min(d.n - 1 - from, 2 * NEAR)) * 0.09 }}
-                  whileHover={reduced ? undefined : { y: -4, scale: 1.05, transition: HOVER }}
-                  whileTap={reduced ? undefined : { scale: 0.92, transition: HOVER }}
-                  className="group flex w-full flex-col items-center gap-1 rounded-xl px-1 text-center"
-                >
-                  <span className="relative grid h-11 w-11 place-items-center">
-                    {isToday && (
-                      <span aria-hidden className="absolute inset-0 rounded-full bg-primary/40 motion-safe:animate-ping"
-                            style={{ animationPlayState: onScreen ? "running" : "paused" }} />
-                    )}
-                    <Stop day={d} isToday={isToday} wave={i === last && onScreen && !reduced} />
-                  </span>
-                  <span className={cn(
-                    "line-clamp-2 text-[11px] leading-tight",
-                    isToday || d.n === open ? "font-semibold text-foreground" : "text-soft-foreground",
-                    d.status === "moved" && "text-muted-foreground line-through",
-                  )}>
-                    {d.title}
-                  </span>
-                  {d.score != null && (d.status === "done" || d.status === "partly") && (
-                    <span className={cn("font-mono text-[11px] tabular-nums",
-                      d.score >= 80 ? "text-success" : d.score >= 60 ? "text-soft-foreground" : "text-warning")}>
-                      {d.score}%
-                    </span>
-                  )}
-                </motion.button>
-              </li>
-            )
-          })}
-          {/* Saarthi, on her way to today */}
-          <motion.div
-            key={today} aria-hidden className="pointer-events-none absolute left-0 top-0"
-            initial={reduced ? false : today > 1 ? { x: path.x[0], y: path.y[0], opacity: 0 } : { x: path.x[0], y: -50, opacity: 0 }}
-            animate={!seen ? undefined : reduced ? { x: path.x.at(-1), y: path.y.at(-1) }
-              : today > 1 ? { x: path.x, y: path.y, opacity: 1 } : { x: path.x[0], y: path.y[0], opacity: 1 }}
-            transition={today > 1
-              ? { duration: arrive, ease: "easeInOut", opacity: { duration: 0.3 } }
-              : { type: "spring", stiffness: 180, damping: 10, delay: 0.3 }}
+            aria-hidden className="pointer-events-none absolute left-0 top-0" style={{ x: ringX, y: ringY, width: RING, height: RING }}
+            initial={false} animate={{ opacity: seen ? 1 : 0 }}
+            transition={{ duration: reduced ? 0 : 0.4, delay: reduced ? 0 : fill }}
           >
-            <SaarthiOrb size={ORB} mood={days[today - 1].status === "done" ? "celebrating" : "idle"} />
-          </motion.div>
-        </ol>
+            <span className="absolute left-1/2 -translate-x-1/2" style={{ top: -ORB + 6 }}><SaarthiOrb size={ORB} mood={touring ? "speaking" : "idle"} gaze={false} /></span>
+            {seen && <Arc key={open} size={RING} progress={touring ? 0 : progress} colour={!touring && progress === 1 ? "var(--success)" : "var(--primary)"} />}
+          </motion.span>
+        </div>
       </div>
-      <div className="mt-1 flex items-center justify-center gap-1">
-        <Button type="button" variant="ghost" size="icon" aria-label="Earlier days" onClick={() => page(-1)}>
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => { if (!stayOnToday) onOpen(today); centre(today, !reduced) }}>
-          <LocateFixed className="mr-1.5 h-3.5 w-3.5" />Today
-        </Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Later days" onClick={() => page(1)}>
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
+
+      {/* The whole path at a glance; the frame is the part on screen */}
+      {end > 2 && (
+        <div className="group/bar relative mt-1 h-6 rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+          <span aria-hidden className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full" style={{ background: overview }} />
+          <span ref={frame} aria-hidden className="absolute top-1/2 h-4 min-w-4 -translate-y-1/2 rounded-full border-2 border-foreground/35 transition-colors group-hover/bar:border-foreground/70" />
+          <input ref={bar} type="range" min={0} max={1000} step={1} defaultValue={0} aria-label="Slide through the path"
+                 onChange={(e) => slide(e.target.value)} className="absolute inset-0 h-full w-full cursor-grab opacity-0 active:cursor-grabbing" />
+        </div>
+      )}
     </div>
   )
 }
 
-const HOVER = { type: "spring", stiffness: 400, damping: 20 } as const      // no waiting for the entrance delay
-
 const STATUS_TEXT: Record<PathDayShort["status"], string> = {
-  done: "done", today: "today", upcoming: "coming up", open: "to catch up",
+  done: "done", today: "today", upcoming: "planned", open: "to catch up",
   moved: "moved to a later day", skipped: "skipped", partly: "partly done",
 }
 
-const SPARKS = Array.from({ length: 10 }, (_, i) => {
-  const angle = (i / 10) * 2 * Math.PI
-  const far = i % 2 ? 30 : 40
-  return { x: Math.cos(angle) * far, y: Math.sin(angle) * far, colour: ["bg-success", "bg-primary", "bg-warning", "bg-coding"][i % 4] }
+const Day = memo(function Day({ day, i, colour, isToday, isOpen, dim, near, seen, delay, onOpen, onHover }: {
+  day: PathDayShort; i: number; colour: string; isToday: boolean; isOpen: boolean; dim: boolean
+  /** The tour is passing by. */
+  near: boolean; seen: boolean; delay: number | null; onOpen: (n: number) => void; onHover: (n: number | null) => void
+}) {
+  const done = day.status === "done"
+  const faded = day.status === "moved" || day.status === "skipped"
+  const Icon = done ? Check : day.status === "moved" ? CornerDownRight : day.type === "test" || day.type === "goal" ? Flag
+    : day.type === "mock" ? Mic : day.type === "review" ? Brain : day.again ? RotateCcw : BookOpen
+
+  return (
+    <motion.li
+      className="absolute" style={{ left: centreOf(i) - PITCH / 2, top: high(i) - DOT / 2, width: PITCH }}
+      initial={delay == null ? false : { opacity: 0, y: 10 }} animate={seen ? { opacity: 1, y: 0 } : undefined}
+      transition={{ duration: 0.45, ease: EASE, delay: delay ?? 0 }}
+    >
+      {/* Keeps the line from showing through a dimmed circle */}
+      <span aria-hidden className="absolute rounded-full bg-card" style={{ left: (PITCH - DOT) / 2, top: 0, width: DOT, height: DOT }} />
+      <button
+        type="button" data-day={day.n} onClick={() => onOpen(day.n)} draggable={false}
+        onPointerEnter={(e) => { if (e.pointerType === "mouse") onHover(day.n) }} onPointerLeave={() => onHover(null)} aria-current={isOpen ? "true" : undefined}
+        aria-label={`Day ${day.n}, ${day.title}, ${STATUS_TEXT[day.status]}`}
+        className={cn("group relative flex w-full flex-col items-center outline-none transition-opacity duration-300", dim && "opacity-25")}
+      >
+        <span
+          className={cn("grid place-items-center rounded-full border-[1.5px] ring-ring ring-offset-2 ring-offset-card transition-transform duration-300 ease-out group-focus-visible:ring-2 motion-safe:group-hover:scale-110 motion-safe:group-active:scale-95", near && "scale-110", faded && "border-dashed")}
+          style={{
+            width: DOT, height: DOT,
+            ...(isToday && !done ? { background: "var(--primary)", borderColor: "var(--primary)", color: "var(--primary-foreground)" }
+              : done ? { background: tint("var(--success)", 14), borderColor: "var(--success)", color: "var(--success)" }
+              : faded ? { background: "var(--card)", borderColor: "var(--border)", color: "var(--muted-foreground)" }
+              : { background: tint(colour, 10), borderColor: tint(colour, 45), color: colour }),
+          }}
+        >
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+        <span className={cn("mt-3.5 text-[11px] tabular-nums", isToday ? "font-semibold text-primary" : "text-muted-foreground")}>
+          {/* Hovering swaps the number for the date */}
+          <span className="hidden group-hover:inline">{shortDate(day.date)}</span>
+          <span className="group-hover:hidden">{isToday ? "Today" : `Day ${day.n}`}</span>{day.score != null ? `, ${day.score}%` : day.status === "partly" && ", part done"}
+        </span>
+        <span className={cn("mt-0.5 line-clamp-2 px-2 text-center text-xs leading-snug transition-colors",
+          isOpen ? "font-semibold text-foreground" : faded ? "text-muted-foreground" : "text-soft-foreground group-hover:text-foreground")}>
+          {day.title}
+        </span>
+      </button>
+    </motion.li>
+  )
 })
-
-/** A day that just got finished. */
-function Burst() {
-  return (
-    <span aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center">
-      <motion.span className="absolute h-10 w-10 rounded-full border-2 border-success"
-                   initial={{ scale: 1, opacity: 0.9 }} animate={{ scale: 2.1, opacity: 0 }}
-                   transition={{ duration: 0.7, ease: "easeOut" }} />
-      {SPARKS.map((s, i) => (
-        <motion.span key={i} className={cn("absolute h-1.5 w-1.5 rounded-full", s.colour)}
-                     initial={{ x: 0, y: 0, opacity: 1 }} animate={{ x: s.x, y: s.y, opacity: 0, scale: 0.4 }}
-                     transition={{ duration: 0.8, ease: "easeOut" }} />
-      ))}
-    </span>
-  )
-}
-
-function Stop({ day, isToday, wave }: { day: PathDayShort; isToday: boolean; wave: boolean }) {
-  const reduced = useReducedMotion()
-  const before = useRef(day.status)
-  const [burst, setBurst] = useState(false)
-  useEffect(() => {
-    const now = day.status === "done" && before.current !== "done"
-    before.current = day.status
-    setBurst(now)
-  }, [day.status])
-
-  return (
-    <>
-    {burst && !reduced && <Burst />}
-    <span className={cn(
-      // bg-card under the tint: the road must not show through
-      "relative grid h-10 w-10 place-items-center rounded-full border-2 bg-card font-mono text-xs font-semibold tabular-nums transition-shadow",
-      day.status === "done" ? "border-success text-success"
-        : isToday ? "border-primary bg-primary text-primary-foreground"
-        : day.status === "partly" ? "border-dashed border-success text-success"
-        : day.status === "open" ? "border-warning text-warning"
-        : day.status === "moved" || day.status === "skipped" ? "border-dashed border-border text-muted-foreground"
-        : day.again ? "border-coding text-coding"
-        : "border-border text-soft-foreground group-hover:border-primary/50",
-    )}>
-      {day.status === "done" ? (
-        <motion.span initial={burst && !reduced ? { scale: 0, rotate: -60 } : false} animate={{ scale: 1, rotate: 0 }}
-                     key={burst ? "new" : "old"} transition={{ type: "spring", stiffness: 420, damping: 12 }}>
-          <Check className="h-4 w-4" />
-        </motion.span>
-      )
-        : day.status === "moved" ? <CornerDownRight className="h-4 w-4" />
-        : day.type === "test" || day.type === "goal" ? (
-          <motion.span className="origin-bottom-left" animate={wave ? { rotate: [0, 14, -6, 10, 0] } : { rotate: 0 }}
-                       transition={wave ? { duration: 1.8, repeat: Infinity, repeatDelay: 0.8, ease: "easeInOut" } : undefined}>
-            <Flag className="h-4 w-4" />
-          </motion.span>
-        )
-        : day.type === "mock" ? <Mic className="h-4 w-4" />
-        : day.again || day.type === "review" ? <RotateCcw className="h-4 w-4" />
-        : day.n}
-    </span>
-    </>
-  )
-}

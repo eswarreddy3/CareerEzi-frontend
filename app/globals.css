@@ -40,6 +40,11 @@
   --coding:    #7C3AED;   /* coding, assignments     */
   --streak:    #C2410C;   /* streak, flame           */
   --coral:     #C0502E;   /* brand accent (logo Ezi) */
+  /* Subjects and agents of the daily path, next to the tokens above */
+  --topic-teal:  #0F766E;
+  --topic-pink:  #DB2777;
+  --topic-blue:  #2563EB;
+  --topic-green: #15803D;
 
   --chart-1:                 #4F46E5;
   --chart-2:                 #22C55E;
@@ -95,6 +100,10 @@
   --coding:    #A78BFA;
   --streak:    #FB923C;
   --coral:     #E8825A;
+  --topic-teal:  #2DD4BF;
+  --topic-pink:  #F472B6;
+  --topic-blue:  #60A5FA;
+  --topic-green: #4ADE80;
 
   --chart-1:                 #6366F1;
   --chart-2:                 #4ADE80;
@@ -775,6 +784,7 @@
 
 /* SQL practice diagram: dashes running along a relationship line, from the foreign key to the key it points at. */
 @keyframes sql-flow { to { stroke-dashoffset: -24; } }
-@keyframes road-flow { to { stroke-dashoffset: -14; } }
+/* The daily path: a light runs along the line to today, then waits. */
+@keyframes path-light { from { stroke-dashoffset: 8; } 45%, to { stroke-dashoffset: -101; } }
 .sql-flow { animation: sql-flow 0.9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .sql-flow { animation: none; } }

@@ -1,88 +1,72 @@
 "use client"
 
 /**
- * Saarthi saying one thing at a time, typed out. Tap the orb for the next thing.
+ * What Saarthi has to say about the day, one thing at a time, and below it what she looked at.
  *
- * The lines come from the caller, made from the student's own results; nothing is
- * generated here. With reduced motion the text simply appears.
+ * Log and lines come from the caller, made from the student's own results; nothing is generated here.
  */
 
 import { useEffect, useState } from "react"
-import { motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { Check, ChevronRight } from "lucide-react"
 
+import { EASE } from "@/components/saarthi/agents"
 import { SaarthiOrb, type SaarthiMood } from "@/components/saarthi/orb"
+import { Button } from "@/components/ui/button"
 
-const MS_PER_LETTER = 16
+export interface LogRow { label: string; value: string }
 
-export function CoachSays({ lines, mood, children }: {
-  lines: string[]
-  mood: SaarthiMood
-  children?: React.ReactNode
-}) {
+export function CoachSays({ log, lines, mood }: { log: LogRow[]; lines: string[]; mood: SaarthiMood }) {
   const reduced = useReducedMotion()
   const [at, setAt] = useState(0)
-  const [shown, setShown] = useState(0)
-  const line = lines[at % lines.length] ?? ""
   const all = lines.join("\n")
-
   useEffect(() => { setAt(0) }, [all])
-
-  useEffect(() => {
-    if (reduced) { setShown(line.length); return }
-    setShown(0)
-    const timer = setInterval(() => {
-      setShown((n) => {
-        if (n >= line.length) { clearInterval(timer); return n }
-        return n + 1
-      })
-    }, MS_PER_LETTER)
-    return () => clearInterval(timer)
-  }, [line, reduced])
-
-  const typing = shown < line.length
+  const now = at % Math.max(1, lines.length)
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/12 via-coding/10 to-coral/10 p-4">
-      {/* Slow light behind her. Transform only, and still under reduced motion */}
-      {!reduced && (
-        <motion.span
-          aria-hidden
-          className="pointer-events-none absolute -left-10 -top-16 h-40 w-40 rounded-full bg-primary/25 blur-3xl"
-          animate={{ x: [0, 180, 0], y: [0, 24, 0] }}
-          transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
-        />
-      )}
-      <div className="relative flex items-center gap-3 sm:gap-4">
-        <motion.button
-          type="button"
-          onClick={() => (typing ? setShown(line.length) : setAt((n) => (n + 1) % lines.length))}
-          whileTap={reduced ? undefined : { scale: 0.9 }}
-          whileHover={reduced ? undefined : { scale: 1.06 }}
-          aria-label={lines.length > 1 ? "Saarthi: say the next thing" : "Saarthi"}
-          className="shrink-0 rounded-full"
-        >
-          <SaarthiOrb mood={typing && mood === "idle" ? "speaking" : mood} size={64} />
-        </motion.button>
-        <div className="min-w-0 flex-1">
-          {/* The full line holds the height, so nothing jumps while it is typed */}
-          <p className="relative text-sm leading-relaxed sm:text-base">
-            <span className="sr-only" aria-live="polite">{line}</span>
-            <span aria-hidden className="invisible">{line}</span>
-            <span aria-hidden className="absolute inset-0">
-              {line.slice(0, shown)}
-              {typing && <span className="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-primary" />}
-            </span>
-          </p>
-          {lines.length > 1 && (
-            <div className="mt-2 flex gap-1" aria-hidden>
-              {lines.map((_, i) => (
-                <span key={i} className={`h-1 rounded-full transition-all duration-300 ${i === at % lines.length ? "w-5 bg-primary" : "w-1.5 bg-primary/30"}`} />
-              ))}
-            </div>
-          )}
-          {children}
+    <div>
+      <div className="flex items-center gap-3 sm:gap-4">
+        <button type="button" disabled={lines.length < 2} onClick={() => setAt(now + 1)} aria-label="Saarthi: say the next thing"
+                className="shrink-0 rounded-full transition-transform duration-300 ease-out enabled:motion-safe:hover:scale-105 enabled:motion-safe:active:scale-95">
+          <SaarthiOrb mood={mood} size={56} />
+        </button>
+        {/* All lines share one cell, so the tallest holds the height and nothing jumps */}
+        <div className="grid min-w-0 flex-1 items-center" aria-live="polite">
+          {lines.map((line) => (
+            <span key={line} aria-hidden className="invisible col-start-1 row-start-1 text-sm leading-relaxed sm:text-[15px]">{line}</span>
+          ))}
+          <AnimatePresence mode="wait" initial={!reduced}>
+            <motion.p
+              key={lines[now]} className="col-start-1 row-start-1 text-sm leading-relaxed sm:text-[15px]"
+              initial={{ opacity: 0, y: reduced ? 0 : 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: reduced ? 0 : -8 }}
+              transition={{ duration: 0.25, ease: EASE }}
+            >
+              {lines[now]}
+            </motion.p>
+          </AnimatePresence>
         </div>
+        {lines.length > 1 && (
+          <Button type="button" variant="ghost" size="sm" className="shrink-0 rounded-full px-2.5 text-xs text-soft-foreground"
+                  aria-label={`Next message, ${now + 1} of ${lines.length}`} onClick={() => setAt(now + 1)}>
+            <span className="tabular-nums">{now + 1}/{lines.length}</span><ChevronRight className="ml-0.5 h-4 w-4" />
+          </Button>
+        )}
       </div>
+
+      {log.length > 0 && (
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
+          {log.map((row, i) => (
+            <motion.li
+              key={row.label} className="flex min-w-0 items-start gap-1.5"
+              initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: EASE, delay: 0.15 + i * 0.09 }}
+            >
+              <Check aria-hidden className="mt-px h-3.5 w-3.5 shrink-0 text-success" strokeWidth={2.5} />
+              <span className="min-w-0"><span className="text-soft-foreground">{row.label}:</span> <span className="font-medium">{row.value}</span></span>
+            </motion.li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
