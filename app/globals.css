@@ -775,5 +775,6 @@
 
 /* SQL practice diagram: dashes running along a relationship line, from the foreign key to the key it points at. */
 @keyframes sql-flow { to { stroke-dashoffset: -24; } }
+@keyframes road-flow { to { stroke-dashoffset: -14; } }
 .sql-flow { animation: sql-flow 0.9s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .sql-flow { animation: none; } }
