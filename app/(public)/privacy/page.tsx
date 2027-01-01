@@ -64,7 +64,8 @@ export default function PrivacyPolicyPage() {
         <li>Points, streaks, level, leaderboard rank and active-time statistics.</li>
         <li>
           AI features (&quot;Saarthi&quot;): job descriptions you paste into the resume ATS check, the requirements AI Job Assist reads from job postings, cover letters and messages it drafts for you, mock-interview transcripts (and code you type in a coding question), the resume facts you choose to give the mock interviewer (projects, skills, experience — never your contact details), interview reports and scores, and
-          personalised study plans (including a company and date you choose to prepare for, your study-reminder
+          personalised study plans (including a company, job role or skill and the date you choose to prepare for,
+          your answers and results in level checks, your study-reminder
           settings and the hour you usually study, worked out from your own activity), together with usage records
           (feature used, time, token count).
         </li>

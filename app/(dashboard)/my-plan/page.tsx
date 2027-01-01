@@ -23,6 +23,7 @@ import { ReadinessRing, bandTone } from "@/components/saarthi/readiness-ring"
 import { PlanItemRow } from "@/components/saarthi/plan-item"
 import { TopicGuideSheet } from "@/components/saarthi/topic-guide-sheet"
 import { TargetCard } from "@/components/saarthi/target-card"
+import { DailyPath } from "@/components/saarthi/daily-path"
 import { ReminderCard } from "@/components/saarthi/reminder-card"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -242,13 +243,23 @@ export default function MyPlanPage() {
         onPlan={(p) => { setPlan(p); setCelebrated(false) }}
       />
 
+      {/* key: another target or date is another path, so start again at its today */}
+      {plan.target && !plan.target.missing && plan.target.phase !== "passed" && (
+        <DailyPath
+          key={`${plan.target.goal_id ?? plan.target.company_slug ?? plan.target.drive_id}-${plan.target.date}`}
+          targetName={plan.target.name}
+        />
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-3">
       {/* ── The plan ──────────────────────────────────────────────────────── */}
       <GlassCard className={cn("p-5", plan.reminders ? "lg:col-span-2" : "lg:col-span-3")}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 font-semibold">
             <Target className="h-4 w-4 text-primary" />
-            {plan.plan_mode === "daily" ? "Today" : "This week"}
+            {plan.path_today
+              ? plan.plan_mode === "daily" ? "Also today" : "Also this week"
+              : plan.plan_mode === "daily" ? "Today" : "This week"}
           </h2>
           <div className="flex items-center gap-2">
             <span className="font-mono text-xs tabular-nums text-muted-foreground">

@@ -110,7 +110,8 @@ export interface TopicGuide {
 export type TargetPhase = "build" | "sharpen" | "final" | "today" | "passed"
 
 export interface TargetRound {
-  key: "aptitude" | "coding" | "technical" | "hr" | "gd"
+  /** aptitude, coding, technical, hr, gd, or a course id for a role or skill */
+  key: string
   label: string
   /** 0-100, null when we can't measure it here (no practice bank / no mock pack). */
   readiness: number | null
@@ -120,8 +121,10 @@ export interface TargetRound {
 }
 
 export interface PlanTarget {
-  kind: "drive" | "company"
-  /** The drive or company no longer exists. */
+  /** role and skill: something to learn by a date, with its courses in `rounds`. */
+  kind: "drive" | "company" | "role" | "skill"
+  goal_id?: string
+  /** The drive, company or goal no longer exists. */
   missing?: boolean
   name: string | null
   role?: string | null
@@ -146,11 +149,103 @@ export interface TargetOptions {
   }[]
   companies: { slug: string; name: string; logo_letter: string; logo_color: string }[]
   max_date: string
+  roles: GoalOption[]
+  skills: GoalOption[]
+}
+
+/** A job role or skill to learn (services/ai/coach/goals.py). */
+export interface GoalOption {
+  id: string
+  name: string
+  /** What it is made of: course titles. */
+  covers: string[]
+  /** Days every topic takes, by study minutes a day ("30", "45", "60"). */
+  days: Record<string, number>
+  /** Are there questions for a level check? */
+  check: boolean
 }
 
 export type TargetChoice =
-  | { kind: "drive"; drive_id: number }
-  | { kind: "company"; slug: string; date: string; role?: string }
+  | { kind: "drive"; drive_id: number; minutes?: number }
+  | { kind: "company"; slug: string; date: string; role?: string; minutes?: number }
+  | { kind: "role" | "skill"; id: string; days: number; minutes?: number }
+
+// ─── The daily path to the target (services/ai/coach/path.py) ────────────────
+/** Study time a day the backend accepts. */
+export const PATH_MINUTES = [30, 45, 60] as const
+
+export interface PathStep {
+  kind: "learn" | "fix" | "practise" | "revise" | "interview" | "warmup" | "check"
+  label: string
+  detail: string
+  /** Null when the step opens a topic guide or the level check instead. */
+  link: string | null
+  guide?: string
+  minutes: number
+  progress: number
+  target: number
+  done: boolean
+}
+
+export interface PathDayShort {
+  n: number
+  date: string
+  /** The last day: test for a company, goal for a role or skill. */
+  type: "topic" | "review" | "mock" | "test" | "goal"
+  title: string
+  area: string
+  /** Past days: open = a missed mock interview, moved = its topic is on a later day now. */
+  status: "done" | "today" | "upcoming" | "open" | "moved" | "skipped"
+  /** The topic is back after a low score. */
+  again: boolean
+  /** Percent right at the first try; null without enough answers. */
+  score: number | null
+  /** Once practice is done: what the score means for the path. */
+  verdict: "strong" | "ok" | "again" | null
+}
+
+export interface PathDay extends PathDayShort {
+  minutes: number
+  steps: PathStep[]
+}
+
+/** Today's day in the plan payload. `daily_minutes` is the study time the student chose. */
+export type PathToday = PathDay & { total: number; daily_minutes: number }
+
+/** A finished level check (services/ai/coach/level_check.py). Topics with both right are skipped. */
+export interface LevelResult {
+  score: number
+  areas: { key: string; label: string; right: number; total: number; score: number }[]
+  topics: { key: string; label: string; right: number; total: number }[]
+  taken_at: string
+}
+
+export interface LevelCheck {
+  id: number
+  minutes: number
+  questions: {
+    n: number; area: string; topic: string; question: string; image_url: string | null
+    options: { key: string; text: string }[]
+  }[]
+}
+
+export interface StudyPath {
+  goal: PlanTarget["kind"]
+  check: { available: boolean; last: LevelResult | null; before: LevelResult | null }
+  today: number
+  total: number
+  minutes: number
+  done: number
+  /** Past days that aren't finished. */
+  catch_up: number[]
+  left_out: number
+  known: number
+  /** What changed this morning, from how the days before went. */
+  note: { moved: string[]; again: string[]; known: number; dropped: number } | null
+  days: PathDayShort[]
+  /** The day asked for, else today. */
+  day: PathDay
+}
 
 // ─── Study-time reminders (services/ai/coach/reminders.py) ───────────────────
 export interface ReminderSettings {
@@ -193,6 +288,8 @@ export interface StudyPlan {
   insights?: PlanInsights
   highlights?: PlanHighlights
   target?: PlanTarget | null
+  /** Today on the daily path; null without a live target. */
+  path_today?: PathToday | null
   reminders?: ReminderSettings
   quota?: { used: number; limit: number; remaining: number | null; resets_at: string }
 }
@@ -224,7 +321,7 @@ export async function fetchTargetOptions(): Promise<TargetOptions> {
   return data
 }
 
-/** Aim the plan at a drive or company + date. Rebuilds the plan (free, no quota). */
+/** Aim the plan at a drive, a company + date, or a role or skill. Rebuilds the plan (free, no quota). */
 export async function setTarget(choice: TargetChoice): Promise<StudyPlan> {
   const { data } = await api.put("/ai/coach/target", choice)
   return data
@@ -232,6 +329,36 @@ export async function setTarget(choice: TargetChoice): Promise<StudyPlan> {
 
 export async function clearTarget(): Promise<StudyPlan> {
   const { data } = await api.delete("/ai/coach/target")
+  return data
+}
+
+/** Null without a live target. `day` opens another day than today. */
+export async function fetchPath(day?: number | null): Promise<StudyPath | null> {
+  const { data } = await api.get("/ai/coach/path", day ? { params: { day } } : undefined)
+  return data.path
+}
+
+export async function setPathMinutes(minutes: number): Promise<StudyPath | null> {
+  const { data } = await api.patch("/ai/coach/path", { minutes })
+  return data.path
+}
+
+export async function markPathGuideRead(day: number): Promise<StudyPath | null> {
+  const { data } = await api.post(`/ai/coach/path/${day}/read`)
+  return data.path
+}
+
+/** The questions, without answers. An unfinished check of today comes back again. */
+export async function startLevelCheck(): Promise<LevelCheck> {
+  const { data } = await api.post("/ai/coach/level-check")
+  return data
+}
+
+/** Question number -> option, null for "I don't know". */
+export async function submitLevelCheck(
+  id: number, answers: Record<number, string | null>,
+): Promise<{ result: LevelResult; path: StudyPath | null }> {
+  const { data } = await api.post(`/ai/coach/level-check/${id}`, { answers })
   return data
 }
 

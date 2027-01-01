@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react"
 import {
   Upload, Trash2, ChevronDown, ChevronRight, Download,
   CheckCircle2, AlertCircle, SkipForward, X, Search,
-  Brain, Loader2, RefreshCw,
+  Brain, Loader2, RefreshCw, Eye, EyeOff,
 } from "lucide-react"
 import { toast } from "sonner"
 import { motion, AnimatePresence } from "framer-motion"
@@ -38,12 +38,14 @@ interface AptitudeQuestion {
   option_c: string
   option_d: string
   option_e?: string | null
+  image_url?: string | null
   correct_option: string
   correct_answer: string
   explanation: string | null
   difficulty: "Easy" | "Medium" | "Hard"
   points: number
   tag: string | null
+  is_active: boolean
 }
 
 interface TopicSummary {
@@ -158,7 +160,7 @@ function UploadModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: (
                 <p className="font-medium text-foreground">Required columns:</p>
                 <p className="font-mono text-[11px]">topic, question, option_a, option_b, option_c, option_d, correct_option, correct_answer</p>
                 <p className="font-medium text-foreground mt-2">Optional columns:</p>
-                <p className="font-mono text-[11px]">sub_topic, option_e, explanation, difficulty, points, tag</p>
+                <p className="font-mono text-[11px]">sub_topic, option_e, explanation, difficulty, points, tag, image_url</p>
               </div>
 
               <div className="flex gap-2 justify-between">
@@ -235,6 +237,10 @@ export default function AptitudeAdminPage() {
   const [expandedTopics, setExpandedTopics] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState("")
   const [diffFilter, setDiffFilter] = useState("all")
+  const [subFilter, setSubFilter] = useState("all")
+  const [shownFilter, setShownFilter] = useState<"all" | "shown" | "hidden">("all")
+  const [visibilityTarget, setVisibilityTarget] = useState<{ ids: number[]; isActive: boolean } | null>(null)
+  const [savingVisibility, setSavingVisibility] = useState(false)
   const [showUpload, setShowUpload] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<{ type: "question" | "topic"; id?: number; topic?: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
@@ -285,6 +291,22 @@ export default function AptitudeAdminPage() {
     }
   }
 
+  const changeVisibility = async (ids: number[], isActive: boolean) => {
+    setSavingVisibility(true)
+    try {
+      await api.post("/super-admin/aptitude/questions/visibility", { ids, is_active: isActive })
+      const changed = new Set(ids)
+      setQuestions(prev => prev.map(q => changed.has(q.id) ? { ...q, is_active: isActive } : q))
+      const what = ids.length === 1 ? "Question" : `${ids.length} questions`
+      toast.success(isActive ? `${what} shown to students again` : `${what} hidden from students`)
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error ?? "Failed to update")
+    } finally {
+      setSavingVisibility(false)
+      setVisibilityTarget(null)
+    }
+  }
+
   const handleDeleteTopic = async () => {
     if (!deleteTarget || deleteTarget.type !== "topic") return
     setDeleting(true)
@@ -305,7 +327,9 @@ export default function AptitudeAdminPage() {
   const filteredQuestions = questions.filter(q => {
     const matchSearch = !search || q.question.toLowerCase().includes(search.toLowerCase())
     const matchDiff = diffFilter === "all" || q.difficulty === diffFilter
-    return matchSearch && matchDiff
+    const matchSub = subFilter === "all" || q.sub_topic === subFilter
+    const matchShown = shownFilter === "all" || q.is_active === (shownFilter === "shown")
+    return matchSearch && matchDiff && matchSub && matchShown
   })
 
   const groupedByTopic = topics.reduce<Record<string, AptitudeQuestion[]>>((acc, t) => {
@@ -315,6 +339,13 @@ export default function AptitudeAdminPage() {
 
   const visibleTopics = topics.filter(t => groupedByTopic[t.topic]?.length > 0)
   const totalQuestions = topics.reduce((s, t) => s + t.count, 0)
+  const hiddenCount = questions.filter(q => !q.is_active).length
+  const subTopics = [...new Set(questions.map(q => q.sub_topic).filter((s): s is string => !!s))].sort()
+
+  // "Hide all" / "Show all" only once the list is narrowed down, never for the whole bank
+  const narrowed = !!search || subFilter !== "all" || diffFilter !== "all" || shownFilter !== "all"
+  const toHide = narrowed ? filteredQuestions.filter(q => q.is_active).map(q => q.id) : []
+  const toShow = narrowed ? filteredQuestions.filter(q => !q.is_active).map(q => q.id) : []
 
   return (
     <div className="space-y-6">
@@ -324,6 +355,7 @@ export default function AptitudeAdminPage() {
           <h1 className="text-2xl font-bold text-foreground font-serif">Aptitude Questions</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
             {totalQuestions} questions across {topics.length} topics
+            {hiddenCount > 0 && ` · ${hiddenCount} hidden from students`}
           </p>
         </div>
         <div className="flex gap-2">
@@ -343,8 +375,8 @@ export default function AptitudeAdminPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-3">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-wrap gap-3">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             placeholder="Search questions..."
@@ -364,6 +396,37 @@ export default function AptitudeAdminPage() {
             <SelectItem value="Hard">Hard</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={subFilter} onValueChange={setSubFilter}>
+          <SelectTrigger className="w-52" aria-label="Sub-topic">
+            <SelectValue placeholder="Sub-topic" />
+          </SelectTrigger>
+          <SelectContent className="max-h-80">
+            <SelectItem value="all">All sub-topics</SelectItem>
+            {subTopics.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={shownFilter} onValueChange={v => setShownFilter(v as typeof shownFilter)}>
+          <SelectTrigger className="w-40" aria-label="Shown or hidden">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Shown and hidden</SelectItem>
+            <SelectItem value="shown">Shown only</SelectItem>
+            <SelectItem value="hidden">Hidden only</SelectItem>
+          </SelectContent>
+        </Select>
+        {toHide.length > 0 && (
+          <Button variant="outline" onClick={() => setVisibilityTarget({ ids: toHide, isActive: false })}>
+            <EyeOff className="h-4 w-4 mr-1.5" />
+            Hide all {toHide.length}
+          </Button>
+        )}
+        {toShow.length > 0 && (
+          <Button variant="outline" onClick={() => setVisibilityTarget({ ids: toShow, isActive: true })}>
+            <Eye className="h-4 w-4 mr-1.5" />
+            Show all {toShow.length}
+          </Button>
+        )}
       </div>
 
       {/* Content */}
@@ -438,7 +501,7 @@ export default function AptitudeAdminPage() {
                               <th className="text-center px-3 py-2.5 text-xs font-medium text-muted-foreground w-24">Difficulty</th>
                               <th className="text-center px-3 py-2.5 text-xs font-medium text-muted-foreground w-16">Points</th>
                               <th className="text-center px-3 py-2.5 text-xs font-medium text-muted-foreground w-12">Ans</th>
-                              <th className="w-10" />
+                              <th className="w-20" />
                             </tr>
                           </thead>
                           <tbody>
@@ -451,7 +514,17 @@ export default function AptitudeAdminPage() {
                                 )}
                               >
                                 <td className="px-5 py-3 text-foreground text-sm max-w-xs">
-                                  <p className="line-clamp-2">{q.question}</p>
+                                  <p className={cn("line-clamp-2", !q.is_active && "text-muted-foreground")}>{q.question}</p>
+                                  {q.image_url && (
+                                    <a href={q.image_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs text-primary hover:underline">
+                                      Open the figure
+                                    </a>
+                                  )}
+                                  {!q.is_active && (
+                                    <span className="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                      <EyeOff className="h-3 w-3" /> Hidden from students
+                                    </span>
+                                  )}
                                 </td>
                                 <td className="px-3 py-3 text-xs text-muted-foreground">
                                   {q.sub_topic || "—"}
@@ -467,7 +540,18 @@ export default function AptitudeAdminPage() {
                                 <td className="px-3 py-3 text-center">
                                   <span className="text-xs font-bold text-primary">{q.correct_option}</span>
                                 </td>
-                                <td className="px-3 py-3 text-center">
+                                <td className="px-3 py-3 text-center whitespace-nowrap">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                                    title={q.is_active ? "Hide from students" : "Show to students"}
+                                    aria-label={q.is_active ? "Hide from students" : "Show to students"}
+                                    disabled={savingVisibility}
+                                    onClick={() => changeVisibility([q.id], !q.is_active)}
+                                  >
+                                    {q.is_active ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                  </Button>
                                   <Button
                                     variant="ghost"
                                     size="icon"
@@ -500,6 +584,31 @@ export default function AptitudeAdminPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* Hide / show confirmation (several at once) */}
+      <AlertDialog open={!!visibilityTarget} onOpenChange={open => !open && setVisibilityTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {visibilityTarget?.isActive ? "Show" : "Hide"} {visibilityTarget?.ids.length} question{visibilityTarget?.ids.length === 1 ? "" : "s"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {visibilityTarget?.isActive
+                ? "Students will see them in practice again."
+                : "Students won't see them in practice any more. Their past answers and points stay, and you can show the questions again at any time."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => visibilityTarget && changeVisibility(visibilityTarget.ids, visibilityTarget.isActive)}
+              disabled={savingVisibility}
+            >
+              {visibilityTarget?.isActive ? "Show" : "Hide"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete confirmation */}
       <AlertDialog open={!!deleteTarget} onOpenChange={open => !open && setDeleteTarget(null)}>

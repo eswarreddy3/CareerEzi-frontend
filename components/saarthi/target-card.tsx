@@ -17,11 +17,12 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 import {
-  Building2, CalendarDays, Crosshair, ExternalLink, Loader2, Pencil, X,
+  BriefcaseBusiness, Building2, CalendarDays, Crosshair, ExternalLink, GraduationCap, Loader2, Pencil, X,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import { GlassCard } from "@/components/glass-card"
+import { GoalPicker } from "@/components/saarthi/goal-picker"
 import { Button } from "@/components/ui/button"
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -34,9 +35,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-  clearTarget, fetchTargetOptions, setTarget,
+  clearTarget, fetchTargetOptions, PATH_MINUTES, setTarget,
   type PlanTarget, type StudyPlan, type TargetChoice, type TargetOptions, type TargetPhase,
 } from "@/lib/ai"
+import { usePlanStore } from "@/store/planStore"
 import { cn } from "@/lib/utils"
 
 const PHASE_CHIP: Record<TargetPhase, string> = {
@@ -54,6 +56,17 @@ const PHASE_NAME: Record<TargetPhase, string> = {
   today: "Today",
   passed: "Passed",
 }
+
+/** The same phases for a role or skill: there is no test to sharpen for. */
+const GOAL_PHASE_NAME: Record<TargetPhase, string> = {
+  build: "Learning",
+  sharpen: "Going further",
+  final: "Last week",
+  today: "Goal day",
+  passed: "Ended",
+}
+
+const KIND_ICON = { drive: Building2, company: Building2, role: BriefcaseBusiness, skill: GraduationCap }
 
 function formatDate(iso?: string) {
   if (!iso) return ""
@@ -94,13 +107,13 @@ export function TargetCard({
             <Crosshair className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="font-semibold">Preparing for a company?</h2>
+            <h2 className="font-semibold">What is your goal?</h2>
             <p className="text-sm text-soft-foreground">
-              Pick a campus drive or a company and its test date. Saarthi works backwards
-              from that day — round by round, paced to the days you have.
+              A campus drive, a company, a job role or a skill. Saarthi gives you one topic
+              to study each day until you get there.
             </p>
           </div>
-          <Button onClick={() => setOpen(true)}>Set a target</Button>
+          <Button onClick={() => setOpen(true)}>Set a goal</Button>
         </GlassCard>
         <TargetDialog open={open} onClose={() => setOpen(false)} onPlan={onPlan} />
       </>
@@ -134,6 +147,8 @@ export function TargetCard({
   // ── Active target ────────────────────────────────────────────────────────
   const days = target.days_left ?? 0
   const rounds = target.rounds ?? []
+  const learning = target.kind === "role" || target.kind === "skill"
+  const KindIcon = KIND_ICON[target.kind]
 
   return (
     <>
@@ -153,7 +168,7 @@ export function TargetCard({
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 font-semibold">
-                <Building2 className="h-4 w-4 shrink-0 text-primary" />
+                <KindIcon className="h-4 w-4 shrink-0 text-primary" />
                 <span className="truncate">{target.name}</span>
               </div>
               {target.role && <div className="truncate text-xs text-soft-foreground">{target.role}</div>}
@@ -166,17 +181,17 @@ export function TargetCard({
           {/* Rounds */}
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className={cn("chip", PHASE_CHIP[target.phase])}>{PHASE_NAME[target.phase]}</span>
+              <span className={cn("chip", PHASE_CHIP[target.phase])}>{(learning ? GOAL_PHASE_NAME : PHASE_NAME)[target.phase]}</span>
               {target.readiness != null && (
                 <span className="text-xs text-muted-foreground">
-                  Ready for {target.name}:{" "}
+                  {learning ? "Learned so far" : `Ready for ${target.name}`}:{" "}
                   <span className="font-mono font-semibold tabular-nums text-foreground">{target.readiness}</span>/100
                 </span>
               )}
             </div>
             <p className="mt-1.5 text-sm text-soft-foreground">{target.phase_label}</p>
 
-            <div className="mt-3 space-y-2.5">
+            <div className={cn("mt-3 grid gap-x-6 gap-y-2.5", rounds.length > 4 && "sm:grid-cols-2")}>
               {rounds.map((r) => (
                 <div key={r.key}>
                   <div className="flex items-baseline justify-between gap-2">
@@ -237,6 +252,8 @@ export function TargetCard({
 
 // ── Picker ──────────────────────────────────────────────────────────────────
 
+type TabKey = "drive" | "company" | "role" | "skill"
+
 const companySchema = z.object({
   slug: z.string().min(1, "Pick a company"),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date of the test or drive"),
@@ -259,7 +276,12 @@ function TargetDialog({
 }) {
   const [options, setOptions] = useState<TargetOptions | null>(null)
   const [saving, setSaving] = useState(false)
-  const [tab, setTab] = useState<"drive" | "company">("drive")
+  const [tab, setTab] = useState<TabKey>("drive")
+  // What the student picks here, else what they study now
+  const current = usePlanStore((s) => s.plan?.path_today?.daily_minutes)
+  const currentKind = usePlanStore((s) => s.plan?.target?.kind)
+  const [picked, setMinutes] = useState<number | null>(null)
+  const minutes = picked ?? current ?? 45
 
   const form = useForm<CompanyForm>({
     resolver: zodResolver(companySchema),
@@ -271,16 +293,16 @@ function TargetDialog({
     fetchTargetOptions()
       .then((o) => {
         setOptions(o)
-        if (!o.drives.length) setTab("company")
+        setTab(currentKind && (currentKind !== "drive" || o.drives.length) ? currentKind : o.drives.length ? "drive" : "role")
       })
-      .catch(() => toast.error("Could not load drives and companies"))
-  }, [open, options])
+      .catch(() => toast.error("Could not load your options"))
+  }, [open, options, currentKind])
 
   async function choose(choice: TargetChoice) {
     setSaving(true)
     try {
-      onPlan(await setTarget(choice))
-      toast.success("Target set — your plan now works back from that date")
+      onPlan(await setTarget({ ...choice, minutes }))
+      toast.success("Your daily path is ready")
       onClose()
     } catch (e) {
       toast.error(errorMessage(e, "Could not set that target"))
@@ -296,8 +318,7 @@ function TargetDialog({
         <DialogHeader>
           <DialogTitle>What are you preparing for?</DialogTitle>
           <DialogDescription>
-            Saarthi plans backwards from the date — what each round tests, and how much
-            to do each day to be ready in time.
+            Choose a goal and Saarthi gives you one topic to study each day.
           </DialogDescription>
         </DialogHeader>
 
@@ -307,16 +328,37 @@ function TargetDialog({
             <Skeleton className="h-24 w-full" />
           </div>
         ) : (
-          <Tabs value={tab} onValueChange={(v) => setTab(v as "drive" | "company")}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="drive">Campus drive</TabsTrigger>
-              <TabsTrigger value="company">A company</TabsTrigger>
+          <>
+          <div className="space-y-1.5">
+            <Label id="target-minutes">How long can you study each day?</Label>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-labelledby="target-minutes">
+              {PATH_MINUTES.map((m) => (
+                <Button key={m} type="button" size="sm" variant={minutes === m ? "default" : "outline"}
+                        aria-pressed={minutes === m} onClick={() => setMinutes(m)}>
+                  {m} min
+                </Button>
+              ))}
+            </div>
+          </div>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger value="drive">Drive</TabsTrigger>
+              <TabsTrigger value="company">Company</TabsTrigger>
+              <TabsTrigger value="role">Job role</TabsTrigger>
+              <TabsTrigger value="skill">Skill</TabsTrigger>
             </TabsList>
+
+            {(["role", "skill"] as const).map((kind) => (
+              <TabsContent key={kind} value={kind} className="mt-3">
+                <GoalPicker kind={kind} goals={kind === "role" ? options.roles : options.skills}
+                            minutes={minutes} saving={saving} onChoose={choose} />
+              </TabsContent>
+            ))}
 
             <TabsContent value="drive" className="mt-3 space-y-2">
               {!options.drives.length && (
                 <p className="rounded-lg border border-border bg-card/60 p-4 text-sm text-soft-foreground">
-                  No upcoming drives at your college right now. Pick a company and the date of its test instead.
+                  No upcoming drives at your college right now. Pick a company, a job role or a skill instead.
                 </p>
               )}
               {options.drives.map((d) => (
@@ -388,6 +430,7 @@ function TargetDialog({
               </form>
             </TabsContent>
           </Tabs>
+          </>
         )}
       </DialogContent>
     </Dialog>

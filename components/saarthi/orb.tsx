@@ -163,6 +163,7 @@ export function SaarthiOrb({
           {mood === "listening" && !still && (
             <motion.circle
               cx="50" cy="50" fill="none" stroke={m.glow} strokeWidth="1.4"
+              initial={{ r: 34 }}
               animate={{ r: [34, 46], opacity: [0.65, 0] }}
               transition={{ duration: 1.5, repeat: Infinity, ease: "easeOut" }}
             />
@@ -211,6 +212,7 @@ export function SaarthiOrb({
           {mood === "speaking" && !still && (
             <motion.ellipse
               cx="50" cy="64" rx="7" fill="var(--foreground)" opacity="0.55"
+              initial={{ ry: 1.4 }}
               animate={{ ry: [1.4, 4.6, 2.2, 5.2, 1.6] }}
               transition={{ duration: 0.72, repeat: Infinity, ease: "easeInOut" }}
             />

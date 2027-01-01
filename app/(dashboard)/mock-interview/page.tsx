@@ -155,10 +155,11 @@ function MockInterviewSetup() {
   }, [])
 
   // Saarthi's plan links here as ?round=hr|technical|group_discussion&company=<slug>
-  // for a student preparing for that company. Applied once options arrive, and
+  // for a student preparing for that company, or &role=<name> for a job role. Applied once options arrive, and
   // only with values the options actually offer.
   const roundParam = params.get("round")
   const companyParam = params.get("company")
+  const roleParam = params.get("role")
   const appliedParams = useRef(false)
   useEffect(() => {
     if (!options || appliedParams.current || jobParam) return
@@ -169,8 +170,12 @@ function MockInterviewSetup() {
     if (companyParam && options.tracks.company.some((c) => c.ref === companyParam)) {
       setTrack("company")
       setTrackRef(companyParam)
+    } else if (roleParam) {
+      setTrack("skill")
+      setTrackRef(options.tracks.skill.find((s) => s.label.toLowerCase() === roleParam.toLowerCase())?.ref
+        ?? CUSTOM_PREFIX + roleParam.slice(0, 60))
     }
-  }, [options, roundParam, companyParam, jobParam])
+  }, [options, roundParam, companyParam, roleParam, jobParam])
 
   useEffect(() => {
     if (!jobParam) { setJob(null); setJobLoading(false); return }

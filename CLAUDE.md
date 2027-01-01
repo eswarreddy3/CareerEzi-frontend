@@ -95,6 +95,7 @@ frontend/
 | /super-admin/reports | super_admin | ✅ Reported posts, comments and people of all colleges (`components/feed/reports.tsx`), and AI answers |
 | /leaderboard | student | ✅ |
 | /profile | student | ✅ |
+| /my-plan | student | ✅ Saarthi's coach page: target, daily path (`components/saarthi/daily-path.tsx`: "Day 6 of 30", one topic a day; `path-route.tsx` draws the days as a road, `coach-says.tsx` types out what changed and why, from rules, never a model call; `goal-picker.tsx` = job roles and skills next to drives and companies, `level-check.tsx` = the quiz whose known topics the path skips), plan, readiness. Its links use `/learn/<course>?lesson=<id>` and `/practice-mcq?view=&topic=&subtopic=&page=` |
 | /career-profile | student | ✅ Single source of portfolio facts (education, projects, experience, skills, achievements, external certs) + photo upload/crop |
 | /resume | student | ✅ |
 | /certificates | student | ✅ Fynity certificates list + download |

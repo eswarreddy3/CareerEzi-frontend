@@ -29,6 +29,7 @@ import {
 } from "lucide-react"
 
 import { SaarthiOrb } from "@/components/saarthi/orb"
+import { PathTodayText } from "@/components/saarthi/daily-path"
 import { PlanItemRow } from "@/components/saarthi/plan-item"
 import { ReadinessRing, bandTone } from "@/components/saarthi/readiness-ring"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -57,6 +58,7 @@ const PLAN_AFFECTING_WRITES = [
   /^\/coding\/submit/,
   /^\/assignments\//,
   /^\/ai\/interview\/[^/]+\/end/,       // mock interview finished
+  /^\/ai\/coach\/path/,                // study time changed, or a guide opened
 ]
 
 const OPEN_KEY = "saarthi:panel"
@@ -155,6 +157,7 @@ export function SaarthiPanel() {
   const narration = plan?.narration
   const progress = plan?.progress
   const nextItem = plan?.items.find((i) => !i.done) ?? null
+  const pathToday = plan?.path_today && plan.path_today.status !== "done" ? plan.path_today : null
   const allDone = !!progress && progress.total > 0 && progress.done === progress.total
   const pct = progress?.total ? Math.round((progress.done / progress.total) * 100) : 0
 
@@ -365,7 +368,23 @@ export function SaarthiPanel() {
                       </div>
                     )}
 
-                    {/* One clear next action */}
+                    {/* One clear next action: today's topic on the way to the
+                        target first, then the plan's next item */}
+                    {pathToday ? (
+                      <Link
+                        href="/my-plan"
+                        onClick={() => setOpen(false)}
+                        className="group flex flex-col gap-2 rounded-xl border border-primary/25 bg-primary/6 p-3.5 transition-colors hover:border-primary/55"
+                      >
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                          Day {pathToday.n} of {pathToday.total}
+                        </span>
+                        <span className="flex items-start gap-2">
+                          <PathTodayText day={pathToday} />
+                          <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </Link>
+                    ) : (
                     <Link
                       href={nextItem?.deep_link ?? "/my-plan"}
                       onClick={() => setOpen(false)}
@@ -394,6 +413,7 @@ export function SaarthiPanel() {
                         )} />
                       </span>
                     </Link>
+                    )}
 
                     {/* ── The plan itself ─────────────────────────────────── */}
                     <div>
@@ -478,7 +498,9 @@ function buildChips(plan: StudyPlan | null) {
   if (tgt?.name && tgt.days_left != null && tgt.phase !== "passed" && !tgt.missing) {
     out.push({
       icon: Crosshair,
-      text: tgt.days_left === 0 ? `${tgt.name} today` : `${tgt.name} in ${tgt.days_left}d`
+      text: tgt.kind === "role" || tgt.kind === "skill" ? `${tgt.name}: ${tgt.days_left}d left`
+        + (tgt.readiness != null ? ` · ${tgt.readiness}% learned` : "")
+        : tgt.days_left === 0 ? `${tgt.name} today` : `${tgt.name} in ${tgt.days_left}d`
         + (tgt.readiness != null ? ` · ${tgt.readiness}% ready` : ""),
       tone: "chip-primary",
     })

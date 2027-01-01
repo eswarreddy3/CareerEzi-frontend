@@ -188,31 +188,44 @@ function PracticeMCQContent() {
     if (v === "programming" || v === "aptitude") setView(v)
   }, [searchParams])
 
+  // The link that was already opened: the topics are fetched again after an
+  // answer, and that must not reload the questions or jump back a page.
+  const openedLink = useRef<string | null>(null)
+
   // Auto-select from URL params. A topic alone opens its subtopic list; a
   // topic the bank doesn't have (renamed, removed) or that is locked is ignored.
   useEffect(() => {
     if (view !== "programming" || loadingTopics || topics.length === 0) return
     const topicParam = searchParams.get("topic")
     const subtopicParam = searchParams.get("subtopic")
+    if (openedLink.current === searchParams.toString()) return
     if (!topicParam || !topics.some((t) => t.topic === topicParam && !t.is_locked)) return
+    openedLink.current = searchParams.toString()
     setSelectedTopic(topicParam)
     setExpandedTopics((prev) => (prev.includes(topicParam) ? prev : [...prev, topicParam]))
-    if (subtopicParam) loadSubtopic(topicParam, subtopicParam)
+    if (subtopicParam) loadSubtopic(topicParam, subtopicParam, Number(searchParams.get("page")) || 1)
   }, [view, loadingTopics, topics, searchParams]) // eslint-disable-line
 
   useEffect(() => {
     if (view !== "aptitude" || loadingAptTopics || aptTopics.length === 0) return
     const topicParam = searchParams.get("topic")
-    if (topicParam && aptTopics.some((t) => t.topic === topicParam && !t.is_locked)) {
-      setSelectedAptTopic(topicParam)
+    const subtopicParam = searchParams.get("subtopic")
+    if (openedLink.current === searchParams.toString()) return
+    const found = aptTopics.find((t) => t.topic === topicParam && !t.is_locked)
+    if (!found) return
+    openedLink.current = searchParams.toString()
+    if (found.subtopics.some((s) => s.name === subtopicParam)) {
+      selectAptSubtopic(found.topic, subtopicParam!, Number(searchParams.get("page")) || 1)
+    } else {
+      setSelectedAptTopic(found.topic)
       setSelectedAptSubtopic(null)
     }
-  }, [view, loadingAptTopics, aptTopics, searchParams])
+  }, [view, loadingAptTopics, aptTopics, searchParams]) // eslint-disable-line
 
-  const loadSubtopic = useCallback((topic: string, subtopic: string) => {
+  const loadSubtopic = useCallback((topic: string, subtopic: string, page = 1) => {
     setSelectedSubtopic({ topic, subtopic })
     setLoadingQuestions(true)
-    setProgPage(1)
+    setProgPage(page)
     setProgStates([])
     api.get(`/mcq/questions?topic=${encodeURIComponent(topic)}&subtopic=${encodeURIComponent(subtopic)}`)
       .then((res) => {
@@ -303,7 +316,7 @@ function PracticeMCQContent() {
   // ── Aptitude helpers ───────────────────────────────────────────────────────
   const loadAptTopics = useCallback(() => {
     setLoadingAptTopics(true)
-    api.get("/mcq/aptitude/topics?include_locked=1")
+    api.get("/mcq/aptitude/topics?include_locked=1&pictures=1")
       .then((res) => setAptTopics(res.data))
       .catch(() => toast.error("Failed to load aptitude topics"))
       .finally(() => setLoadingAptTopics(false))
@@ -315,7 +328,7 @@ function PracticeMCQContent() {
 
   const loadAptQuestions = useCallback((topic: string, subtopic: string | null, page: number) => {
     setLoadingAptQ(true)
-    let url = `/mcq/aptitude/questions?topic=${encodeURIComponent(topic)}&page=${page}`
+    let url = `/mcq/aptitude/questions?topic=${encodeURIComponent(topic)}&page=${page}&pictures=1`
     if (subtopic) url += `&subtopic=${encodeURIComponent(subtopic)}`
     api.get(url)
       .then((res) => {
@@ -336,11 +349,11 @@ function PracticeMCQContent() {
       .finally(() => setLoadingAptQ(false))
   }, [])
 
-  function selectAptSubtopic(topic: string, subtopic: string) {
+  function selectAptSubtopic(topic: string, subtopic: string, page = 1) {
     setSelectedAptTopic(topic)
     setSelectedAptSubtopic(subtopic)
-    setAptPage(1)
-    loadAptQuestions(topic, subtopic, 1)
+    setAptPage(page)
+    loadAptQuestions(topic, subtopic, page)
   }
 
   function aptChangePage(newPage: number) {
@@ -1134,13 +1147,13 @@ function PracticeMCQContent() {
                             : result && !result.correct ? <XCircle className="h-3.5 w-3.5" />
                             : qNum}
                         </span>
-                        <p className="text-sm font-medium text-foreground leading-relaxed flex-1">{q.question}</p>
+                        <p className="text-sm font-medium text-foreground leading-relaxed flex-1 whitespace-pre-line">{q.question}</p>
                       </div>
 
                       {/* Image */}
                       {q.image_url && (
-                        <img src={q.image_url} alt="Question diagram"
-                          className="mb-3 rounded-lg max-h-44 object-contain border border-border"
+                        <img src={q.image_url} alt="Figure for this question"
+                          className="mb-3 max-h-[26rem] max-w-full rounded-lg border border-border bg-white object-contain"
                         />
                       )}
 

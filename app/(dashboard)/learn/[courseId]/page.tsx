@@ -903,8 +903,11 @@ export default function CourseDetailPage() {
         if (data.levels?.length > 0) {
           setExpandedModules(data.levels.map(lv => lv.id))
         }
-        // Auto-select first incomplete lesson, or first lesson
-        const first = data.lessons.find(l => !l.is_completed) ?? data.lessons[0]
+        // The lesson a link asks for (?lesson=id, from Saarthi's daily path),
+        // else the first incomplete lesson, or the first lesson
+        const asked = Number(new URLSearchParams(window.location.search).get("lesson"))
+        const first = data.lessons.find(l => l.id === asked)
+          ?? data.lessons.find(l => !l.is_completed) ?? data.lessons[0]
         setActiveLesson(first ?? null)
       })
       .catch(() => {
