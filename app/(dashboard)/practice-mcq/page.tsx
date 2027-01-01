@@ -787,7 +787,7 @@ function PracticeMCQContent() {
                           )}>
                             {qIndex + 1}
                           </span>
-                          <p className="text-sm font-medium text-foreground leading-relaxed flex-1">{q.question}</p>
+                          <p className="text-sm font-medium text-foreground leading-relaxed flex-1 whitespace-pre-line">{q.question}</p>
                           <div className="flex items-center gap-2 flex-shrink-0">
                             <Badge variant="outline" className={cn("text-xs", difficultyColors[q.difficulty])}>
                               {q.difficulty}
