@@ -35,7 +35,7 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen mesh-bg">
       <TimeTracker />
-      <Sidebar />
+      <QueryProvider><Sidebar /></QueryProvider>
 
       {/* On mobile the sidebar is a full-screen overlay — no margin needed.
           On lg+ we shift right by the sidebar width with a smooth transition. */}

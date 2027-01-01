@@ -59,6 +59,8 @@ import type { PackKey } from "@/lib/ai"
 import { Logo } from "@/components/logo"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { FeedbackModal } from "@/components/feedback-modal"
+import { NotificationBell } from "@/components/notification-bell"
+import { StreakRestoreLink } from "@/components/streak-restore"
 
 /* Ã¢â€â‚¬Ã¢â€â‚¬ Per-item accent colour tokens Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 const C = {
@@ -355,6 +357,8 @@ export function Sidebar() {
         {isMobileOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
       </Button>
 
+      <NotificationBell className="fixed right-4 top-4 z-30 border border-border bg-background/90 text-foreground lg:hidden" />
+
       {/* Mobile overlay */}
       {isMobileOpen && (
         <div className="fixed inset-0 z-40 bg-background/80 lg:hidden" onClick={() => setIsMobileOpen(false)} />
@@ -385,6 +389,7 @@ export function Sidebar() {
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
+              <NotificationBell side="right" align="start" className="hidden lg:flex text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/60" />
             </>
           ) : (
             <>
@@ -397,6 +402,7 @@ export function Sidebar() {
                   <Logo size={52} showText={true} />
                 </motion.div>
               </Link>
+              <NotificationBell side="bottom" align="start" className="ml-auto mr-1 hidden lg:flex text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/60" />
               <button
                 onClick={() => setIsCollapsed(!isCollapsed)}
                 title="Collapse sidebar"
@@ -637,6 +643,7 @@ export function Sidebar() {
           {isCollapsed ? (
             /* Collapsed Ã¢â‚¬â€ avatar + theme + logout only */
             <div className="flex flex-col items-center gap-1.5 py-1">
+              {role === "student" && <StreakRestoreLink collapsed onClick={() => setIsMobileOpen(false)} />}
               {role === "student" ? (
                 <Link href="/profile" title="Profile" onClick={() => setIsMobileOpen(false)} className="rounded-full hover:opacity-80 transition-opacity">
                   <UserAvatar name={user?.name || "U"} photoUrl={user?.avatar} size="sm" points={user?.points} />
@@ -656,6 +663,7 @@ export function Sidebar() {
           ) : (
             /* Expanded */
             <div className="space-y-2">
+              {role === "student" && <StreakRestoreLink onClick={() => setIsMobileOpen(false)} />}
               {/* Profile card — links to /profile for students only */}
               {role === "student" ? (
               <Link

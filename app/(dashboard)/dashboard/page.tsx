@@ -28,6 +28,7 @@ import { UserAvatar } from "@/components/user-avatar"
 import { AdminStatCard, SectionHeading, SurfaceTexture, adminCardColor } from "@/components/admin-stat-card"
 import { UpcomingExams } from "@/components/exams/upcoming-exams"
 import { PathCard } from "@/components/saarthi/path-card"
+import { StreakRestoreCard } from "@/components/streak-restore"
 import { CodingProfileStats } from "@/components/coding-profile-stats"
 import type { LucideIcon } from "lucide-react"
 
@@ -491,7 +492,8 @@ function ActivityHeatmapCard({ data }: { data: DashboardData }) {
 
       <p className="text-[11px] leading-snug text-muted-foreground mb-4">
         🔥 To keep your streak, do one of these every day before midnight (IST): finish a lesson, answer a practice
-        question, submit a coding or SQL solution, or complete an assessment, mock interview or exam.
+        question, submit a coding or SQL solution, or complete an assessment, mock interview or exam. Missed a day? The first
+        restore in 7 days is free, the second needs an extra task or points.
       </p>
 
       <div className="grid grid-cols-7 gap-1 mb-4">
@@ -1065,6 +1067,9 @@ export default function DashboardPage() {
           </div>
         </motion.div>
       )}
+
+      {/* ── A missed day to win back before midnight (only renders then) ── */}
+      <StreakRestoreCard />
 
       {/* ── Exams to write now or soon (only renders when there are any) ── */}
       <UpcomingExams />

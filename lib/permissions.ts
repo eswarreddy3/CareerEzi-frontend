@@ -39,8 +39,8 @@ export function staffCanOpen(user: Viewer, pathname: string): boolean {
 /** The only signed-in pages each of these roles can open. A new shared page must be added here. */
 const OWN_PAGES: Partial<Record<UserRole, string[]>> = {
   super_admin:   ["/super-admin", "/profile"],
-  college_admin: ["/admin", "/feed", "/profile"],
-  branch_admin:  ["/branch-admin", "/feed"],
+  college_admin: ["/admin", "/feed", "/notifications", "/profile"],
+  branch_admin:  ["/branch-admin", "/feed", "/notifications"],
   vendor:        ["/vendor"],
 }
 /** Students open everything except these. */

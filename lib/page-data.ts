@@ -28,6 +28,7 @@ const HARMLESS = [
   /^\/student\/resume\/(ats-check|ats-tailor|ats-suggest|pdf)$/,
   /^\/student\/resume\/final\/job-match(es)?$/,
   /^\/feed\/photos$/,
+  /^\/notifications\/read$/,
   /^\/feed\/(posts|comments|users)\/\d+\/(like|report)$/,
 ]
 
